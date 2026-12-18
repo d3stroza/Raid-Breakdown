@@ -97,7 +97,7 @@ const clock = (t) => { const d = new Date(t * 1000); return d.toISOString().slic
 function newSeg(kind, name, start) {
   return { kind, name, start, end: start, lastev: start, kill: null, dmg: new Map(), heal: new Map(), taken: new Map(), takenAb: new Map(), abSrc: new Map(),
     npcTaken: new Map(), npcNames: new Map(), deaths: [], casts: new Map(), active: new Map(), swing: new Map(), blocked: new Map(), meleeTaken: new Map(),
-    interrupts: new Map(), dispels: new Map(), cc: [], auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set() };
+    interrupts: new Map(), dispels: new Map(), cc: [], auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map() };
 }
 const inc = (m, k, v = 1) => m.set(k, (m.get(k) || 0) + v);
 const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } return l; };
@@ -258,6 +258,8 @@ function analyse(text, progress, CONS) {
       if (TRACK_DEBUFFS.has(p[10]) && !nameId.has(p[10])) nameId.set(p[10], p[9]);
       if (TRACK_DEBUFFS.has(p[10]) && !isP(dst) && p[12] === 'DEBUFF') s.debuffs.push([t, dst, p[10], ev, /^\d+$/.test(p[13] || '') ? +p[13] : null, isP(src) ? src : (owner.get(src) || null)]);
     }
+    // bosses that only become attackable later: the removal of this aura on them marks the start
+    if (ev === 'SPELL_AURA_REMOVED' && BOSS_ACTIVE[dname] === p[10] && !s.actAt.has(dst)) s.actAt.set(dst, t);
     // Dragonbreath Chili has no aura in the log; a proc (15851) on the pull counts as having it
     if (p[9] === '15851' && isP(src) && (ev === 'SPELL_DAMAGE' || ev === 'SPELL_MISSED')) s.chili.add(src);
   }
@@ -274,12 +276,14 @@ function activity(times, start, end) {
   for (const x of l) { let a = x; const b = Math.min(x + 1.5, end); if (last !== null && a < last) a = last; if (b > a) tot += b - a; last = Math.max(last ?? 0, b); }
   return tot;
 }
+// Elder Minderel can only be damaged once Ala'ro is healed to 100 %; Thorns Aura drops at that moment
+const BOSS_ACTIVE = { 'Elder Minderel': 'Thorns Aura' };
 function uptime(debuffs, boss, start, end) {
   const by = new Map(); for (const d of debuffs) if (d[1] === boss) listOf(by, d[2]).push(d);
   const res = {};
   for (const [n, l] of by) {
     let on = null, tot = 0, full = 0, stacks = 0, fullOn = null, five = null; const by = {};
-    for (const [tt, , , e, st, who] of l) {
+    for (const [t0, , , e, st, who] of l) { const tt = Math.max(t0, start); // time before the boss is attackable counts as its start
       if (who && e !== 'SPELL_AURA_REMOVED' && e !== 'SPELL_AURA_REMOVED_DOSE') by[who] = (by[who] || 0) + 1;
       if (e === 'SPELL_AURA_APPLIED') { if (on === null) on = tt; stacks = 1; }
       else if ((e === 'SPELL_AURA_APPLIED_DOSE' || e === 'SPELL_AURA_REMOVED_DOSE') && st) stacks = st;
@@ -288,7 +292,7 @@ function uptime(debuffs, boss, start, end) {
     }
     if (on !== null) tot += end - on; if (fullOn !== null) full += end - fullOn;
     const d = Math.max(end - start, 1);
-    res[n] = { up: Math.round(100 * tot / d), first: Math.round((l[0][0] - start) * 10) / 10, by }; if (n === 'Sunder Armor') { res[n].full = Math.round(100 * full / d); res[n].five = five; }
+    res[n] = { up: Math.round(100 * tot / d), first: Math.round(Math.max(l[0][0] - start, 0) * 10) / 10, by }; if (n === 'Sunder Armor') { res[n].full = Math.round(100 * full / d); res[n].five = five; }
   }
   return res;
 }
@@ -343,7 +347,8 @@ function build(A) {
     if (s.kind === 'boss') { bossSeen.set(s.name, (bossSeen.get(s.name) || 0) + 1); label = s.name + ' #' + bossSeen.get(s.name); }
     pulls.push({ id: pulls.length, kind: s.kind, name: s.name, label, kill: s.kill, zone: s.zone || '', startT: s.start, endT: s.end, start: clock(s.start),
       dur: Math.round(dur * 10) / 10, boss: boss ? s.npcNames.get(boss) : null,
-      debuffs: boss ? uptime(s.debuffs, boss, s.start, Math.min(s.end, npcLast.get(boss) ?? s.end)) : {},
+      debuffs: !boss ? {} : BOSS_ACTIVE[s.npcNames.get(boss)] ? (s.actAt.has(boss) ? uptime(s.debuffs, boss, s.actAt.get(boss), Math.min(s.end, npcLast.get(boss) ?? s.end)) : {}) : uptime(s.debuffs, boss, s.start, Math.min(s.end, npcLast.get(boss) ?? s.end)),
+      actDur: boss && BOSS_ACTIVE[s.npcNames.get(boss)] ? (s.actAt.has(boss) ? Math.round((Math.min(s.end, npcLast.get(boss) ?? s.end) - s.actAt.get(boss)) * 10) / 10 : 0) : null,
       deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff });
   }
   // specs
@@ -363,7 +368,7 @@ function rowsOut(A, pulls) {
   const out = { pulls: [], perf: [], deaths: [], deathhits: [], taken: [], tank: [], debuffs: [], events: [], cc: [], flags: [] };
   const NIGHT = 'night';
   for (const p of pulls) out.pulls.push({ pull: String(p.id), label: p.label + (p.kind === 'trash' ? '' : (p.kill ? ' – Kill' : ' – Wipe')), kind: p.kind, kill: p.kill,
-    start: p.start, dur: p.dur, boss: p.boss || '', deaths: p.deaths.length, zone: p.zone });
+    start: p.start, dur: p.dur, boss: p.boss || '', deaths: p.deaths.length, zone: p.zone, act: p.actDur ?? null });
   const bossPulls = pulls.filter(p => p.kind === 'boss');
   out.pulls.unshift({ pull: NIGHT, label: 'Ganzer Abend – alle Boss-Pulls', kind: 'night', kill: null, start: pulls[0] ? pulls[0].start : '',
     dur: Math.round(bossPulls.reduce((a, p) => a + p.dur, 0) * 10) / 10, boss: '', deaths: bossPulls.reduce((a, p) => a + p.deaths.length, 0) });
@@ -441,7 +446,7 @@ function rowsOut(A, pulls) {
   for (const c of out.cc) { inc(ccn, c.pull + '|' + c.player); if (bossIds.has(c.pull)) inc(ccn, NIGHT + '|' + c.player); }
   for (const r of out.perf) r.cc = ccn.get(r.pull + '|' + r.player) || 0;
   // night debuffs and tanks
-  const durs = new Map(pulls.map(p => [String(p.id), p.dur])); const bt = bossPulls.reduce((a, p) => a + p.dur, 0) || 1;
+  const durs = new Map(pulls.map(p => [String(p.id), p.actDur ?? p.dur])); const bt = bossPulls.reduce((a, p) => a + (p.actDur ?? p.dur), 0) || 1;
   const acc = new Map();
   for (const r of out.debuffs) if (bossIds.has(r.pull)) { const a = acc.get(r.debuff) || [0, 0, {}]; a[0] += r.up * durs.get(r.pull); a[1] += (r.full || 0) * durs.get(r.pull); for (const [pl, c] of r.by || []) a[2][pl] = (a[2][pl] || 0) + c; acc.set(r.debuff, a); }
   for (const [n, a] of acc) out.debuffs.push({ pull: NIGHT, debuff: n, up: Math.round(a[0] / bt), full: n === 'Sunder Armor' ? Math.round(a[1] / bt) : null, first: null, by: Object.entries(a[2]).sort((x, y) => y[1] - x[1]) });

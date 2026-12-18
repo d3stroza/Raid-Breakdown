@@ -342,22 +342,22 @@ const HIDE_DEBUFF = new Set(['Stormstrike']);
 const mmss = (s) => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 DRAW.debuffs = () => {
   const bp = S.D.pulls.filter(r => r.kind === 'boss'), bosses = [];
-  for (const p of bp) { let b = bosses.find(x => x.boss === p.boss); if (!b) bosses.push(b = { boss: p.boss, ids: [], dur: 0, kill: 0 }); b.ids.push(p.pull); b.dur += p.dur; if (p.kill) b.kill++; }
-  const dur = new Map(bp.map(p => [p.pull, p.dur])), sel = (bp.find(p => p.pull === S.pull) || {}).boss;
+  for (const p of bp) { let b = bosses.find(x => x.boss === p.boss); if (!b) bosses.push(b = { boss: p.boss, ids: [], dur: 0, kill: 0 }); b.ids.push(p.pull); b.dur += (p.act ?? p.dur); if (p.act != null) b.act = true; if (p.kill) b.kill++; }
+  const dur = new Map(bp.map(p => [p.pull, p.act ?? p.dur])), sel = (bp.find(p => p.pull === S.pull) || {}).boss;
   const names = [...new Set(S.D.debuffs.filter(r => r.pull === NIGHT && !HIDE_DEBUFF.has(r.debuff)).sort((x, y) => y.up - x.up).map(r => r.debuff))];
   const cell = (n, b) => { const l = S.D.debuffs.filter(r => r.debuff === n && b.ids.includes(r.pull)); if (!l.length) return '<td class="n muted">—</td>';
     const on = l.reduce((s, r) => s + r.up / 100 * dur.get(r.pull), 0), up = Math.round(100 * on / b.dur);
     return `<td class="n${b.boss === sel ? ' selc' : ''}" title="${esc(n + ' auf ' + b.boss + ': ' + mmss(on) + ' von ' + mmss(b.dur) + ' aktiv')}"><span class="${up < 50 ? 'bad' : up < 80 ? 'warn' : 'ok'}">${up} %</span><br><span class="muted small">${mmss(on)}</span></td>`; };
   // Sunder Armor: time to 5 stacks per boss pull
   const sp = bp.filter(p => S.pull === NIGHT || p.pull === S.pull).map(p => { const r = S.D.debuffs.find(x => x.pull === p.pull && x.debuff === 'Sunder Armor') || {};
-    return { pull: p.pull, label: p.label, dur: p.dur, first: r.first ?? null, five: r.five ?? null, full: r.full ?? null, main: (r.by && r.by[0]) ? r.by[0][0] : '', by: r.by || [] }; });
+    return { pull: p.pull, label: p.label, dur: p.act ?? p.dur, inact: p.act === 0, first: r.first ?? null, five: r.five ?? null, full: r.full ?? null, main: (r.by && r.by[0]) ? r.by[0][0] : '', by: r.by || [] }; });
   const fc = (v) => v == null ? 'bad' : v > 30 ? 'bad' : v > 15 ? 'warn' : 'ok';
   $('t_sunder').innerHTML = head('sun', [['Pull', 'pull'], ['Dauer', 'dur', 1], ['Erster Sunder (s)', 'first', 1], ['5 Stacks nach (s)', 'five', 1], ['Uptime mit 5 Stacks', 'full', 1], ['Haupt-Sunderer', 'main']]) + '<tbody>' +
     sorted('sun', sp, (x, y) => +x.pull - +y.pull).map(r => { const tot = r.by.reduce((s, x) => s + x[1], 0) || 1;
-      return `<tr title="${esc(r.by.map(([p, c]) => `${p}: ${c}×`).join('\n'))}"><td>${esc(r.label)}</td><td class="n muted">${mmss(r.dur)}</td><td class="n">${r.first != null ? fmt(r.first) : '<span class="bad">nie</span>'}</td>` +
-        `<td class="n ${fc(r.five)}">${r.five != null ? fmt(r.five) : 'nie'}</td><td class="n ${r.full == null ? 'muted' : r.full < 50 ? 'bad' : r.full < 80 ? 'warn' : 'ok'}">${r.full != null ? r.full + ' %' : '—'}</td>` +
+      return `<tr title="${esc(r.by.map(([p, c]) => `${p}: ${c}×`).join('\n'))}"><td>${esc(r.label)}</td><td class="n muted">${mmss(r.dur)}</td><td class="n">${r.inact ? '<span class="muted">nie angreifbar</span>' : r.first != null ? fmt(r.first) : '<span class="bad">nie</span>'}</td>` +
+        `<td class="n ${r.inact ? 'muted' : fc(r.five)}">${r.inact ? '—' : r.five != null ? fmt(r.five) : 'nie'}</td><td class="n ${r.full == null ? 'muted' : r.full < 50 ? 'bad' : r.full < 80 ? 'warn' : 'ok'}">${r.full != null ? r.full + ' %' : '—'}</td>` +
         `<td>${r.main ? `<span style="color:${clsOf(r.main) || 'inherit'}">${esc(r.main)}</span> <span class="muted">${Math.round(100 * r.by[0][1] / tot)} %</span>` : ''}</td></tr>`; }).join('') + '</tbody>';
-  $('t_debuffboss').innerHTML = '<thead><tr><th>Debuff</th>' + bosses.map(b => `<th class="n${b.boss === sel ? ' selc' : ''}" title="${esc(b.boss + ': ' + b.ids.length + ' Pulls, ' + b.kill + ' Kill, Kampfzeit ' + mmss(b.dur))}">${esc(b.boss)}<br><span class="muted small">${mmss(b.dur)} · ${b.ids.length} Pull${b.ids.length > 1 ? 's' : ''}</span></th>`).join('') + '</tr></thead><tbody>' +
+  $('t_debuffboss').innerHTML = '<thead><tr><th>Debuff</th>' + bosses.map(b => `<th class="n${b.boss === sel ? ' selc' : ''}" title="${esc(b.boss + ': ' + b.ids.length + ' Pulls, ' + b.kill + ' Kill, Kampfzeit ' + mmss(b.dur))}">${esc(b.boss)}<br><span class="muted small">${mmss(b.dur)}${b.act ? ' angreifbar' : ''} · ${b.ids.length} Pull${b.ids.length > 1 ? 's' : ''}</span></th>`).join('') + '</tr></thead><tbody>' +
     names.map(n => `<tr><td>${link(n)}</td>${bosses.map(b => cell(n, b)).join('')}</tr>`).join('') + '</tbody>';
 
   const rows = sorted('db', S.D.debuffs.filter(r => inPull(r) && !HIDE_DEBUFF.has(r.debuff)).map(r => ({ ...r, main: (r.by && r.by[0]) ? r.by[0][0] : '' })), (x, y) => y.up - x.up);
