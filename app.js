@@ -387,7 +387,8 @@ const TANKSTAT = new Set(['agi', 'sta', 'def', 'armor', 'dodge', 'block', 'parry
 function normStats(st) { const b = ['str', 'agi', 'sta', 'int', 'spi']; if (b.every(k => st[k] && st[k] === st.str)) { const o = { all: st.str }; for (const [k, v] of Object.entries(st)) if (!b.includes(k)) o[k] = v; return o; } return st; }
 const stext = (st) => Object.entries(normStats(st)).map(([k, v]) => `+${v} ${k === 'all' ? 'Stats' : (STATNAME[k] || k)}`).join(', ');
 // hit from talents the usual build of each spec takes (WoW Forever talent data, max rank)
-const TALENT_HIT = { ROGUE: [3, 'Precision'], HUNTER: [3, 'Surefooted'], MAGE: [6, 'Elemental Precision'], 'PALADIN Retribution': [3, 'Precision'], 'PALADIN Protection': [3, 'Precision'],
+const TALENT_EXP = { ROGUE: [2, 'Weapon Expertise'] };
+const TALENT_HIT = { ROGUE: [3, 'Precision'], HUNTER: [3, 'Surefooted'], MAGE: [6, 'Elemental Precision'], PALADIN: [3, 'Precision'],
   'SHAMAN Elemental': [5, 'Tidal Focus'], 'DRUID Balance': [4, "Nature's Reach"], 'WARLOCK Affliction': [5, 'Suppression'], 'PRIEST Shadow': [5, 'Shadow Focus'] };
 function iteminfo(d) {
   const tt = d.tooltip || ''; const m = tt.match(/<table width="100%"><tr><td>([^<]+)<\/td>/); const slotw = m ? m[1] : null;
@@ -494,6 +495,7 @@ async function buildGear() {
     const g2 = roleGroup(r), warn = [];
     tot.hit += tot.shit; tot.crit += tot.scrit;
     const th = TALENT_HIT[r.cls + ' ' + r.spec] || TALENT_HIT[r.cls]; tot.talhit = th ? th[0] : 0; tot.talname = th ? th[1] : ''; tot.gearhit = tot.hit; tot.hit += tot.talhit;
+    const te = TALENT_EXP[r.cls]; tot.talexp = te ? te[0] : 0; tot.gearexp = tot.exp; tot.exp += tot.talexp;
     if (g2 === 'phys' && tot.hit < 8) warn.push('hit'); if (g2 === 'caster' && tot.hit < 17) warn.push('shit'); if (r.role === 'Tank' && tot.exp < 6.5) warn.push('exp');
     const hitTxt = `Hit ${Math.round(tot.hit * 10) / 10} % (Gear ${Math.round(tot.gearhit * 10) / 10} %${tot.talhit ? ` + ${tot.talname} ${tot.talhit} %` : ''})`;
     if (warn.includes('hit')) gflags.push({ player: pl.name, area: 'gear', item: 'Hit', text: `${hitTxt}, Cap 8 %` });
@@ -514,7 +516,7 @@ DRAW.gear = async () => {
     ['Spell Power', 'sp', 1], ['Healing', 'heal', 1], ['Attack Power', 'ap', 1], ['Crit %', 'crit', 1], ['Hit %', 'hit', 1], ['Expertise %', 'exp', 1]]) + '<tbody>' +
     rows.map(r => prow(r.player, 'click' + (S.gp === r.player ? ' sel' : ''), `data-gp="${esc(r.player)}" tabindex="0"`) + `<td>${esc(r.player)}${r.missing ? ex('bad', 'Fehlende Enchants: ' + r.slots) : ''}${r.subopt ? ex('sub', flags(r.player, 'gear').filter(f => f.sub).map(f => f.text).join('\n')) : ''}</td><td class="muted">${esc(r.spec)}</td>` +
       `<td class="n ${r.missing ? 'bad' : 'muted'}">${r.missing || '·'}</td><td class="muted">${esc(r.slots)}</td><td>${esc(r.stats)}</td><td class="n" ${r.extra ? 'title="Head: Libram und Materialien aus dem Auktionshaus eingerechnet. + = dazu kommt, was man selbst besorgen muss."' : ''}>${r.gold ? fmt(r.gold) + (r.extra ? ' +' : '') : ''}</td><td class="n ${r.subopt ? '' : 'muted'}">${r.subopt || '·'}</td>` +
-      num(r.sp) + num(r.heal) + num(r.ap) + num(r.crit) + num(r.hit, r.warn.includes('hit') || r.warn.includes('shit'), r.warn.includes('shit') ? 'Spell-Hit-Cap 17 %' : 'Hit-Cap 8 %').replace('<td', `<td title="Gear ${Math.round(r.gearhit * 10) / 10} %${r.talhit ? ' + ' + r.talname + ' ' + r.talhit + ' %' : ', kein Hit-Talent angenommen'}"`) + num(r.exp, r.warn.includes('exp'), 'Expertise-Softcap 6,5 %') + '</tr>').join('') + '</tbody>';
+      num(r.sp) + num(r.heal) + num(r.ap) + num(r.crit) + num(r.hit, r.warn.includes('hit') || r.warn.includes('shit'), r.warn.includes('shit') ? 'Spell-Hit-Cap 17 %' : 'Hit-Cap 8 %').replace('<td', `<td title="Gear ${Math.round(r.gearhit * 10) / 10} %${r.talhit ? ' + ' + r.talname + ' ' + r.talhit + ' %' : ', kein Hit-Talent angenommen'}"`) + num(r.exp, r.warn.includes('exp'), 'Expertise-Softcap 6,5 %').replace('<td', `<td title="Gear ${Math.round(r.gearexp * 10) / 10} %${r.talexp ? ' + Weapon Expertise ' + r.talexp + ' %' : ''}"`) + '</tr>').join('') + '</tbody>';
   $('gear_title').textContent = S.gp ? 'Alle Slots: ' + S.gp : 'Klick oben auf einen Spieler, um sein ganzes Gear zu sehen';
   $('t_gearslots').innerHTML = S.gp ? '<thead><tr><th class="nosort">Slot</th><th class="nosort">Item</th><th class="n nosort">Getragen</th><th class="nosort">Enchant</th><th class="nosort">Bestes Enchant</th><th class="nosort">Stats</th><th class="n nosort">Kosten (Gold)</th><th class="nosort">Hinweis</th></tr></thead><tbody>' +
     slots.filter(x => x.player === S.gp).sort((a, b) => ORDER.indexOf(a.idx) - ORDER.indexOf(b.idx) || a.swap - b.swap).map(r => `<tr class="${r.swap ? 'swap' : ''}"><td>${r.swap ? '<span class="muted">↳ Wechsel</span>' : r.slot}</td><td><a href="https://www.wowhead.com/forever/item=${r.iid}" target="_blank" rel="noopener" style="color:${Q[r.q] || 'inherit'}">${esc(r.item)}</a></td><td class="n muted">${r.worn} Pulls</td>` +
