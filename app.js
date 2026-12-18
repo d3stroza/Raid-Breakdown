@@ -329,8 +329,10 @@ DRAW.damage2 = () => {
   for (const r of rows) { const a = av[r.ability]; if (!a || (a === 'nontank' && role.get(r.player) === 'Tank')) continue; const o = per.get(r.player) || { player: r.player, amount: 0, top: new Map() }; o.amount += r.amount; o.top.set(r.ability, (o.top.get(r.ability) || 0) + r.amount); per.set(r.player, o); }
   $('avoidnote').textContent = Object.keys(av).length ? 'Summe der als vermeidbar markierten Fähigkeiten.' : 'Markiere links Fähigkeiten als vermeidbar, dann erscheint hier, wer davon wie viel abbekommen hat.';
   $('t_avoid').innerHTML = '<thead><tr><th class="nosort">Spieler</th><th class="n nosort">Vermeidbarer Schaden</th><th class="nosort">Davon am meisten</th></tr></thead><tbody>' +
-    [...per.values()].sort((a, b) => b.amount - a.amount).map(o => prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}</td><td class="muted">${[...o.top].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => esc(k) + ' ' + fmt(v)).join(', ')}</td></tr>`).join('') + '</tbody>';
+    [...per.values()].sort((a, b) => b.amount - a.amount).map(o => prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}</td><td class="muted">${[...o.top].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => abLink(k) + ' ' + fmt(v)).join(', ')}</td></tr>`).join('') + '</tbody>';
 };
+// ability with icon and tooltip; "Melee (Boss)" and "X (Splash)" link the base spell and keep the suffix as text
+function abLink(k) { const m = k.match(/^(.*?) \(([^()]*)\)$/); if (m && (m[1] === 'Melee' || !idOf(k))) return `${link(m[1])} <span class="muted">(${esc(m[2])})</span>`; return link(k); }
 DRAW.ff = () => {
   const rows = (S.D.ff || []).filter(inPull);
   const by = new Map(); for (const r of rows) { const o = by.get(r.culprit) || { player: r.culprit, amount: 0, hits: 0, victims: new Map(), spells: new Set() }; o.amount += r.amount; o.hits += r.hits; o.spells.add(r.spell); o.victims.set(r.victim, (o.victims.get(r.victim) || 0) + r.amount); by.set(r.culprit, o); }
