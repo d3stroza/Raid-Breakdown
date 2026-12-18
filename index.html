@@ -48,6 +48,7 @@
       <button class="tab" data-tab="deaths">Tode</button>
       <button class="tab" data-tab="damage">Damage Taken</button>
       <button class="tab" data-tab="tanks">Tanks</button>
+      <button class="tab" data-tab="healers">Heiler</button>
       <button class="tab" data-tab="gear">Gear &amp; Enchants</button>
     </nav>
 
@@ -61,6 +62,9 @@
       <h2>Consumables beim Pull</h2>
       <p class="note">Buffs zum Pull-Beginn, inklusive der neuen Forever-Flasks. Prozent = Anteil der Boss-Pulls mit dem Buff (beim ganzen Abend; die Zahl in Klammern sind die Pulls). Weapon Buff: temporärer Enchant auf der Main Hand, Name geschätzt. ⚠ = unter 95 % der Boss-Pulls. Kosten (Goldmünze): jedes benutzte Item zählt einmal (eine Flask über mehrere Bosse also nur einmal), Buffs von vor Log-Start einmal, Food per Well Fed-Buff (neu nach 15 min oder Tod); beim ganzen Abend inklusive Trash.</p>
       <div class="wrap"><table id="t_cons"></table></div>
+      <h2 style="margin-top:14px">Elixiere nach Rolle</h2>
+      <p class="note">Je Spalte das beste Elixier der Rolle (Icon), Prozent = Anteil der Boss-Pulls mit diesem oder einem gleichwertigen Elixier. Oranges ! = auf manchen Pulls nur eine schwächere Version. Mouse-over zeigt, was genau benutzt wurde. Gesamt = Durchschnitt der Spalten, die für die Spec zählen (— = zählt nicht). Hybride wie Retribution und Enhancement laufen bei Physical DPS, mit Spell Power und Mageblood rechts.</p>
+      <div id="elixirs"></div>
     </section>
 
     <section id="cooldowns" class="card" hidden>
@@ -86,12 +90,17 @@
       <div class="wrap"><table id="t_deaths"></table></div>
     </section>
 
-    <section id="damage" class="grid" hidden>
+    <section id="damage" class="grid dmg" hidden>
       <div class="card">
         <h2>Damage Taken nach Fähigkeit</h2>
-        <p class="note">Pro Fähigkeit: „Alle“ = für jeden vermeidbar, „Nicht für Tanks“ = z. B. Cleaves, die der Tank nehmen muss. Die Auswahl wird in deinem Browser gespeichert; mit Export/Import kannst du sie teilen.</p>
+        <p class="note">Pro Fähigkeit: „Alle“ = für jeden vermeidbar, „Nicht für Tanks“ = z. B. Cleaves, die der Tank nehmen muss. Vorausgewählt ist die Liste der Gilde, sie gilt für alle. Änderungen hier bleiben nur in deinem Browser. Chaotic Attack (Splash) = Treffer auf alle außer dem Hauptziel des Bosses.</p>
         <div class="bar-row"><button class="btn small" id="avexport">Auswahl exportieren</button><button class="btn small" id="avimport">Importieren</button><input type="file" id="avfile" accept=".json" hidden></div>
         <div class="wrap"><table id="t_abilities"></table></div>
+      </div>
+      <div class="card">
+        <h2>Friendly Fire</h2>
+        <p class="note">Schaden, den Spieler mit einer Boss-Mechanik anderen Spielern gemacht haben: Heaven's Wrath (Bandalar), Fractured Soul nach Soul Tether (Kathris), Arcane Bloom (Time-Lost Battalion), Lunar und Umbral Fire (Anara Chillwind, Venting und Expulsion). Wer den Debuff hatte, gilt als Verursacher; hatten mehrere ihn gleichzeitig, wird der Schaden aufgeteilt.</p>
+        <div class="wrap"><table id="t_ff"></table></div>
       </div>
       <div class="card">
         <h2>Vermeidbarer Schaden pro Spieler</h2>
@@ -124,9 +133,17 @@
       </div>
     </section>
 
+    <section id="healers" class="card" hidden>
+      <h2>Heiler</h2>
+      <p class="note">Effektive Heilung ohne Overheal, verhinderter Schaden = Absorbs der eigenen Shields, Anteil = Anteil an der Heilung aller Heiler. Mouse-over auf HPS zeigt den Vergleich zum Heiler-Schnitt, auf Overheal % den Schnitt. Beim ganzen Abend nur Boss-Pulls.</p>
+      <div class="wrap"><table id="t_heal"></table></div>
+      <div class="bar-row" style="margin-top:12px"><h3 style="margin:0">Spells von</h3><select id="healsel" aria-label="Heiler"></select></div>
+      <div class="wrap"><table id="t_healspells"></table></div>
+    </section>
+
     <section id="gear" class="card" hidden>
       <h2>Gear &amp; fehlende Enchants</h2>
-      <p class="note" id="gearnote">Ausrüstung beim letzten Boss-Pull. Bestes Enchant nach dem Stat-Profil der Spec aus Destroza Upgrades; Caster und Heiler ohne Cloak-Enchant, Prot Paladin und Prot Warrior +5 Agility auf dem Cloak, Shields +1 % Crit, bei Tanks Stamina oder Shield Spike. Head: Arcanum vom Libram (Tanks Protection, Caster und Heiler Focus, sonst Rapidity); die Kosten enthalten Libram und alle Materialien aus dem Auktionshaus, „+“ heißt, dass noch selbst gefarmte Materialien dazukommen. Kosten sonst: Materialien zum Median-Preis im Horde-Auktionshaus (Naowh-Preisdaten). Rotes ! = Enchant fehlt, oranges ! = suboptimal (deutlich schlechter als das beste). Nicht bewertet: Procs, Utility (Minor Speed, Minor Haste), Tank-Stats bei Tanks und Armor Kits.</p>
+      <p class="note" id="gearnote">Alles Gear, das auf Boss-Pulls getragen wurde, auch Trinkets und Wechsel-Items (Klick auf einen Spieler). Bewertet wird das meistgetragene Item pro Slot. Bestes Enchant nach dem Stat-Profil der Spec aus Destroza Upgrades; Caster und Heiler ohne Cloak-Enchant, Prot Paladin und Prot Warrior +5 Agility auf dem Cloak, Shields +1 % Crit, bei Tanks Stamina oder Shield Spike, Feet: Minor Speed (+8 % Laufgeschwindigkeit). Head: Tanks Lesser Arcanum of Constitution (+150 Health), Caster und Heiler Arcanum of Focus, sonst Arcanum of Rapidity; die Kosten enthalten alles aus dem Auktionshaus, „+“ = dazu kommt, was man selbst besorgen muss (Mouse-over). Shoulder wird nicht bewertet. Rotes ! = Enchant fehlt oder unter Cap, oranges ! = suboptimal. Stat-Spalten zählen nur Gear und Enchants, keine Talente und Buffs: Hit-Cap 8 % für Physical DPS, 17 % für Caster, Expertise-Softcap 6,5 % für Tanks.</p>
       <p class="note" id="gearnote2"></p>
       <div class="wrap"><table id="t_gearsum"></table></div>
       <h3 id="gear_title"></h3>

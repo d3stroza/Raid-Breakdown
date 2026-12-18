@@ -12,8 +12,8 @@ const fetchJson = (u) => fetch(u).then(r => r.json());
 
 // ---------- loading ----------
 async function loadData() {
-  const [ench, pawn, cons] = await Promise.all(['data/enchants.json', 'data/pawn.json', 'data/consumables.json'].map(fetchJson));
-  S.data = { ench, pawn, cons };
+  const [ench, pawn, cons, avoid] = await Promise.all(['data/enchants.json', 'data/pawn.json', 'data/consumables.json', 'data/avoidable.json'].map(fetchJson));
+  S.data = { ench, pawn, cons, avoid };
 }
 const tipCache = new Map();
 async function wh(kind, id) {
@@ -34,8 +34,8 @@ function run(file) {
     else if (d.type === 'needTrinkets') {
       status('Lade Trinket-Daten von Wowhead …', 1);
       const tips = await pool(d.itemIds, 8, (id) => wh('item', id));
-      const spellIds = []; for (const t of tips) for (const m2 of String(t.tooltip || '').matchAll(/Use: <!--useEffect:[^>]*--><a href="\/forever\/spell=(\d+)/g)) spellIds.push(+m2[1]);
-      w.postMessage({ type: 'trinkets', spellIds });
+      const spellIds = [], pairs = []; tips.forEach((t, i) => { for (const m2 of String(t.tooltip || '').matchAll(/Use: <!--useEffect:[^>]*--><a href="\/forever\/spell=(\d+)/g)) { spellIds.push(+m2[1]); pairs.push([d.itemIds[i], +m2[1]]); } });
+      w.postMessage({ type: 'trinkets', spellIds, pairs });
     } else if (d.type === 'done') { w.terminate(); S.D = d.out; S.D.meta = { file: file.name, built: new Date().toISOString() }; S.own = true; $('progress').hidden = true; start(); }
   };
   w.postMessage({ type: 'file', file, cons: S.data.cons });
@@ -55,7 +55,7 @@ async function listRaids() {
 }
 async function openRaid(name) {
   $('raidlist').classList.add('busy');
-  try { S.D = await fetchJson('raids/' + encodeURIComponent(name)); S.own = false; S.gear = null; start(); }
+  try { S.D = await fetchJson('raids/' + encodeURIComponent(name)); S.own = false; start(); }
   catch (e) { $('err').textContent = 'Der Raid konnte nicht geladen werden.'; $('err').hidden = false; }
   $('raidlist').classList.remove('busy');
 }
@@ -100,28 +100,121 @@ function head(name, cols) { // cols: [label, field|null, numeric]
 function cost(player, grp) { return S.D.costs.find(x => x.pull === S.pull && x.player === player && x.grp === grp) || { gold: 0, detail: '' }; }
 const goldCell = (c, cls = '') => c.gold ? `<td class="n gold ${cls}" title="${esc(c.detail.split(' · ').join('\n'))}"><span class="coin"></span>${fmt(Math.round(c.gold))} g</td>` : `<td class="n muted ${cls}">·</td>`;
 const sec = (t) => t < 0 ? `<span class="pre">Pre-Pull ${fmt(t)} s</span>` : fmt(t);
+function markSorted() {
+  for (const tb of document.querySelectorAll('main section:not([hidden]) table')) {
+    if (tb.id === 't_cd' || !tb.tHead) continue; const hr = tb.tHead.rows[tb.tHead.rows.length - 1]; const idx = [...hr.cells].findIndex(c => c.classList.contains('sorted')); if (idx < 0) continue;
+    for (const r of tb.tBodies[0] ? tb.tBodies[0].rows : []) if (r.cells.length === hr.cells.length) r.cells[idx].classList.add('sorted');
+  }
+}
 function refreshTips() { try { window.$WowheadPower && window.$WowheadPower.refreshLinks(); } catch (e) { /* tooltips are optional */ } }
 
+// big icon above the name for column heads; hover shows the Wowhead tooltip, a click sorts
+const ICONS = new Map(); let iconWait = null;
+function consId(name) { if (!S.consRev) { S.consRev = new Map(); for (const [sid, l] of Object.entries(S.data.cons.cons)) for (const [n] of l) if (!S.consRev.has(n)) S.consRev.set(n, sid); } return S.consRev.get(name); }
+const ICON_ITEM = { 'Mana Potion': 13444, 'Healing Potion': 13446, 'Thistle Tea': 7676, 'Major Healthstone': 9421 };
+function iconHead(name, label) {
+  const id = idOf(name) || consId(name); const key = id ? 'spell' + id : null;
+  if (key && !ICONS.has(key)) { ICONS.set(key, null);
+    const it = ICON_ITEM[name]; (it ? wh('item', it) : wh('spell', id)).then(d => { ICONS.set(key, d.icon || ''); clearTimeout(iconWait); iconWait = setTimeout(draw, 150); }); }
+  const ic = key && ICONS.get(key);
+  const img = ic ? `<img class="hico" src="https://wow.zamimg.com/images/wow/icons/large/${ic}.jpg" alt="">` : '<span class="hico ph"></span>';
+  const inner = `${img}<span>${esc(label || name)}</span>`;
+  return id ? `<a class="hlink" href="https://www.wowhead.com/forever/spell=${id}" data-wh-icon-added="true" data-wh-rename-link="false">${inner}</a>` : `<span class="hlink">${inner}</span>`;
+}
 // ---------- tabs ----------
 const DRAW = {};
+const AREAS = [['cons', 'Consumables'], ['elix', 'Elixiere'], ['cd', 'Potions & CDs'], ['gear', 'Gear']];
+function allFlags(player) { if (!S.elixFl) S.elixFl = elixirFlags(); return [...S.D.flags.filter(f => f.player === player), ...S.elixFl.filter(f => f.player === player)]; }
+function flagChips(player) {
+  const fl = allFlags(player);
+  return AREAS.map(([a, label]) => { const l = fl.filter(f => f.area === a); if (!l.length) return ''; const bad = l.some(f => !f.sub);
+    return `<button class="chip ${bad ? 'cbad' : 'csub'}" data-go="${a === 'elix' ? 'consumables' : a === 'cd' ? 'cooldowns' : a === 'cons' ? 'consumables' : 'gear'}" title="${esc(l.map(f => f.text).join('\n'))}">${label} ${l.length}</button>`; }).join('') +
+    (a => a)(S.gear ? '' : '<span class="muted small">Gear lädt …</span>');
+}
 DRAW.overview = () => {
   const order = { Tank: 0, DPS: 1, Healer: 2 };
   const rows = sorted('ov', S.D.perf.filter(inPull), (a, b) => order[a.role] - order[b.role] || (b.dps + b.hps) - (a.dps + a.hps));
   const maxd = Math.max(1, ...rows.map(r => r.dps)), maxh = Math.max(1, ...rows.map(r => r.hps));
   const bar = (v, m, c) => `<td class="n barcell"><div class="barfill" style="width:${100 * v / m}%;background:${c}"></div><span>${fmt(v)}</span></td>`;
-  $('t_overview').innerHTML = head('ov', [['Spieler', 'player'], ['Klasse', 'cls'], ['Spec', 'spec'], ['Rolle', 'role'], ['DPS', 'dps', 1], ['HPS', 'hps', 1], ['Taken', 'taken', 1], ['Activity', 'act', 1], ['Tode', 'deaths', 1], ['Potions', 'pots', 1], ['CDs', 'cds', 1], ['Interrupts & Stuns', 'cc', 1], ['Dispels', 'disp', 1]]) + '<tbody>' +
-    rows.map(r => prow(r.player) + `<td>${esc(r.player)}${flagMark([...flags(r.player, 'cd'), ...flags(r.player, 'cons')])}</td><td class="muted">${r.cls ? r.cls[0] + r.cls.slice(1).toLowerCase() : ''}</td><td class="muted">${esc(r.spec)}</td><td>${r.role}</td>` +
+  $('t_overview').innerHTML = head('ov', [['Spieler', 'player'], ['Klasse', 'cls'], ['Spec', 'spec'], ['Rolle', 'role'], ['DPS', 'dps', 1], ['HPS', 'hps', 1], ['Taken', 'taken', 1], ['Activity', 'act', 1], ['Tode', 'deaths', 1], ['Potions', 'pots', 1], ['CDs', 'cds', 1], ['Interrupts & Stuns', 'cc', 1], ['Dispels', 'disp', 1], ['Auffälligkeiten', null]]) + '<tbody>' +
+    rows.map(r => prow(r.player) + `<td>${esc(r.player)}</td><td class="muted">${r.cls ? r.cls[0] + r.cls.slice(1).toLowerCase() : ''}</td><td class="muted">${esc(r.spec)}</td><td>${r.role}</td>` +
       bar(r.dps, maxd, '#c9a25d') + bar(r.hps, maxh, '#5fbf6a') + `<td class="n">${fmt(r.taken)}</td><td class="n ${r.act < 60 ? 'bad' : r.act < 75 ? 'warn' : ''}">${r.act} %</td>` +
       `<td class="n">${r.deaths ? `<button class="cnt bad" data-go="deaths" data-dp="${esc(r.player)}">${r.deaths}</button>` : '0'}</td><td class="n ${r.pots ? '' : 'muted'}">${r.pots}</td><td class="n ${r.cds ? '' : 'muted'}">${r.cds}</td>` +
-      `<td class="n">${r.cc ? `<button class="cnt" data-go="cc" data-ccp="${esc(r.player)}">${r.cc}</button>` : '<span class="muted">0</span>'}</td><td class="n">${r.disp}</td></tr>`).join('') + '</tbody>';
+      `<td class="n">${r.cc ? `<button class="cnt" data-go="cc" data-ccp="${esc(r.player)}">${r.cc}</button>` : '<span class="muted">0</span>'}</td><td class="n">${r.disp}</td><td class="chips">${flagChips(r.player)}</td></tr>`).join('') + '</tbody>';
 };
+// elixir columns: ok = no remark, low = weaker version (orange !)
+const ELIX = {
+  hp: { name: 'Health', best: 'Elixir of Greater Fortitude', ok: ['Elixir of Greater Fortitude', 'Elixir of the Phalanx'], low: ['Elixir of Fortitude', 'Elixir of Lesser Fortitude', 'Elixir of Minor Fortitude'] },
+  armor: { name: 'Armor', best: 'Elixir of Greater Defense', ok: ['Elixir of Greater Defense', 'Elixir of Superior Defense', 'Elixir of the Phalanx'], low: ['Elixir of Defense', 'Elixir of Lesser Defense', 'Elixir of Minor Defense'] },
+  agi: { name: 'Agility', best: 'Elixir of the Mongoose', ok: ['Elixir of the Mongoose', 'Elixir of Greater Agility'], low: ['Elixir of Agility', 'Elixir of Lesser Agility', 'Elixir of Minor Agility', 'Elixir of Ferocity', 'Elixir of Cunning'] },
+  str: { name: 'Strength', best: 'Juju Power', ok: ['Juju Power', 'Elixir of the Grizzly', 'Elixir of Greater Strength'], low: ['Elixir of Strength', 'Elixir of Ogre Strength', 'Elixir of Minor Strength', 'Elixir of Brute Force', 'Elixir of Ferocity'] },
+  ap: { name: 'Attack Power', best: 'Winterfall Firewater', ok: ['Winterfall Firewater', 'Juju Might', 'Distilled Firewater'], low: [] },
+  regen: { name: "Troll's Blood", best: "Troll's Blood Elixir", ok: ["Major Troll's Blood Elixir", "Mighty Troll's Blood Elixir", "Troll's Blood Elixir"], low: ["Lesser Troll's Blood Elixir", "Minor Troll's Blood Elixir"] },
+  arthas: { name: 'Gift of Arthas', best: 'Gift of Arthas', ok: ['Gift of Arthas'], low: [] },
+  sp: { name: 'Spell Power', best: 'Greater Arcane Elixir', ok: ['Greater Arcane Elixir'], low: ['Arcane Elixir', 'Lesser Arcane Elixir'] },
+  school: { name: 'Schul-Elixier', best: 'Elixir of Shadow Power', ok: ['Elixir of Shadow Power', 'Elixir of Greater Firepower', 'Elixir of Frost Power', 'Elixir of Nature Power', 'Elixir of Holy Power'], low: ['Elixir of Fire Power'] },
+  mana: { name: 'Mana Regen', best: 'Greater Mageblood Elixir', ok: ['Greater Mageblood Elixir'], low: ['Mageblood Elixir', 'Lesser Mageblood Elixir', 'Minor Mageblood Elixir'] },
+  int: { name: 'Intellect', best: 'Elixir of the Owl', ok: ['Elixir of the Owl', 'Elixir of Sages'], low: ['Elixir of the Sages', 'Elixir of Greater Intellect', 'Elixir of Intellect', 'Elixir of Lesser Intellect', 'Elixir of Cunning'] },
+  spi: { name: 'Spirit', best: 'Elixir of the Whale', ok: ['Elixir of the Whale', 'Elixir of Greater Spirit'], low: ['Elixir of Spirit', 'Elixir of Lesser Spirit', 'Elixir of Minor Spirit', 'Elixir of the Sages'] },
+  heal: { name: 'Healing', best: "Greater Cleric's Elixir", ok: ["Greater Cleric's Elixir"], low: ["Cleric's Elixir", "Lesser Cleric's Elixir", "Minor Cleric's Elixir"] },
+};
+const ROLES = [
+  { key: 'tank', name: 'Tanks', cols: ['hp', 'armor', 'agi', 'str', 'ap', 'regen', 'arthas'] },
+  { key: 'phys', name: 'Physical DPS', cols: ['agi', 'str', 'ap', 'sp', 'mana'] },
+  { key: 'caster', name: 'Caster DPS', cols: ['sp', 'school', 'mana', 'int'] },
+  { key: 'healer', name: 'Heiler', cols: ['heal', 'mana', 'int', 'spi'] },
+];
+const CASTER_DPS = new Set(['MAGE', 'WARLOCK', 'PRIEST Shadow', 'SHAMAN Elemental', 'DRUID Balance']);
+function roleGroup(r) { if (r.role === 'Tank') return 'tank'; if (r.role === 'Healer') return 'healer'; return CASTER_DPS.has(r.cls) || CASTER_DPS.has(r.cls + ' ' + r.spec) ? 'caster' : 'phys'; }
+function relevantCols(r, g) {
+  if (g !== 'phys') return ROLES.find(x => x.key === g).cols;
+  if (['PALADIN Retribution', 'SHAMAN Enhancement'].includes(r.cls + ' ' + r.spec)) return ['agi', 'str', 'ap', 'sp', 'mana'];
+  if (r.cls === 'HUNTER') return ['agi', 'ap'];
+  return ['agi', 'str', 'ap'];
+}
+function elixirStats() {
+  // per player: for each column the share of boss pulls with an ok / weaker elixir of that column
+  const boss = bossIds(), pulls = S.pull === NIGHT ? [...boss] : [S.pull];
+  const out = new Map();
+  for (const r of S.D.perf.filter(x => x.pull === NIGHT)) {
+    const g = roleGroup(r), rel = relevantCols(r, g), rows = S.D.perf.filter(x => x.player === r.player && pulls.includes(x.pull));
+    const o = { player: r.player, group: g, rel, n: rows.length, cols: {} };
+    for (const c of ROLES.find(x => x.key === g).cols) { const e = ELIX[c]; let ok = 0, low = 0; const used = new Map();
+      for (const x of rows) { const b = (x.buffs || '').split('|'); const hit = b.find(n => e.ok.includes(n)), weak = b.find(n => e.low.includes(n));
+        if (hit) { ok++; used.set(hit, (used.get(hit) || 0) + 1); } else if (weak) { low++; used.set(weak, (used.get(weak) || 0) + 1); } }
+      o.cols[c] = { pct: rows.length ? Math.round(100 * (ok + low) / rows.length) : 0, low, used: [...used].sort((a, b) => b[1] - a[1]) }; }
+    o.total = rel.length ? Math.round(rel.reduce((a, c) => a + o.cols[c].pct, 0) / rel.length) : 0;
+    out.set(r.player, o);
+  }
+  return out;
+}
+function elixirFlags() {
+  const keep = S.pull; S.pull = NIGHT; const st = elixirStats(); S.pull = keep; const fl = [];
+  for (const o of st.values()) for (const c of o.rel) { const x = o.cols[c];
+    if (x.pct < 95) fl.push({ player: o.player, area: 'elix', item: ELIX[c].name, text: `${ELIX[c].name}-Elixier nur auf ${x.pct} % der Boss-Pulls` });
+    if (x.low) fl.push({ player: o.player, area: 'elix', item: ELIX[c].name, sub: true, text: `${ELIX[c].name}: schwächere Version (${x.used.filter(([n]) => ELIX[c].low.includes(n)).map(([n]) => n).join(', ')}) auf ${x.low} Boss-Pulls` }); }
+  return fl;
+}
 DRAW.consumables = () => {
   const rows = sorted('cons', S.D.perf.filter(inPull).map(r => ({ ...r, cost: cost(r.player, 'cons').gold })), (a, b) => a.flaskpct - b.flaskpct || a.player.localeCompare(b.player));
   const cell = (text, pct, none, noneCls) => `<td><span class="pct ${pct < 95 ? (pct < 50 ? 'bad' : 'warn') : 'ok'}">${pct ?? 0} %</span>${text ? links(text) : `<span class="${noneCls}">${none}</span>`}</td>`;
-  $('t_cons').innerHTML = head('cons', [['Spieler', 'player'], ['Flask', 'flaskpct', 1], ['Elixirs', 'elixpct', 1], ['Food', 'foodpct', 1], ['Alkohol', 'alcpct', 1], ['Weapon Buff', 'wbpct', 1], ['Jujus & Co.', 'world'], ['Scrolls', 'scroll'], ['<span class="coin"></span>Kosten', 'cost', 1], ['Auffällig (ganzer Abend)', null]]) + '<tbody>' +
-    rows.map(r => { const fl = flags(r.player, 'cons'); return prow(r.player) + `<td>${esc(r.player)}${flagMark(fl)}</td>` + cell(r.flask, r.flaskpct, 'keine', 'bad') + cell(r.elixirs, r.elixpct, 'keine', 'bad') +
-      cell(r.food, r.foodpct, 'keins', 'warn') + cell(r.alcohol, r.alcpct, 'keiner', 'muted') + cell(r.weapon, r.wbpct, 'keiner', 'bad') + `<td>${links(r.world)}</td><td>${links(r.scroll)}</td>` +
+  $('t_cons').innerHTML = head('cons', [['Spieler', 'player'], ['Flask', 'flaskpct', 1], ['Food', 'foodpct', 1], ['Alkohol', 'alcpct', 1], ['Weapon Buff', 'wbpct', 1], ['Scrolls', 'scroll'], ['<span class="coin"></span>Kosten', 'cost', 1], ['Auffällig (ganzer Abend)', null]]) + '<tbody>' +
+    rows.map(r => { const fl = flags(r.player, 'cons'); return prow(r.player) + `<td>${esc(r.player)}${flagMark(fl)}</td>` + cell(r.flask, r.flaskpct, 'keine', 'bad') +
+      cell(r.food, r.foodpct, 'keins', 'warn') + cell(r.alcohol, r.alcpct, 'keiner', 'muted') + cell(r.weapon, r.wbpct, 'keiner', 'bad') + `<td>${links(r.scroll)}</td>` +
       goldCell(cost(r.player, 'cons')) + `<td class="warn">${esc(fl.map(f => f.text).join(' · '))}</td></tr>`; }).join('') + '</tbody>';
+  // elixirs by role
+  const st = elixirStats(); let html = '';
+  for (const role of ROLES) {
+    const ps = [...st.values()].filter(o => o.group === role.key); if (!ps.length) continue;
+    const name = 'el_' + role.key, rows2 = sorted(name, ps.map(o => { const x = { player: o.player, total: o.total }; for (const c of role.cols) x[c] = o.rel.includes(c) ? o.cols[c].pct : -1; return x; }), (a, b) => a.total - b.total || a.player.localeCompare(b.player));
+    html += `<h3>${role.name}</h3><div class="wrap"><table class="elix">` + head(name, [['Spieler', 'player'], ...role.cols.map(c => [iconHead(ELIX[c].best, ELIX[c].name, 'item'), c, 1]), ['Gesamt', 'total', 1]]) + '<tbody>' +
+      rows2.map(x => { const o = st.get(x.player);
+        return prow(x.player) + `<td>${esc(x.player)}</td>` + role.cols.map(c => { if (!o.rel.includes(c)) return '<td class="n muted">—</td>'; const v = o.cols[c];
+          const weak = v.used.filter(([n]) => ELIX[c].low.includes(n)).map(([n]) => n);
+          return `<td class="n" title="${esc(v.used.map(([n, k]) => `${n}: ${k}×`).join('\n') || 'nicht benutzt')}"><span class="${v.pct < 50 ? 'bad' : v.pct < 95 ? 'warn' : 'ok'}">${v.pct} %</span>${weak.length ? ex('sub', 'Schwächere Version: ' + weak.join(', ')) : ''}</td>`; }).join('') +
+          `<td class="n"><b class="${o.total < 50 ? 'bad' : o.total < 95 ? 'warn' : 'ok'}">${o.total} %</b></td></tr>`; }).join('') + '</tbody></table></div>';
+  }
+  $('elixirs').innerHTML = html;
 };
 const TOTALS = { 'Σ Potions': 'Potion', 'Σ Runes & Healthstone': 'Rune' };
 DRAW.cooldowns = () => {
@@ -142,7 +235,7 @@ DRAW.cooldowns = () => {
     const gf = Object.keys(TOTALS).find(t => TOTALS[t] === k) || '__g:' + k;
     top += `<th colspan="${n}" class="group ${sf === gf ? 'sorted' : ''}" data-sort="cd" data-field="${esc(gf)}" data-num="1">${names[k] || k}</th>`;
     for (let j = 0; j < n; j++) { const c = cols[i + j];
-      sub += `<th class="n vert${edge(i + j)}${TOTALS[c] ? ' total' : ''}${sf === c ? ' sorted' : ''}" data-sort="cd" data-field="${esc(c)}" data-num="1">${TOTALS[c] ? 'Σ gesamt' : link(c)}</th>`; }
+      sub += `<th class="n vert${edge(i + j)}${TOTALS[c] ? ' total' : ''}${sf === c ? ' sorted' : ''}" data-sort="cd" data-field="${esc(c)}" data-num="1">${TOTALS[c] ? 'Σ gesamt' : iconHead(c)}</th>`; }
     i += n; }
   top += `<th rowspan="2" class="n gs${sf === 'cost' ? ' sorted' : ''}" data-sort="cd" data-field="cost" data-num="1"><span class="coin"></span>Kosten</th></tr>`;
   const body = rows.map(r => { const fl = flags(r.player, 'cd');
@@ -161,7 +254,7 @@ DRAW.cooldowns = () => {
 };
 DRAW.cc = () => {
   const by = new Map();
-  const able = (r) => ['WARRIOR', 'ROGUE', 'MAGE', 'SHAMAN', 'PALADIN'].includes(r.cls) || (r.cls === 'DRUID' && r.spec === 'Feral') || (r.cls === 'HUNTER' && r.spec === 'Beast Mastery');
+  const able = (r) => ['WARRIOR', 'ROGUE', 'MAGE', 'SHAMAN', 'PALADIN'].includes(r.cls) || (r.cls === 'HUNTER' && r.spec === 'Beast Mastery');
   for (const r of S.D.perf) if (r.pull === S.pull && able(r)) by.set(r.player, { player: r.player, interrupts: 0, stuns: 0, t: new Set() });
   for (const c of S.D.cc.filter(inPullEv)) { const r = by.get(c.player) || { player: c.player, interrupts: 0, stuns: 0, t: new Set() }; if (c.kind === 'Interrupt') r.interrupts++; else r.stuns++; r.t.add(c.target); by.set(c.player, r); }
   const rows = [...by.values()].sort((a, b) => b.interrupts + b.stuns - a.interrupts - a.stuns);
@@ -188,9 +281,12 @@ DRAW.deaths = () => {
 };
 // avoidable list in localStorage
 const AV_KEY = 'rb-avoidable';
-function avList() { try { return JSON.parse(localStorage.getItem(AV_KEY) || '{}'); } catch (e) { return {}; } }
-function avSet(o) { try { localStorage.setItem(AV_KEY, JSON.stringify(o)); } catch (e) { /* private mode */ } }
-DRAW.damage = () => {
+// the guild's list (data/avoidable.json) applies to everyone; changes made here stay in this browser only
+function avLocal() { try { return JSON.parse(localStorage.getItem(AV_KEY) || '{}'); } catch (e) { return {}; } }
+function avList() { const o = { ...(S.data.avoid || {}) }; for (const [k, v] of Object.entries(avLocal())) { if (v) o[k] = v; else delete o[k]; } return o; }
+function avSet(o) { const base = S.data.avoid || {}, diff = {}; for (const k of new Set([...Object.keys(base), ...Object.keys(o)])) if ((base[k] || '') !== (o[k] || '')) diff[k] = o[k] || ''; try { localStorage.setItem(AV_KEY, JSON.stringify(diff)); } catch (e) { /* private mode */ } }
+DRAW.damage = () => { DRAW.ff(); DRAW.damage2(); };
+DRAW.damage2 = () => {
   const av = avList(), rows = S.D.taken.filter(inPull);
   const by = new Map(); for (const r of rows) { const o = by.get(r.ability) || { ability: r.ability, source: r.source, boss: r.boss, amount: 0, players: new Set() }; o.amount += r.amount; o.players.add(r.player); by.set(r.ability, o); }
   const ab = sorted('ab', [...by.values()].map(o => ({ ...o, n: o.players.size })), (a, b) => b.amount - a.amount);
@@ -202,6 +298,13 @@ DRAW.damage = () => {
   $('avoidnote').textContent = Object.keys(av).length ? 'Summe der als vermeidbar markierten Fähigkeiten.' : 'Markiere links Fähigkeiten als vermeidbar, dann erscheint hier, wer davon wie viel abbekommen hat.';
   $('t_avoid').innerHTML = '<thead><tr><th class="nosort">Spieler</th><th class="n nosort">Vermeidbarer Schaden</th><th class="nosort">Davon am meisten</th></tr></thead><tbody>' +
     [...per.values()].sort((a, b) => b.amount - a.amount).map(o => prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}</td><td class="muted">${[...o.top].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => esc(k) + ' ' + fmt(v)).join(', ')}</td></tr>`).join('') + '</tbody>';
+};
+DRAW.ff = () => {
+  const rows = (S.D.ff || []).filter(inPull);
+  const by = new Map(); for (const r of rows) { const o = by.get(r.culprit) || { player: r.culprit, amount: 0, hits: 0, victims: new Map(), spells: new Set() }; o.amount += r.amount; o.hits += r.hits; o.spells.add(r.spell); o.victims.set(r.victim, (o.victims.get(r.victim) || 0) + r.amount); by.set(r.culprit, o); }
+  const l = sorted('ff', [...by.values()].map(o => ({ ...o, n: o.victims.size })), (a, b) => b.amount - a.amount);
+  $('t_ff').innerHTML = head('ff', [['Verursacher', 'player'], ['Schaden an anderen', 'amount', 1], ['Treffer', 'hits', 1], ['Getroffene Spieler', 'n', 1], ['Mechanik', null], ['Am meisten getroffen', null]]) + '<tbody>' +
+    (l.map(o => prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}</td><td class="n">${o.hits}</td><td class="n">${o.n}</td><td>${[...o.spells].map(x => link(x)).join(' ')}</td><td class="muted">${[...o.victims].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([v, a]) => esc(v) + ' ' + fmt(a)).join(', ')}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Kein Friendly Fire.</td></tr>') + '</tbody>';
 };
 DRAW.tanks = () => {
   const rows = sorted('tk', S.D.tank.filter(r => inPull(r) && (S.pull !== NIGHT || r.role === 'Tank')), (a, b) => b.swings - a.swings);
@@ -237,6 +340,26 @@ DRAW.tanks = () => {
     db.map(r => `<tr><td>${link(r.debuff)}</td><td class="n ${r.up < 50 ? 'bad' : r.up < 80 ? 'warn' : 'ok'}">${r.up} %</td><td class="n">${r.full != null ? r.full + ' %' : ''}</td><td class="n">${r.first != null ? fmt(r.first) : ''}</td></tr>`).join('') + '</tbody>';
 };
 
+DRAW.healers = () => {
+  const rows = sorted('hl', (S.D.heal || []).filter(inPull), (a, b) => b.total - a.total);
+  const tot = rows.reduce((a, r) => a + r.total, 0) || 1, mx = Math.max(1, ...rows.map(r => r.total));
+  const ev = S.D.events.filter(inPullEv), cnt = (pl, f) => ev.filter(e => e.player === pl && f(e)).length;
+  const perf = new Map(S.D.perf.filter(inPull).map(r => [r.player, r]));
+  const avg = (f) => rows.length ? rows.reduce((a, r) => a + f(r), 0) / rows.length : 0;
+  const aOver = avg(r => r.overpct), aHps = avg(r => r.hps);
+  $('t_heal').innerHTML = head('hl', [['Heiler', 'player'], ['Spec', null], ['HPS', 'hps', 1], ['Effektive Heilung', 'eff', 1], ['Verhinderter Schaden (Absorbs)', 'absorb', 1], ['Gesamt', 'total', 1], ['Anteil', null, 1], ['Overheal', 'over', 1], ['Overheal %', 'overpct', 1], ['Dispels', null, 1], ['Mana Potions', null, 1], ['Runes', null, 1], ['Activity', null, 1], ['Tode', null, 1]]) + '<tbody>' +
+    rows.map(r => { const p = perf.get(r.player) || {}; const d = (x, a) => a ? Math.round(100 * (x / a - 1)) : 0;
+      return prow(r.player) + `<td>${esc(r.player)}</td><td class="muted">${esc(p.spec || '')}</td><td class="n" title="${d(r.hps, aHps) >= 0 ? '+' : ''}${d(r.hps, aHps)} % gegenüber dem Heiler-Schnitt">${fmt(r.hps)}</td>` +
+        `<td class="n barcell"><div class="barfill" style="width:${100 * r.total / mx}%;background:#5fbf6a"></div><span>${fmt(r.eff)}</span></td><td class="n">${fmt(r.absorb)}</td><td class="n"><b>${fmt(r.total)}</b></td><td class="n">${Math.round(100 * r.total / tot)} %</td>` +
+        `<td class="n">${fmt(r.over)}</td><td class="n ${r.overpct > aOver + 10 ? 'warn' : ''}" title="Heiler-Schnitt ${Math.round(aOver)} %">${r.overpct} %</td><td class="n">${p.disp ?? ''}</td>` +
+        `<td class="n">${cnt(r.player, e => e.spell === 'Mana Potion')}</td><td class="n">${cnt(r.player, e => e.spell === 'Demonic Rune' || e.spell === 'Dark Rune')}</td><td class="n">${p.act != null ? p.act + ' %' : ''}</td><td class="n">${p.deaths ?? ''}</td></tr>`; }).join('') + '</tbody>';
+  const sel = S.hp && rows.find(r => r.player === S.hp) ? S.hp : (rows[0] || {}).player; S.hp = sel;
+  $('healsel').innerHTML = rows.map(r => `<option ${r.player === sel ? 'selected' : ''}>${esc(r.player)}</option>`).join('');
+  const r = rows.find(x => x.player === sel);
+  $('t_healspells').innerHTML = r ? '<thead><tr><th class="nosort">Spell</th><th class="n nosort">Effektiv</th><th class="n nosort">Absorbs</th><th class="n nosort">Overheal</th><th class="n nosort">Overheal %</th><th class="n nosort">Treffer</th><th class="n nosort">Ø pro Treffer</th></tr></thead><tbody>' +
+    r.spells.map(([n, e, o, a, h]) => `<tr><td>${link(n)}</td><td class="n">${fmt(e)}</td><td class="n">${a ? fmt(a) : ''}</td><td class="n">${fmt(o)}</td><td class="n">${e + o ? Math.round(100 * o / (e + o)) + ' %' : ''}</td><td class="n">${h || ''}</td><td class="n">${h ? fmt(Math.round((e + o) / h)) : ''}</td></tr>`).join('') + '</tbody>' : '';
+};
+
 // ---------- gear ----------
 const WORD = { Head: 1, Neck: 2, Shoulder: 3, Chest: 5, Waist: 6, Legs: 7, Feet: 8, Wrist: 9, Hands: 10, Finger: 11, Trinket: 12, 'One-Hand': 13, 'Off Hand': 22, Ranged: 15, Back: 16, 'Two-Hand': 17, 'Main Hand': 21, 'Held In Off-hand': 23, Thrown: 15, Relic: 28 };
 const SLOTS = { 0: 'Head', 1: 'Neck', 4: 'Chest', 7: 'Feet', 8: 'Wrist', 9: 'Hands', 14: 'Back', 15: 'Main Hand', 16: 'Off Hand' };
@@ -267,14 +390,39 @@ function iteminfo(d) {
   let inv = WORD[slotw]; if (cls === 4 && sub === 6) inv = 14; if (slotw === 'Chest' && /Robe/.test(tt)) inv = 20;
   return { name: d.name, q: d.quality, inv, cls, sub };
 }
+const ORDER = [0, 1, 2, 14, 4, 8, 9, 5, 6, 7, 10, 11, 12, 13, 15, 16, 17];
+const SLOTNAME = { 0: 'Head', 1: 'Neck', 2: 'Shoulder', 14: 'Back', 4: 'Chest', 8: 'Wrist', 9: 'Hands', 5: 'Waist', 6: 'Legs', 7: 'Feet', 10: 'Finger', 11: 'Finger', 12: 'Trinket', 13: 'Trinket', 15: 'Main Hand', 16: 'Off Hand', 17: 'Ranged' };
+const TANK_HEAD = ['Lesser Arcanum of Constitution', 11733, '+150 Health', [[1, 'Black Diamond', 11754], [1, 'Lung Juice Cocktail', 8411], [4, "Night Dragon's Breath", 11952]], 30];
+function gearStats(tt) {
+  const t = String(tt || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), o = { sp: 0, heal: 0, ap: 0, crit: 0, scrit: 0, hit: 0, shit: 0, exp: 0 }; let m;
+  const all = (re, f) => { for (const x of t.matchAll(re)) f(x); };
+  all(/Increases damage and healing done by magical spells and effects by up to (\d+)/g, x => { o.sp += +x[1]; o.heal += +x[1]; });
+  all(/Increases healing done by up to (\d+) and damage done by up to (\d+)/g, x => { o.heal += +x[1]; o.sp += +x[2]; });
+  all(/Increases spell damage and healing by up to (\d+)/g, x => { o.sp += +x[1]; o.heal += +x[1]; });
+  all(/Increases healing done by spells and effects by up to (\d+)/g, x => { o.heal += +x[1]; });
+  all(/(?:^|[^a-z])\+ ?(\d+) Attack Power\.(?! against)/g, x => { o.ap += +x[1]; });
+  all(/Improves your chance to get a critical strike by (\d+(?:\.\d+)?)/gi, x => { o.crit += +x[1]; });
+  all(/Improves your chance to get a Critical Strike with Melee and Ranged attacks by (\d+(?:\.\d+)?)/g, x => { o.crit += +x[1]; });
+  all(/Improves your chance to get a Critical Strike with Spells by (\d+(?:\.\d+)?)/gi, x => { o.scrit += +x[1]; });
+  all(/Improves your chance to get a critical strike with spells by (\d+(?:\.\d+)?)/g, x => { o.scrit += +x[1]; });
+  all(/Improves your chance to hit by (\d+(?:\.\d+)?)/g, x => { o.hit += +x[1]; });
+  all(/Improves your chance to hit with spells by (\d+(?:\.\d+)?)/gi, x => { o.shit += +x[1]; });
+  all(/Improves your chance to hit with all spells and attacks by (\d+(?:\.\d+)?)/gi, x => { o.hit += +x[1]; o.shit += +x[1]; });
+  all(/Reduces chance to be Dodged or Parried by (\d+(?:\.\d+)?)/g, x => { o.exp += +x[1]; });
+  void m; return o;
+}
 async function buildGear() {
   const E = S.data.ench, ENCH = E.ench, RN = E.recipeNames, PRICE = E.price, REAG = E.reag, pawn = S.data.pawn;
   const byEnch = new Map(); for (const [sid, e] of Object.entries(ENCH)) { const l = byEnch.get(e.enchant) || []; l.push(sid); byEnch.set(e.enchant, l); }
   const night = new Map(S.D.perf.filter(r => r.pull === NIGHT).map(r => [r.player, r]));
-  const gear = S.D.gearRaw, players = S.D.playersRaw;
-  const ids = [...new Set(Object.values(gear).flatMap(gl => gl.filter((x, i) => SLOTS[i] && x[0] !== '0').map(x => x[0])))];
+  const players = S.D.playersRaw, nBoss = S.D.pulls.filter(r => r.kind === 'boss').length;
+  // every item worn on boss pulls; fall back to the last snapshot for raids saved before this existed
+  const worn = {}; for (const [g, gl] of Object.entries(S.D.gearRaw)) worn[g] = {};
+  if (S.D.gearPulls) for (const [g, o] of Object.entries(S.D.gearPulls)) { worn[g] = {}; for (const [k, n] of Object.entries(o)) { const [idx, iid, ench] = k.split('|'); (worn[g][idx] = worn[g][idx] || []).push([iid, ench, n]); } }
+  else for (const [g, gl] of Object.entries(S.D.gearRaw)) gl.forEach(([iid, , ench], idx) => { if (iid !== '0') worn[g][idx] = [[iid, ench, nBoss]]; });
+  const ids = [...new Set(Object.values(worn).flatMap(o => Object.values(o).flatMap(l => l.map(x => x[0]))))];
   $('gearnote2').textContent = 'Lade Item-Daten von Wowhead …';
-  const infos = new Map(); await pool(ids, 8, async (id) => infos.set(id, iteminfo(await wh('item', id))));
+  const infos = new Map(); await pool(ids, 8, async (id) => { const d = await wh('item', id); infos.set(id, { ...iteminfo(d), st: gearStats(d.tooltip) }); });
   $('gearnote2').textContent = '';
   const W = (p, k) => +(p[k + 'Level60'] ?? p[k] ?? 0) || 0;
   const value = (p, st, two) => { let v = 0; for (const [k, x] of Object.entries(st)) { if (k === 'dmg') v += (W(p, 'MeleeDps') + W(p, two ? 'TwoHandDps' : 'MainHandDps')) * x / (two ? 3.3 : 2.4); else if (STATKEY[k]) v += W(p, STATKEY[k]) * x; } return v; };
@@ -284,65 +432,86 @@ async function buildGear() {
     if (!e.inv) return cls === 4 && sub != null && !!((e.sub >> sub) & 1);
     if (e.sub && cls === 4 && sub != null && !((e.sub >> sub) & 1)) return false; return true; };
   const costOf = (sid) => { const r = REAG[sid] || []; let t = 0; for (let k = 0; k + 1 < r.length; k += 2) t += (PRICE[r[k]] || 0) * r[k + 1]; return t; };
-  const rname = (eid, idx, sid) => { for (const s of byEnch.get(eid) || []) { const n = RN[s] || ''; if ((SLOTWORD[idx] || []).some(w => n.startsWith('Enchant ' + w + ' -'))) return n; } return 'Enchant ' + ((SLOTWORD[idx] || ['Item'])[0]) + ' - ' + ((RN[sid] || 'Enchant').split(' - ').pop()); };
+  const rname = (eid, idx, sid) => { for (const x of byEnch.get(eid) || []) { const n = RN[x] || ''; if ((SLOTWORD[idx] || []).some(w => n.startsWith('Enchant ' + w + ' -'))) return n; } return 'Enchant ' + ((SLOTWORD[idx] || ['Item'])[0]) + ' - ' + ((RN[sid] || 'Enchant').split(' - ').pop()); };
   const gp = (i) => (PRICE[i] || 0) / 10000;
+  const headCost = (arc, lib, mats, fee) => { const parts = [[1, arc.replace(/^(Lesser )?Arcanum/, 'Libram'), lib], ...mats]; const buy = parts.filter(p => gp(p[2])), nob = parts.filter(p => !gp(p[2]));
+    const tot = buy.reduce((s, p) => s + p[0] * gp(p[2]), 0) + (fee || 0);
+    return { tot, nobuy: nob.map(p => `${p[0]}× ${p[1]}`).join(', '), extra: 'Kosten = alles, was es im Auktionshaus gibt:\n' + buy.map(p => `  ${p[0]}× ${p[1]}: ${(p[0] * gp(p[2])).toFixed(1)} g`).join('\n') + (fee ? `\n  Gebühr beim Turn-in: ${fee} g` : '') +
+      (nob.length ? '\nNicht im Auktionshaus (selbst besorgen, nicht eingerechnet):\n' + nob.map(p => `  ${p[0]}× ${p[1]}`).join('\n') : '') }; };
   const slots = [], sum = [], gflags = [];
-  for (const [g, gl] of Object.entries(gear)) {
+  for (const [g, wl] of Object.entries(worn)) {
     const pl = players[g]; if (!pl) continue; const r = night.get(pl.name); if (!r) continue;
     const prof = pawn[r.cls.charAt(0) + r.cls.slice(1).toLowerCase() + ' ' + (r.cls === 'DRUID' && r.role === 'Tank' ? 'Bear' : r.spec)] || pawn[r.cls.charAt(0) + r.cls.slice(1).toLowerCase() + ' ' + r.spec] || null;
     const caster = ['MAGE', 'WARLOCK', 'PRIEST'].includes(r.cls) || CASTER_SPECS.has(r.cls + ' ' + r.spec);
-    const miss = [], missSt = {}; let missGold = 0, headTxt = '', extra = false;
-    gl.forEach(([iid, , ench], idx) => {
-      if (!SLOTS[idx] || iid === '0') return; const it = infos.get(iid) || {};
-      if (idx === 16 && ![13, 14, 22, 23].includes(it.inv)) return;
-      const eid = +((ench || '').split(',')[0] || 0);
-      const cands = (byEnch.get(eid) || []).filter(s => fits(ENCH[s], it)); const all = cands.length ? cands : (byEnch.get(eid) || []);
-      const cur = all.length ? ENCH[all[0]] : null;
-      const curtext = cur ? rname(eid, idx, all[0]) : (SPIKES[eid] || KITS[eid] || ARCANA[eid] || (eid ? `unbekanntes Enchant (ID ${eid})` : ''));
-      const row = { player: pl.name, slot: SLOTS[idx], idx, item: it.name || 'Item ' + iid, iid, q: it.q, enchant: curtext, missing: !eid, enchanter: true, best: '', beststats: '', bestgold: null, note: '', extra: '', nobuy: '' };
-      if (idx === 0) {
-        const kind = r.role === 'Tank' ? 'Tank' : (caster || r.role === 'Healer' ? 'Caster' : 'Melee'); const [arc, lib, st, mats] = HEAD[kind];
-        const parts = [[1, arc.replace('Arcanum', 'Libram'), lib], ...mats]; const buy = parts.filter(p => gp(p[2])), nob = parts.filter(p => !gp(p[2]));
-        const tot = buy.reduce((s, p) => s + p[0] * gp(p[2]), 0);
-        Object.assign(row, { enchant: ARCANA[eid] || curtext, best: arc, beststats: st, bestgold: Math.round(tot * 10) / 10,
-          extra: 'Kosten = alles, was es im Auktionshaus gibt:\n' + buy.map(p => `  ${p[0]}× ${p[1]}: ${(p[0] * gp(p[2])).toFixed(1)} g`).join('\n') + (nob.length ? '\nNicht im Auktionshaus (selbst farmen, nicht eingerechnet):\n' + nob.map(p => `  ${p[0]}× ${p[1]}`).join('\n') : '') + '\nTurn-in bei Lorekeeper Lydros (Dire Maul).',
-          nobuy: nob.map(p => `${p[0]}× ${p[1]}`).join(', ') });
-        if (!eid) { headTxt = st + ' (Head)'; missGold += tot; miss.push('Head'); extra = true; }
-        slots.push(row); return;
-      }
-      if (idx === 14 && caster) { Object.assign(row, { enchanter: false, missing: false, best: 'kein relevantes Enchant für Caster' }); slots.push(row); return; }
-      const two = it.inv === 17; let best = null, bv = 0;
-      const forced = FORCE[`${idx} ${r.cls} ${r.spec}`] || FORCE[String(idx)];
-      if (forced && ENCH[forced] && fits(ENCH[forced], it)) { best = String(forced); bv = 1e9; }
-      if (!bv) for (const [sid, e] of Object.entries(ENCH)) { if (e.special || !Object.keys(e.stats || {}).length || !fits(e, it)) continue; const v = prof ? value(prof, e.stats, two) : Object.values(e.stats).reduce((a, b) => a + b, 0); if (v > bv) { best = sid; bv = v; } }
-      if (best) { const e = ENCH[best], c = costOf(best);
-        Object.assign(row, { best: rname(e.enchant, idx, best), beststats: stext(e.stats), bestgold: c ? Math.round(c / 1000) / 10 : null });
-        if (!eid) { for (const [k, v] of Object.entries(e.stats)) missSt[k] = (missSt[k] || 0) + v; missGold += c / 10000; miss.push(SLOTS[idx]); }
-        else if (cur && Object.keys(cur.stats || {}).length && prof) {
-          const gain = value(prof, e.stats, two) - value(prof, cur.stats, two);
-          const ok = cur.enchant === e.enchant || PROC.test(curtext) || UTIL.test(curtext) || (idx === 16 && r.spec === 'Protection' && (SPIKES[eid] || 'sta' in cur.stats)) || (r.role === 'Tank' && Object.keys(cur.stats).every(k => TANKSTAT.has(k)));
-          if (!ok && gain >= 3) { row.note = `${SLOTS[idx]}: ${curtext} (${stext(cur.stats)}) statt ${row.best} (${row.beststats})`; gflags.push({ player: pl.name, area: 'gear', item: SLOTS[idx], text: row.note }); } } }
-      else if (!eid) row.missing = false;
-      slots.push(row);
-    });
-    sum.push({ player: pl.name, cls: r.cls, spec: r.spec, missing: miss.length, slots: miss.join(', '), stats: [headTxt, stext(missSt)].filter(Boolean).join(', '), gold: Math.round(missGold * 10) / 10, extra, subopt: slots.filter(x => x.player === pl.name && x.note).length });
+    const miss = [], missSt = {}; let missGold = 0, headTxt = '', extra = false; const tot = { sp: 0, heal: 0, ap: 0, crit: 0, scrit: 0, hit: 0, shit: 0, exp: 0 };
+    for (const idx of ORDER) {
+      const list = (wl[idx] || []).slice().sort((a, b) => b[2] - a[2]); if (!list.length) continue;
+      list.forEach(([iid, ench, n], li) => {
+        const it = infos.get(iid) || {}; const main = li === 0;
+        const eid = +((ench || '').split(',')[0] || 0);
+        const cands = (byEnch.get(eid) || []).filter(x => fits(ENCH[x], it)); const all = cands.length ? cands : (byEnch.get(eid) || []);
+        const cur = all.length ? ENCH[all[0]] : null;
+        const curtext = cur ? rname(eid, idx, all[0]) : (SPIKES[eid] || KITS[eid] || ARCANA[eid] || (eid ? `unbekanntes Enchant (ID ${eid})` : ''));
+        const row = { player: pl.name, slot: SLOTNAME[idx], idx, item: it.name || 'Item ' + iid, iid, q: it.q, enchant: ARCANA[eid] || curtext, worn: n, swap: !main, missing: false, enchanter: false, best: '', beststats: '', bestgold: null, note: '', extra: '', nobuy: '' };
+        if (main) { const st = it.st || {}; for (const k in tot) tot[k] += st[k] || 0;
+          if (cur && cur.stats) { const es = cur.stats; tot.sp += es.spell || 0; tot.heal += (es.heal || 0) + (es.spell || 0); tot.crit += es.crit || 0; tot.scrit += es.scrit || 0; } if (eid === 2544) { tot.sp += 8; tot.heal += 8; } }
+        if (!main || [10, 11, 12, 13, 17, 5, 6, 2].includes(idx) || (idx === 16 && ![13, 14, 22, 23].includes(it.inv))) { slots.push(row); return; }
+        row.enchanter = true; row.missing = !eid;
+        if (idx === 0) {
+          const kind = r.role === 'Tank' ? 'Tank' : (caster || r.role === 'Healer' ? 'Caster' : 'Melee');
+          const [arc, lib, st, mats, fee] = kind === 'Tank' ? TANK_HEAD : [...HEAD[kind], 0]; const c = headCost(arc, lib, mats, fee);
+          Object.assign(row, { best: arc, beststats: st, bestgold: Math.round(c.tot * 10) / 10, extra: c.extra + '\nTurn-in: ' + (kind === 'Tank' ? 'Mathredis Firestar (Burning Steppes).' : 'Lorekeeper Lydros (Dire Maul).'), nobuy: c.nobuy });
+          if (!eid) { headTxt = st + ' (Head)'; missGold += c.tot; miss.push('Head'); extra = true; }
+          slots.push(row); return;
+        }
+        if (idx === 7) { const c = costOf('13890');
+          Object.assign(row, { best: 'Enchant Boots - Minor Speed', beststats: '+8% Laufgeschwindigkeit', bestgold: c ? Math.round(c / 1000) / 10 : null });
+          if (!eid) { missGold += c / 10000; miss.push('Feet'); } slots.push(row); return; }
+        if (idx === 14 && caster) { Object.assign(row, { enchanter: false, missing: false, best: 'kein relevantes Enchant für Caster' }); slots.push(row); return; }
+        const two = it.inv === 17; let best = null, bv = 0;
+        const forced = FORCE[`${idx} ${r.cls} ${r.spec}`] || FORCE[String(idx)];
+        if (forced && ENCH[forced] && fits(ENCH[forced], it)) { best = String(forced); bv = 1e9; }
+        if (!bv) for (const [sid, e] of Object.entries(ENCH)) { if (e.special || !Object.keys(e.stats || {}).length || !fits(e, it)) continue; const v = prof ? value(prof, e.stats, two) : Object.values(e.stats).reduce((a, b) => a + b, 0); if (v > bv) { best = sid; bv = v; } }
+        if (best) { const e = ENCH[best], c = costOf(best);
+          Object.assign(row, { best: rname(e.enchant, idx, best), beststats: stext(e.stats), bestgold: c ? Math.round(c / 1000) / 10 : null });
+          if (!eid) { for (const [k, v] of Object.entries(e.stats)) missSt[k] = (missSt[k] || 0) + v; missGold += c / 10000; miss.push(SLOTNAME[idx]); }
+          else if (cur && Object.keys(cur.stats || {}).length && prof) {
+            const gain = value(prof, e.stats, two) - value(prof, cur.stats, two);
+            const ok = cur.enchant === e.enchant || PROC.test(curtext) || UTIL.test(curtext) || (idx === 16 && r.spec === 'Protection' && (SPIKES[eid] || 'sta' in cur.stats)) || (r.role === 'Tank' && Object.keys(cur.stats).every(k => TANKSTAT.has(k)));
+            if (!ok && gain >= 3) { row.note = `${SLOTNAME[idx]}: ${curtext} (${stext(cur.stats)}) statt ${row.best} (${row.beststats})`; gflags.push({ player: pl.name, area: 'gear', item: SLOTNAME[idx], sub: true, text: row.note }); } } }
+        else if (!eid) row.missing = false;
+        slots.push(row);
+      });
+    }
+    for (const m of miss) gflags.push({ player: pl.name, area: 'gear', item: m, text: `${m}: Enchant fehlt` });
+    const g2 = roleGroup(r), warn = [];
+    tot.hit += tot.shit; tot.crit += tot.scrit;
+    if (g2 === 'phys' && tot.hit < 8) warn.push('hit'); if (g2 === 'caster' && tot.hit < 17) warn.push('shit'); if (r.role === 'Tank' && tot.exp < 6.5) warn.push('exp');
+    if (warn.includes('hit')) gflags.push({ player: pl.name, area: 'gear', item: 'Hit', text: `Hit aus Gear ${tot.hit} % (Cap 8 %)` });
+    if (warn.includes('shit')) gflags.push({ player: pl.name, area: 'gear', item: 'Hit', text: `Hit aus Gear ${tot.hit} % (Spell-Cap 17 %)` });
+    if (warn.includes('exp')) gflags.push({ player: pl.name, area: 'gear', item: 'Expertise', text: `Expertise aus Gear ${tot.exp} % (Softcap 6,5 % für Tanks)` });
+    sum.push({ player: pl.name, cls: r.cls, spec: r.spec, role: r.role, group: g2, missing: miss.length, slots: miss.join(', '), stats: [headTxt, stext(missSt)].filter(Boolean).join(', '), gold: Math.round(missGold * 10) / 10, extra,
+      subopt: slots.filter(x => x.player === pl.name && x.note).length, ...tot, warn });
   }
   S.D.flags = S.D.flags.filter(f => f.area !== 'gear').concat(gflags);
   S.gear = { slots, sum };
 }
 DRAW.gear = async () => {
-  if (!S.gear) { await buildGear(); }
+  if (!S.gear) { await (S.gearP || (S.gearP = buildGear())); }
   const { slots, sum } = S.gear, Q = { 2: '#1eff00', 3: '#0070dd', 4: '#a335ee', 5: '#ff8000' };
   const rows = sorted('gs', sum.slice(), (a, b) => b.missing - a.missing || b.gold - a.gold || a.player.localeCompare(b.player));
-  $('t_gearsum').innerHTML = head('gs', [['Spieler', 'player'], ['Spec', 'spec'], ['Fehlend', 'missing', 1], ['Slots', 'slots'], ['Fehlende Stats mit bestem Enchant', 'stats'], ['Kosten (Gold)', 'gold', 1], ['Suboptimal', 'subopt', 1]]) + '<tbody>' +
-    rows.map(r => prow(r.player, 'click' + (S.gp === r.player ? ' sel' : ''), `data-gp="${esc(r.player)}" tabindex="0"`) + `<td>${esc(r.player)}${r.missing ? ex('bad', 'Fehlende Enchants: ' + r.slots) : ''}${r.subopt ? ex('sub', flags(r.player, 'gear').map(f => f.text).join('\n')) : ''}</td><td class="muted">${esc(r.spec)}</td>` +
-      `<td class="n ${r.missing ? 'bad' : 'muted'}">${r.missing || '·'}</td><td class="muted">${esc(r.slots)}</td><td>${esc(r.stats)}</td><td class="n" ${r.extra ? 'title="Head: Libram und Materialien aus dem Auktionshaus eingerechnet. + = dazu kommen Materialien, die man selbst farmen muss."' : ''}>${r.gold ? fmt(r.gold) + (r.extra ? ' +' : '') : ''}</td><td class="n ${r.subopt ? '' : 'muted'}">${r.subopt || '·'}</td></tr>`).join('') + '</tbody>';
-  $('gear_title').textContent = S.gp ? 'Alle Slots: ' + S.gp : 'Klick oben auf einen Spieler, um alle Slots zu sehen';
-  $('t_gearslots').innerHTML = S.gp ? '<thead><tr><th class="nosort">Slot</th><th class="nosort">Item</th><th class="nosort">Enchant</th><th class="nosort">Bestes Enchant</th><th class="nosort">Stats</th><th class="n nosort">Kosten (Gold)</th><th class="nosort">Hinweis</th></tr></thead><tbody>' +
-    slots.filter(x => x.player === S.gp).sort((a, b) => a.idx - b.idx).map(r => `<tr><td>${r.slot}</td><td><a href="https://www.wowhead.com/forever/item=${r.iid}" target="_blank" rel="noopener" style="color:${Q[r.q] || 'inherit'}">${esc(r.item)}</a></td>` +
-      `<td>${r.missing ? (r.enchanter ? '<span class="bad">fehlt</span>' : '<span class="muted">—</span>') : esc(r.enchant)}</td><td class="${r.missing ? '' : 'muted'}">${esc(r.best)}</td><td class="muted">${esc(r.beststats)}</td>` +
+  const num = (v, w, cap) => `<td class="n ${w ? 'bad' : v ? '' : 'muted'}" ${w ? `title="unter ${cap}"` : ''}>${v ? fmt(Math.round(v * 10) / 10) : '·'}${w ? ex('bad', 'unter ' + cap) : ''}</td>`;
+  $('t_gearsum').innerHTML = head('gs', [['Spieler', 'player'], ['Spec', 'spec'], ['Fehlend', 'missing', 1], ['Slots', 'slots'], ['Fehlende Stats mit bestem Enchant', 'stats'], ['Kosten (Gold)', 'gold', 1], ['Suboptimal', 'subopt', 1],
+    ['Spell Power', 'sp', 1], ['Healing', 'heal', 1], ['Attack Power', 'ap', 1], ['Crit %', 'crit', 1], ['Hit %', 'hit', 1], ['Expertise %', 'exp', 1]]) + '<tbody>' +
+    rows.map(r => prow(r.player, 'click' + (S.gp === r.player ? ' sel' : ''), `data-gp="${esc(r.player)}" tabindex="0"`) + `<td>${esc(r.player)}${r.missing ? ex('bad', 'Fehlende Enchants: ' + r.slots) : ''}${r.subopt ? ex('sub', flags(r.player, 'gear').filter(f => f.sub).map(f => f.text).join('\n')) : ''}</td><td class="muted">${esc(r.spec)}</td>` +
+      `<td class="n ${r.missing ? 'bad' : 'muted'}">${r.missing || '·'}</td><td class="muted">${esc(r.slots)}</td><td>${esc(r.stats)}</td><td class="n" ${r.extra ? 'title="Head: Libram und Materialien aus dem Auktionshaus eingerechnet. + = dazu kommt, was man selbst besorgen muss."' : ''}>${r.gold ? fmt(r.gold) + (r.extra ? ' +' : '') : ''}</td><td class="n ${r.subopt ? '' : 'muted'}">${r.subopt || '·'}</td>` +
+      num(r.sp) + num(r.heal) + num(r.ap) + num(r.crit) + num(r.hit, r.warn.includes('hit') || r.warn.includes('shit'), r.warn.includes('shit') ? 'Spell-Hit-Cap 17 %' : 'Hit-Cap 8 %') + num(r.exp, r.warn.includes('exp'), 'Expertise-Softcap 6,5 %') + '</tr>').join('') + '</tbody>';
+  $('gear_title').textContent = S.gp ? 'Alle Slots: ' + S.gp : 'Klick oben auf einen Spieler, um sein ganzes Gear zu sehen';
+  $('t_gearslots').innerHTML = S.gp ? '<thead><tr><th class="nosort">Slot</th><th class="nosort">Item</th><th class="n nosort">Getragen</th><th class="nosort">Enchant</th><th class="nosort">Bestes Enchant</th><th class="nosort">Stats</th><th class="n nosort">Kosten (Gold)</th><th class="nosort">Hinweis</th></tr></thead><tbody>' +
+    slots.filter(x => x.player === S.gp).sort((a, b) => ORDER.indexOf(a.idx) - ORDER.indexOf(b.idx) || a.swap - b.swap).map(r => `<tr class="${r.swap ? 'swap' : ''}"><td>${r.swap ? '<span class="muted">↳ Wechsel</span>' : r.slot}</td><td><a href="https://www.wowhead.com/forever/item=${r.iid}" target="_blank" rel="noopener" style="color:${Q[r.q] || 'inherit'}">${esc(r.item)}</a></td><td class="n muted">${r.worn} Pulls</td>` +
+      `<td>${r.missing ? '<span class="bad">fehlt</span>' : r.enchant ? esc(r.enchant) : '<span class="muted">—</span>'}</td><td class="${r.missing ? '' : 'muted'}">${esc(r.best)}</td><td class="muted">${esc(r.beststats)}</td>` +
       `<td class="n" ${r.extra ? `title="${esc(r.extra)}"` : ''}>${(r.missing || r.note) && r.bestgold ? fmt(r.bestgold) + (r.nobuy ? ' +' : '') : ''}</td>` +
-      `<td>${r.missing && r.enchanter ? ex('bad', 'Enchant fehlt') + ' fehlt' + (r.nobuy ? ` <span class="muted" title="${esc(r.extra)}">· dazu selbst farmen: ${esc(r.nobuy)}</span>` : '') : r.note ? ex('sub', r.note) + ' <span class="muted">suboptimal</span>' : ''}</td></tr>`).join('') + '</tbody>' : '';
+      `<td>${r.missing && r.enchanter ? ex('bad', 'Enchant fehlt') + ' fehlt' + (r.nobuy ? ` <span class="muted" title="${esc(r.extra)}">· dazu selbst besorgen: ${esc(r.nobuy)}</span>` : '') : r.note ? ex('sub', r.note) + ' <span class="muted">suboptimal</span>' : ''}</td></tr>`).join('') + '</tbody>' : '';
 };
 
 // ---------- page ----------
@@ -353,7 +522,7 @@ async function draw() {
   const p = S.D.pulls.find(r => r.pull === S.pull);
   if (p) { const m = Math.floor(p.dur / 60), s = Math.round(p.dur % 60); $('pullinfo').textContent = (p.kind === 'night' ? 'Boss-Kampfzeit ' : 'Dauer ') + m + ':' + String(s).padStart(2, '0') + ' min · ' + p.deaths + ' Tode' + (p.boss ? ' · Haupt-Gegner: ' + p.boss : ''); }
   await DRAW[tab]();
-  refreshTips();
+  markSorted(); refreshTips();
 }
 function start() {
   const bp = S.D.pulls.filter(r => r.kind === 'boss');
@@ -361,14 +530,16 @@ function start() {
   const nf = S.D.perf.filter(r => r.pull === NIGHT);
   $('summary').textContent = `${zones || 'Raid'}: ${bp.length} Boss-Pulls, ${bp.filter(r => r.kill).length} Kills, ${bp.filter(r => !r.kill).length} Wipes, ${bp.reduce((a, r) => a + r.deaths, 0)} Tode. Mit Flask auf allen Boss-Pulls: ${nf.filter(r => r.flaskpct === 100).length} von ${nf.length} Spielern.`;
   $('pullsel').innerHTML = S.D.pulls.map(r => `<option value="${r.pull}">${esc((r.kind === 'trash' ? 'Trash: ' : '') + r.label + (r.kind === 'night' ? '' : '  ·  ' + r.start))}</option>`).join('');
-  $('start').hidden = true; $('app').hidden = false; $('savebar').hidden = !S.own; tab = 'overview'; S.pull = NIGHT; draw();
+  $('start').hidden = true; $('app').hidden = false; $('savebar').hidden = !S.own; tab = 'overview'; S.pull = NIGHT; S.gear = null; S.elixFl = null; draw();
+  (S.gearP = buildGear()).then(() => { if (tab === 'overview') draw(); }).catch(() => {});
 }
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-sort],[data-go],[data-cdp],[data-ccp],[data-death],[data-gp],[data-raid],.tab'); if (!t) return;
   if (t.dataset.raid) return openRaid(t.dataset.raid);
   if (t.classList.contains('tab')) { tab = t.dataset.tab; return draw(); }
-  if (t.dataset.sort) { const n = t.dataset.sort, f = t.dataset.field, cur = S.sort[n]; S.sort[n] = { field: f, dir: cur && cur.field === f ? (cur.dir === 'desc' ? 'asc' : 'desc') : (t.dataset.num === '1' ? 'desc' : 'asc') }; return draw(); }
+  if (t.dataset.sort) { e.preventDefault(); const n = t.dataset.sort, f = t.dataset.field, cur = S.sort[n]; S.sort[n] = { field: f, dir: cur && cur.field === f ? (cur.dir === 'desc' ? 'asc' : 'desc') : (t.dataset.num === '1' ? 'desc' : 'asc') }; return draw(); }
   if (t.dataset.go === 'deaths') { S.dp = t.dataset.dp; S.open.clear(); tab = 'deaths'; return draw(); }
+  if (['consumables', 'cooldowns', 'gear'].includes(t.dataset.go)) { tab = t.dataset.go; return draw(); }
   if (t.dataset.go === 'cc') { S.ccp = t.dataset.ccp; tab = 'cc'; return draw(); }
   if (t.dataset.cdp) { const on = S.cdp === t.dataset.cdp && S.cds === t.dataset.cds; S.cdp = on ? null : t.dataset.cdp; S.cds = on ? null : t.dataset.cds; return draw(); }
   if (t.dataset.ccp) { S.ccp = S.ccp === t.dataset.ccp ? null : t.dataset.ccp; return draw(); }
@@ -378,10 +549,11 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[tabindex],th[data-sort]')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'pullsel') { S.pull = e.target.value; S.open.clear(); draw(); }
+  if (e.target.id === 'healsel') { S.hp = e.target.value; draw(); }
   if (e.target.id === 'deathplayer') { S.dp = e.target.value; S.open.clear(); draw(); }
   if (e.target.dataset.av != null) { const o = avList(); if (e.target.value) o[e.target.dataset.av] = e.target.value; else delete o[e.target.dataset.av]; avSet(o); draw(); }
   if (e.target.id === 'file' && e.target.files[0]) run(e.target.files[0]);
-  if (e.target.id === 'avfile' && e.target.files[0]) e.target.files[0].text().then(t => { try { avSet({ ...avList(), ...JSON.parse(t) }); draw(); } catch (err) { alert('Die Datei ist keine gültige Auswahl.'); } });
+  if (e.target.id === 'avfile' && e.target.files[0]) e.target.files[0].text().then(t => { try { avSet(JSON.parse(t)); draw(); } catch (err) { alert('Die Datei ist keine gültige Auswahl.'); } });
 });
 $('pick').onclick = () => $('file').click();
 $('saveraid').onclick = saveRaid;
