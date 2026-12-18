@@ -92,12 +92,6 @@
 
     <section id="damage" class="grid dmg" hidden>
       <div class="card">
-        <h2>Damage Taken nach Fähigkeit</h2>
-        <p class="note">Pro Fähigkeit: „Alle“ = für jeden vermeidbar, „Nicht für Tanks“ = z. B. Cleaves, die der Tank nehmen muss. Vorausgewählt ist die Liste der Gilde, sie gilt für alle. Änderungen hier bleiben nur in deinem Browser. Chaotic Attack (Splash) = Treffer auf alle außer dem Hauptziel des Bosses.</p>
-        <div class="bar-row"><button class="btn small" id="avexport">Auswahl exportieren</button><button class="btn small" id="avimport">Importieren</button><input type="file" id="avfile" accept=".json" hidden></div>
-        <div class="wrap"><table id="t_abilities"></table></div>
-      </div>
-      <div class="card">
         <h2>Friendly Fire</h2>
         <p class="note">Schaden, den Spieler mit einer Boss-Mechanik anderen Spielern gemacht haben: Heaven's Wrath (Bandalar), Fractured Soul nach Soul Tether (Kathris), Arcane Bloom (Time-Lost Battalion), Lunar und Umbral Fire (Anara Chillwind, Venting und Expulsion). Wer den Debuff hatte, gilt als Verursacher; hatten mehrere ihn gleichzeitig, wird der Schaden aufgeteilt.</p>
         <div class="wrap"><table id="t_ff"></table></div>
@@ -106,6 +100,13 @@
         <h2>Vermeidbarer Schaden pro Spieler</h2>
         <p class="note" id="avoidnote"></p>
         <div class="wrap"><table id="t_avoid"></table></div>
+      </div>
+    
+      <div class="card">
+        <h2>Damage Taken nach Fähigkeit</h2>
+        <p class="note">Pro Fähigkeit: „Alle“ = für jeden vermeidbar, „Nicht für Tanks“ = z. B. Cleaves, die der Tank nehmen muss. Vorausgewählt ist die Liste der Gilde, sie gilt für alle. Änderungen hier bleiben nur in deinem Browser. Chaotic Attack (Splash) = Treffer auf alle außer dem Hauptziel des Bosses.</p>
+        <div class="bar-row"><button class="btn small" id="avexport">Auswahl exportieren</button><button class="btn small" id="avimport">Importieren</button><input type="file" id="avfile" accept=".json" hidden></div>
+        <div class="wrap"><table id="t_abilities"></table></div>
       </div>
     </section>
 

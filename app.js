@@ -304,8 +304,8 @@ DRAW.ff = () => {
   const rows = (S.D.ff || []).filter(inPull);
   const by = new Map(); for (const r of rows) { const o = by.get(r.culprit) || { player: r.culprit, amount: 0, hits: 0, victims: new Map(), spells: new Set() }; o.amount += r.amount; o.hits += r.hits; o.spells.add(r.spell); o.victims.set(r.victim, (o.victims.get(r.victim) || 0) + r.amount); by.set(r.culprit, o); }
   const l = sorted('ff', [...by.values()].map(o => ({ ...o, n: o.victims.size })), (a, b) => b.amount - a.amount);
-  $('t_ff').innerHTML = head('ff', [['Verursacher', 'player'], ['Schaden an anderen', 'amount', 1], ['Treffer', 'hits', 1], ['Getroffene Spieler', 'n', 1], ['Mechanik', null], ['Am meisten getroffen', null]]) + '<tbody>' +
-    (l.map(o => prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}</td><td class="n">${o.hits}</td><td class="n">${o.n}</td><td>${[...o.spells].map(x => link(x)).join(' ')}</td><td class="muted">${[...o.victims].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([v, a]) => esc(v) + ' ' + fmt(a)).join(', ')}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Kein Friendly Fire.</td></tr>') + '</tbody>';
+  $('t_ff').innerHTML = head('ff', [['Verursacher', 'player'], ['Schaden', 'amount', 1], ['Treffer', 'hits', 1], ['Spieler', 'n', 1], ['Mechanik', null], ['Am meisten getroffen', null]]) + '<tbody>' +
+    (l.map(o => prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}</td><td class="n">${o.hits}</td><td class="n">${o.n}</td><td>${[...o.spells].map(x => link(x)).join(' ')}</td><td class="muted">${[...o.victims].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([v, a]) => esc(v) + ' ' + fmt(a)).join('<br>')}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Kein Friendly Fire.</td></tr>') + '</tbody>';
 };
 DRAW.tanks = () => {
   const rows = sorted('tk', S.D.tank.filter(r => inPull(r) && (S.pull !== NIGHT || r.role === 'Tank')), (a, b) => b.swings - a.swings);

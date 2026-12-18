@@ -86,7 +86,9 @@ table.elix th{vertical-align:bottom}
 .chip.csub{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 50%,transparent);opacity:.85}
 .small{font-size:11px}
 tr.swap td{opacity:.8}
-.grid.dmg>.card:first-child{grid-column:1/-1}
+.grid.dmg{grid-template-columns:repeat(auto-fit,minmax(min(100%,40rem),1fr))}
+.grid.dmg>.card:last-child{grid-column:1/-1}
+#t_ff td:last-child{white-space:normal}
 tr.prow{cursor:pointer}
 tr.hl td{box-shadow:inset 0 0 0 999px color-mix(in srgb,var(--acc) 18%,transparent)}
 tr.hl td:first-child{box-shadow:inset 3px 0 0 var(--acc),inset 0 0 0 999px color-mix(in srgb,var(--acc) 18%,transparent)}
