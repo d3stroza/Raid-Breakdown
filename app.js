@@ -180,7 +180,7 @@ function elixirStats() {
   const out = new Map();
   for (const r of S.D.perf.filter(x => x.pull === NIGHT)) {
     const g = roleGroup(r), rel = relevantCols(r, g), rows = S.D.perf.filter(x => x.player === r.player && pulls.includes(x.pull));
-    const o = { player: r.player, group: g, rel, n: rows.length, cols: {} };
+    const o = { player: r.player, group: g, rel, n: rows.length, cols: {}, cls: r.cls };
     for (const c of ROLES.find(x => x.key === g).cols) { const e = ELIX[c]; let ok = 0, low = 0; const used = new Map();
       for (const x of rows) { const b = (x.buffs || '').split('|'); const hit = b.find(n => e.ok.includes(n)), weak = b.find(n => e.low.includes(n));
         if (hit) { ok++; used.set(hit, (used.get(hit) || 0) + 1); } else if (weak) { low++; used.set(weak, (used.get(weak) || 0) + 1); } }
@@ -190,11 +190,13 @@ function elixirStats() {
   }
   return out;
 }
+// weaker spell power / fire power elixir is fine for warriors and other non-hybrid melee
+const weakOk = (o, c) => (c === 'sp' || c === 'fire') && (o.group === 'tank' || o.group === 'phys') && !['PALADIN', 'SHAMAN'].includes(o.cls);
 function elixirFlags() {
   const keep = S.pull; S.pull = NIGHT; const st = elixirStats(); S.pull = keep; const fl = [];
   for (const o of st.values()) for (const c of o.rel) { const x = o.cols[c];
     if (x.pct < 95) fl.push({ player: o.player, area: 'elix', item: ELIX[c].name, text: `${ELIX[c].name}-Elixier nur auf ${x.pct} % der Boss-Pulls` });
-    if (x.low) fl.push({ player: o.player, area: 'elix', item: ELIX[c].name, sub: true, text: `${ELIX[c].name}: schwächere Version (${x.used.filter(([n]) => ELIX[c].low.includes(n)).map(([n]) => n).join(', ')}) auf ${x.low} Boss-Pulls` }); }
+    if (x.low && !weakOk(o, c)) fl.push({ player: o.player, area: 'elix', item: ELIX[c].name, sub: true, text: `${ELIX[c].name}: schwächere Version (${x.used.filter(([n]) => ELIX[c].low.includes(n)).map(([n]) => n).join(', ')}) auf ${x.low} Boss-Pulls` }); }
   return fl;
 }
 DRAW.consumables = () => {
@@ -212,7 +214,7 @@ DRAW.consumables = () => {
     html += `<h3>${role.name}</h3><div class="wrap"><table class="elix">` + head(name, [['Spieler', 'player'], ...role.cols.map(c => [iconHead(ELIX[c].best, ELIX[c].name, 'item'), c, 1]), ['Gesamt', 'total', 1]]) + '<tbody>' +
       rows2.map(x => { const o = st.get(x.player);
         return prow(x.player) + `<td>${esc(x.player)}</td>` + role.cols.map(c => { if (!o.rel.includes(c)) return '<td class="n muted">—</td>'; const v = o.cols[c];
-          const weak = v.used.filter(([n]) => ELIX[c].low.includes(n)).map(([n]) => n);
+          const weak = weakOk(o, c) ? [] : v.used.filter(([n]) => ELIX[c].low.includes(n)).map(([n]) => n);
           return `<td class="n" title="${esc(v.used.map(([n, k]) => `${n}: ${k}×`).join('\n') || 'nicht benutzt')}"><span class="${v.pct < 50 ? 'bad' : v.pct < 95 ? 'warn' : 'ok'}">${v.pct} %</span>${weak.length ? ex('sub', 'Schwächere Version: ' + weak.join(', ')) : ''}</td>`; }).join('') +
           `<td class="n"><b class="${o.total < 50 ? 'bad' : o.total < 95 ? 'warn' : 'ok'}">${o.total} %</b></td></tr>`; }).join('') + '</tbody></table></div>';
   }
