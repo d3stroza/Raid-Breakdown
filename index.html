@@ -62,7 +62,7 @@
 
     <section id="cc" class="card" hidden>
       <h2>Interrupts &amp; Stuns</h2>
-      <p class="note">Erfolgreiche Interrupts und gelandete Stuns/CCs auf Gegner. Klick auf einen Spieler zeigt jeden einzelnen mit Ziel.</p>
+      <p class="note">Erfolgreiche Interrupts und gelandete längere Single-Target-Stuns: Kidney Shot, Cheap Shot, Hammer of Justice, Concussion Blow, Bash, Pounce, Intimidation (War Stomp, Intercept und AoE-Stuns zählen nicht). Alle, die unterbrechen oder stunnen können (Warrior, Rogue, Mage, Shaman, Paladin, Feral Druid, Beast Mastery Hunter), stehen auch mit 0 drin. Klick auf einen Spieler zeigt jeden einzelnen mit Ziel.</p>
       <div class="wrap"><table id="t_ccsum"></table></div>
       <h3 id="cc_title"></h3>
       <div class="wrap"><table id="t_ccdetail"></table></div>
@@ -94,6 +94,11 @@
         <h2>Tank-Auswertung</h2>
         <p class="note">Nahkampfschläge von Gegnern auf die Tanks. Avoid = Dodge + Parry + Miss, dazu Blocks. Crushing Blows sollten nahe 0 sein.</p>
         <div class="wrap"><table id="t_tank"></table></div>
+      </div>
+      <div class="card">
+        <h2>Sterberisiko der Tanks</h2>
+        <p class="note">Wie gefährlich die Spikes waren, gemessen an der Max HP. Gemessen: jedes 3-Sekunden-Fenster, in dem der Tank Melee abbekommt (alle 0,5 s neu), und wie viel Schaden darin ankam. Modell: dieselben Fenster aus den eigenen Ergebnissen des Tanks (Ausweichen, Treffer, Block, Crit, Crushing Blow, Spells) zufällig neu zusammengesetzt, damit auch seltene Kombinationen wie zwei Crushing Blows hintereinander mit ihrer echten Chance zählen. „Tödlich“ = mehr Schaden als die Max HP in 3 s, also tot, wenn in der Zeit keine Heilung landet. Pro 10 min = Chance auf mindestens einen solchen Spike in 10 Minuten Tanking. Tanks auf anderen Bossen oder Phasen sind nicht direkt vergleichbar.</p>
+        <div class="wrap"><table id="t_tankrisk"></table></div>
       </div>
       <div class="card">
         <h2>Tanks im Vergleich</h2>

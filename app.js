@@ -135,9 +135,12 @@ DRAW.cooldowns = () => {
     evs.map(e => prow(e.player) + `<td>${esc(e.player)}</td><td>${link(e.spell)}</td><td class="n">${sec(e.t)}</td><td class="muted">${esc(pullLabel(e.pull))}</td></tr>`).join('') + '</tbody>' : '';
 };
 DRAW.cc = () => {
-  const by = new Map(); for (const c of S.D.cc.filter(inPullEv)) { const r = by.get(c.player) || { player: c.player, interrupts: 0, stuns: 0, t: new Set() }; if (c.kind === 'Interrupt') r.interrupts++; else r.stuns++; r.t.add(c.target); by.set(c.player, r); }
+  const by = new Map();
+  const able = (r) => ['WARRIOR', 'ROGUE', 'MAGE', 'SHAMAN', 'PALADIN'].includes(r.cls) || (r.cls === 'DRUID' && r.spec === 'Feral') || (r.cls === 'HUNTER' && r.spec === 'Beast Mastery');
+  for (const r of S.D.perf) if (r.pull === S.pull && able(r)) by.set(r.player, { player: r.player, interrupts: 0, stuns: 0, t: new Set() });
+  for (const c of S.D.cc.filter(inPullEv)) { const r = by.get(c.player) || { player: c.player, interrupts: 0, stuns: 0, t: new Set() }; if (c.kind === 'Interrupt') r.interrupts++; else r.stuns++; r.t.add(c.target); by.set(c.player, r); }
   const rows = [...by.values()].sort((a, b) => b.interrupts + b.stuns - a.interrupts - a.stuns);
-  $('t_ccsum').innerHTML = '<thead><tr><th class="nosort">Spieler</th><th class="n nosort">Interrupts</th><th class="n nosort">Stuns/CC</th><th class="nosort">Ziele</th></tr></thead><tbody>' +
+  $('t_ccsum').innerHTML = '<thead><tr><th class="nosort">Spieler</th><th class="n nosort">Interrupts</th><th class="n nosort">Stuns</th><th class="nosort">Ziele</th></tr></thead><tbody>' +
     (rows.map(r => prow(r.player, 'click' + (S.ccp === r.player ? ' sel' : ''), `data-ccp="${esc(r.player)}" tabindex="0"`) + `<td>${esc(r.player)}</td><td class="n ${r.interrupts ? '' : 'muted'}">${r.interrupts}</td><td class="n ${r.stuns ? '' : 'muted'}">${r.stuns}</td><td class="muted">${esc([...r.t].slice(0, 6).join(', '))}</td></tr>`).join('') || '<tr><td class="muted" colspan="4">Keine Interrupts oder Stuns.</td></tr>') + '</tbody>';
   $('cc_title').textContent = S.ccp ? 'Einzeln: ' + S.ccp : 'Einzeln: alle Spieler';
   const det = S.D.cc.filter(c => inPullEv(c) && (!S.ccp || c.player === S.ccp)).sort((a, b) => +a.pull - +b.pull || a.t - b.t);
@@ -176,6 +179,13 @@ DRAW.tanks = () => {
   const rows = sorted('tk', S.D.tank.filter(r => inPull(r) && (S.pull !== NIGHT || r.role === 'Tank')), (a, b) => b.swings - a.swings);
   $('t_tank').innerHTML = head('tk', [['Tank', 'player'], ['Schläge', 'swings', 1], ['Avoid %', 'avoid', 1], ['Avoid+Block %', 'mitig', 1], ['Dodge', 'dodge', 1], ['Parry', 'parry', 1], ['Miss', 'miss', 1], ['Blocks', 'block', 1], ['Crushing', 'crush', 1], ['Melee Taken', 'melee', 1], ['Total Taken', 'taken', 1]]) + '<tbody>' +
     rows.map(r => prow(r.player) + `<td>${esc(r.player)}</td><td class="n">${fmt(r.swings)}</td><td class="n">${r.avoid} %</td><td class="n">${r.mitig} %</td><td class="n">${fmt(r.dodge)}</td><td class="n">${fmt(r.parry)}</td><td class="n">${fmt(r.miss)}</td><td class="n">${fmt(r.block)}</td><td class="n ${r.crush ? 'bad' : ''}">${fmt(r.crush)}</td><td class="n">${fmt(r.melee)}</td><td class="n">${fmt(r.taken)}</td></tr>`).join('') + '</tbody>';
+  // death risk
+  const de = (n, d) => Number(n).toLocaleString('de-DE', { maximumFractionDigits: d });
+  const rk = sorted('rk', S.D.tankrisk.filter(inPull), (x, y) => y.per10 - x.per10);
+  $('t_tankrisk').innerHTML = head('rk', [['Tank', 'tank'], ['Max HP', 'maxhp', 1], ['Crushing %', 'crushpct', 1], ['Crit %', 'critpct', 1], ['Block %', 'blockpct', 1], ['Ø Treffer', 'avghit', 1], ['Größter Treffer', 'maxhitpct', 1], ['Größter 3-s-Spike', 'max3', 1], ['Fenster ≥ 75 % HP', 'w75', 1], ['Modell: tödlich je 3 s', 'm100', 1], ['Modell: pro 10 min', 'per10', 1], ['Tode', 'deaths', 1]]) + '<tbody>' +
+    (rk.map(r => prow(r.tank) + `<td>${esc(r.tank)}</td><td class="n">${fmt(r.maxhp)}</td><td class="n ${r.crushpct >= 5 ? 'bad' : r.crushpct >= 2 ? 'warn' : ''}">${de(r.crushpct, 1)} %</td><td class="n">${de(r.critpct, 1)} %</td><td class="n">${de(r.blockpct, 0)} %</td><td class="n">${fmt(r.avghit)}</td>` +
+      `<td class="n" title="${fmt(r.maxhit)} Schaden">${r.maxhitpct} % HP</td><td class="n ${r.max3 >= 100 ? 'bad' : r.max3 >= 75 ? 'warn' : ''}">${r.max3} % HP</td><td class="n" title="${esc(`≥ 50 % HP: ${de(r.w50, 2)} % · ≥ 100 % HP: ${de(r.w100, 2)} % von ${fmt(r.windows)} Fenstern`)}">${de(r.w75, 2)} %</td>` +
+      `<td class="n" title="Modell ≥ 75 % HP in 3 s: ${de(r.m75, 2)} %">${de(r.m100, 2)} %</td><td class="n ${r.per10 >= 50 ? 'bad' : r.per10 >= 20 ? 'warn' : 'ok'}">${de(r.per10, 0)} %</td><td class="n ${r.deaths ? '' : 'muted'}">${r.deaths}</td></tr>`).join('') || '<tr><td class="muted" colspan="12">In diesem Pull hat kein Tank Melee abbekommen.</td></tr>') + '</tbody>';
   // comparison on the same hits
   const tc = S.D.tankcmp.filter(inPull), tot = new Map(); for (const r of tc) tot.set(r.tank, (tot.get(r.tank) || 0) + r.attempts);
   const tanks = [...tot.keys()].sort((a, b) => tot.get(b) - tot.get(a)).slice(0, 2);

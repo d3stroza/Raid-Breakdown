@@ -49,6 +49,7 @@ const EXTRA_NAMES = { 1248406: 'Well Fed', 1248420: 'Well Fed', 1248421: 'Well F
   16323: 'Juju Power', 16329: 'Juju Might', 16322: 'Juju Flurry', 16321: 'Juju Escape', 16326: 'Juju Ember', 16325: 'Juju Chill', 16327: 'Juju Guile' };
 const TEMP_ENCH = { 2506: 'Elemental Sharpening Stone', 2627: 'Wizard Oil', 2625: 'Lesser Mana Oil', 2628: 'Brilliant Wizard Oil', 2629: 'Brilliant Mana Oil',
   25: 'Shadow Oil', 1643: 'Dense Sharpening Stone', 1703: 'Dense Weightstone', 2623: 'Minor Wizard Oil', 2624: 'Minor Mana Oil' };
+const STUNS = new Set(['Kidney Shot', 'Cheap Shot', 'Hammer of Justice', 'Concussion Blow', 'Bash', 'Pounce', 'Intimidation']);
 const CC_SPELLS = new Set(['Kidney Shot','Cheap Shot','Hammer of Justice','Concussion Blow','War Stomp','Intercept Stun','Intercept','Death Coil','Blind','Gouge',
   'Bash','Pounce','Intimidation','Scatter Shot','Repentance','Howl of Terror','Psychic Scream','Holy Wrath','Shadowfury','Feral Charge Effect',
   'Improved Concussive Shot','Blackout','Hibernate','Polymorph','Sap','Freezing Trap Effect','Shackle Undead','Banish','Fear','Seduction','Entangling Roots']);
@@ -91,13 +92,14 @@ const clock = (t) => { const d = new Date(t * 1000); return d.toISOString().slic
 function newSeg(kind, name, start) {
   return { kind, name, start, end: start, lastev: start, kill: null, dmg: new Map(), heal: new Map(), taken: new Map(), takenAb: new Map(), abSrc: new Map(),
     npcTaken: new Map(), npcNames: new Map(), deaths: [], casts: new Map(), active: new Map(), swing: new Map(), blocked: new Map(), meleeTaken: new Map(),
-    interrupts: new Map(), dispels: new Map(), cc: [], auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map() };
+    interrupts: new Map(), dispels: new Map(), cc: [], auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map() };
 }
 const inc = (m, k, v = 1) => m.set(k, (m.get(k) || 0) + v);
 const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } return l; };
 
 function analyse(text, progress, CONS) {
   CONS = CONS || { cons: {}, food: {}, temp: {} };
+  const hpSamples = new Map();
   const uses = new Map(), casted = new Map(), firstSeen = new Set(), foodPrev = new Map(), foodLast = new Map(), lastGear = new Map();
   const addUse = (g, t, name, price, spell) => listOf(uses, g).push([t, COST_POT.test(spell || '') || COST_POT.test(name) ? 'pot' : 'cons', name, price]);
   const pickItem = (sid, name) => { const l = CONS.cons[sid]; if (!l) return null; return l.find(x => x[0] === name) || l[0]; };
@@ -164,6 +166,7 @@ function analyse(text, progress, CONS) {
       const sp = p[10]; if (!names.has(p[9])) names.set(p[9], sp); if (!nameId.has(sp)) nameId.set(sp, p[9]);
       precast.push([t, src, sp]); while (precast.length && t - precast[0][0] > PRE) precast.shift();
       if (sp === 'Feign Death') feign.set(src, t);
+      if (p[12] === src && +p[15] > 0) listOf(hpSamples, src).push(+p[15]);
       if (CONS.cons[p[9]]) { const it = pickItem(p[9], sp); if (it) { addUse(src, t, it[0], it[1], sp); let cs = casted.get(src); if (!cs) { cs = new Set(); casted.set(src, cs); } cs.add(p[9]); } }
       const pl = players.get(src); if (!pl.cls && SPELL_CLASS[sp]) pl.cls = SPELL_CLASS[sp];
       let sc = specCount.get(src); if (!sc) { sc = new Map(); specCount.set(src, sc); } inc(sc, sp);
@@ -176,7 +179,11 @@ function analyse(text, progress, CONS) {
         if (ev === 'SWING_DAMAGE') { v[1]++; v[2] += (+p[28]) + (+p[34] || 0); }
         else if (ev === 'SPELL_DAMAGE' || ev === 'RANGE_DAMAGE') { v[1]++; v[2] += (+p[31]) + (+p[37] || 0); }
       }
+      const kind = ev === 'SWING_MISSED' ? 'avoid' : ev === 'SPELL_MISSED' ? 'savoid' : ev === 'SWING_DAMAGE' ? (p[37] && p[37] !== 'nil' ? 'crush' : p[35] && p[35] !== 'nil' ? 'crit' : p[33] && p[33] !== '0' && p[33] !== 'nil' ? 'block' : 'hit') : 'spell';
+      const dmg = ev === 'SWING_DAMAGE' ? (+p[28]) + (+p[34] || 0) : (ev === 'SPELL_DAMAGE' || ev === 'RANGE_DAMAGE') ? (+p[31]) + (+p[37] || 0) : 0;
+      listOf(cur.tkev, dst).push([t, dmg, kind]);
     }
+    if (cur && ev === 'SPELL_PERIODIC_DAMAGE' && isP(dst) && !isP(src) && hostile(sflags)) listOf(cur.tkev, dst).push([t, (+p[31]) + (+p[37] || 0), 'spell']);
     if (ev === 'SPELL_DAMAGE' || ev === 'SPELL_PERIODIC_DAMAGE' || ev === 'RANGE_DAMAGE' || ev === 'SWING_DAMAGE' || ev === 'DAMAGE_SHIELD') {
       let amt, over, blocked, crush, ab, info, own;
       if (ev === 'SWING_DAMAGE') { amt = +p[28]; over = +p[30]; blocked = p[33]; crush = p[37]; ab = 'Melee'; info = p[9]; own = p[10]; }
@@ -224,8 +231,8 @@ function analyse(text, progress, CONS) {
       const who = isP(src) ? src : owner.get(src); inc(s.interrupts, who); s.cc.push([who, 'Interrupt', p[10], dname, p[13], Math.round((t - s.start) * 10) / 10]);
     } else if (ev === 'SPELL_DISPEL' && isP(src)) { inc(s.dispels, src);
     } else if (ev.startsWith('SPELL_AURA_')) {
-      if ((ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') && CC_SPELLS.has(p[10]) && p[12] === 'DEBUFF' && !isP(dst) && (isP(src) || owner.has(src))) {
-        s.cc.push([isP(src) ? src : owner.get(src), 'Stun/CC', p[10], dname, '', Math.round((t - s.start) * 10) / 10]);
+      if ((ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') && STUNS.has(p[10]) && p[12] === 'DEBUFF' && !isP(dst) && (isP(src) || owner.has(src))) {
+        s.cc.push([isP(src) ? src : owner.get(src), 'Stun', p[10], dname, '', Math.round((t - s.start) * 10) / 10]);
       }
       if (TRACK_DEBUFFS.has(p[10]) && !isP(dst) && p[12] === 'DEBUFF') s.debuffs.push([t, dst, p[10], ev, /^\d+$/.test(p[13] || '') ? +p[13] : null]);
     }
@@ -233,7 +240,8 @@ function analyse(text, progress, CONS) {
   if (cur) { cur.end = t; segs.push(cur); }
   if (trash) { trash.end = trash.lastev; segs.push(trash); }
   progress(1);
-  return { segs, players, names, nameId, specCount, npcLast, uses, lastGear };
+  const maxhp = new Map(); for (const [g, l] of hpSamples) { l.sort((a, b) => a - b); maxhp.set(g, l[l.length >> 1]); }
+  return { segs, players, names, nameId, specCount, npcLast, uses, lastGear, maxhp };
 }
 
 function activity(times, start, end) {
@@ -310,7 +318,7 @@ function build(A) {
     pulls.push({ id: pulls.length, kind: s.kind, name: s.name, label, kill: s.kill, zone: s.zone || '', startT: s.start, endT: s.end, start: clock(s.start),
       dur: Math.round(dur * 10) / 10, boss: boss ? s.npcNames.get(boss) : null,
       debuffs: boss ? uptime(s.debuffs, boss, s.start, Math.min(s.end, npcLast.get(boss) ?? s.end)) : {},
-      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), gear: s.gear, tk: s.tk });
+      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt });
   }
   // specs
   for (const [g, v] of players) {
@@ -434,6 +442,34 @@ function rowsOut(A, pulls) {
     emitTk(out.tankcmp, String(p.id), per);
   }
   emitTk(out.tankcmp, NIGHT, tkNight);
+  // death risk of the tanks: 3-second spikes against max HP
+  out.tankrisk = [];
+  const MEL = new Set(['avoid', 'hit', 'crit', 'crush', 'block']);
+  const risk = (g, list, sims) => {
+    const H = A.maxhp.get(g); const all = list.flatMap(x => x.ev); if (!H || !all.length) return null;
+    const w = []; for (const { ev, died } of list) { ev.sort((a, b) => a[0] - b[0]); let j = 0, k = 0, s = 0;
+      for (let x = ev[0][0]; x <= ev[ev.length - 1][0] && x < died; x += 0.5) {
+        while (k < ev.length && ev[k][0] < x + 3) { s += ev[k][1]; k++; } while (j < k && ev[j][0] < x) { s -= ev[j][1]; j++; }
+        let m = false; for (let q = j; q < k; q++) if (MEL.has(ev[q][2])) { m = true; break; } if (m) w.push([s, k - j]); } }
+    if (!w.length) return null;
+    const mel = all.filter(x => MEL.has(x[2])), n = mel.length || 1, c = {}; for (const x of mel) c[x[2]] = (c[x[2]] || 0) + 1;
+    const hits = mel.filter(x => x[2] === 'hit').map(x => x[1]), maxhit = Math.max(...all.map(x => x[1]));
+    const share = (f) => Math.round(10000 * w.filter(x => x[0] >= f * H).length / w.length) / 100;
+    let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const pool = all.map(x => x[1]); let s75 = 0, s100 = 0;
+    for (let i = 0; i < sims; i++) { const k = w[Math.floor(rnd() * w.length)][1]; let s = 0; for (let q = 0; q < k; q++) s += pool[Math.floor(rnd() * pool.length)]; if (s >= 0.75 * H) s75++; if (s >= H) s100++; }
+    const p100 = s100 / sims;
+    return { maxhp: H, attempts: mel.length, critpct: Math.round(10000 * (c.crit || 0) / n) / 100, crushpct: Math.round(10000 * (c.crush || 0) / n) / 100, blockpct: Math.round(1000 * (c.block || 0) / n) / 10,
+      avghit: hits.length ? Math.round(hits.reduce((a, b) => a + b, 0) / hits.length) : 0, maxhit, maxhitpct: Math.round(100 * maxhit / H), max3: Math.round(100 * Math.max(...w.map(x => x[0])) / H),
+      w50: share(0.5), w75: share(0.75), w100: share(1), m75: Math.round(100000 * s75 / sims) / 1000, m100: Math.round(100000 * p100) / 1000,
+      per10: Math.round(1000 * (1 - Math.pow(1 - p100, 200))) / 10, windows: w.length };
+  };
+  for (const r of out.perf.filter(r => r.pull === NIGHT && r.role === 'Tank')) {
+    const g = [...P].find(([, v]) => v.name === r.player)[0]; const lists = [];
+    for (const p of bossPulls) { const ev = p.tkev.get(g); if (!ev || !ev.length) continue; const item = { ev, died: p.diedAt.get(g) ?? 1e18 }; lists.push(item);
+      const x = risk(g, [item], 30000); if (x) out.tankrisk.push({ pull: String(p.id), tank: r.player, deaths: p.deaths.filter(d => d.p === g).length, ...x }); }
+    const x = risk(g, lists, 200000); if (x) out.tankrisk.push({ pull: NIGHT, tank: r.player, deaths: bossPulls.reduce((a, p) => a + p.deaths.filter(d => d.p === g).length, 0), ...x });
+  }
   // flags
   const windows = bossPulls.map(p => [p.startT, p.endT]); const raidStart = windows.length ? Math.min(...windows.map(w => w[0])) : 0;
   const possible = (cd) => { let n = 0, ready = raidStart; for (const [s0, e0] of windows) while (ready <= e0) { const use = Math.max(ready, s0); n++; ready = use + cd; } return n; };
