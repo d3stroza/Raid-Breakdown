@@ -116,3 +116,7 @@ table.elix th{vertical-align:top}
 .grid.wipes{grid-template-columns:minmax(0,3fr) minmax(20rem,1fr);gap:1rem;align-items:start}
 @media(max-width:900px){.grid.wipes{grid-template-columns:1fr}}
 #t_wipes td{vertical-align:top}
+/* player name column stays visible when scrolling wide tables sideways */
+.wrap>table>thead>tr:first-child>th:first-child,.wrap>table>tbody>tr>td:first-child{position:sticky;left:0;z-index:2;background:var(--panel)}
+.wrap>table>tbody>tr.prow>td:first-child{background:linear-gradient(color-mix(in srgb,var(--cls,transparent) 7%,transparent),color-mix(in srgb,var(--cls,transparent) 7%,transparent)),var(--panel)}
+.wrap>table>tbody>tr>td:first-child::after,.wrap>table>thead>tr:first-child>th:first-child::after{content:"";position:absolute;top:0;right:-1px;bottom:0;width:1px;background:var(--line)}
