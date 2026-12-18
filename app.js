@@ -389,7 +389,7 @@ const stext = (st) => Object.entries(normStats(st)).map(([k, v]) => `+${v} ${k =
 // hit from talents the usual build of each spec takes (WoW Forever talent data, max rank)
 const TALENT_EXP = { ROGUE: [2, 'Weapon Expertise'] };
 const TALENT_HIT = { ROGUE: [3, 'Precision'], HUNTER: [3, 'Surefooted'], MAGE: [6, 'Elemental Precision'], PALADIN: [3, 'Precision'],
-  'SHAMAN Elemental': [5, 'Tidal Focus'], 'DRUID Balance': [4, "Nature's Reach"], 'WARLOCK Affliction': [5, 'Suppression'], 'PRIEST Shadow': [5, 'Shadow Focus'] };
+  'SHAMAN Elemental': [5, 'Tidal Focus'], 'SHAMAN Enhancement': [5, 'Tidal Focus'], 'DRUID Balance': [4, "Nature's Reach"], 'WARLOCK Affliction': [5, 'Suppression'], 'PRIEST Shadow': [5, 'Shadow Focus'] };
 function iteminfo(d) {
   const tt = d.tooltip || ''; const m = tt.match(/<table width="100%"><tr><td>([^<]+)<\/td>/); const slotw = m ? m[1] : null;
   const m3 = tt.match(/scstart(\d+):(\d+)/); let cls = m3 ? +m3[1] : null, sub = m3 ? +m3[2] : null;
