@@ -55,7 +55,7 @@ const CC_SPELLS = new Set(['Kidney Shot','Cheap Shot','Hammer of Justice','Concu
   'Improved Concussive Shot','Blackout','Hibernate','Polymorph','Sap','Freezing Trap Effect','Shackle Undead','Banish','Fear','Seduction','Entangling Roots']);
 const TRACK_DEBUFFS = new Set(['Sunder Armor','Demoralizing Shout','Demoralizing Roar','Thunder Clap','Faerie Fire','Faerie Fire (Feral)','Curse of the Elements',
   'Curse of Recklessness','Curse of Shadow','Expose Armor','Judgement of Wisdom','Judgement of Light','Judgement of the Crusader','Shadow Weaving',
-  'Improved Scorch','Fire Vulnerability',"Winter's Chill","Hunter's Mark",'Stormstrike','Insect Swarm']);
+  'Improved Scorch','Fire Vulnerability',"Winter's Chill","Hunter's Mark",'Insect Swarm']);
 const CD_SECS = { 'Death Wish': 180, 'Recklessness': 1800, 'Blood Fury': 120, 'Berserking': 180, 'Stoneform': 180, 'Perception': 180, 'Innervate': 360,
   "Nature's Swiftness": 180, 'Tranquility': 300, 'Mana Tide Totem': 300, 'Elemental Mastery': 180, 'Arcane Power': 180, 'Presence of Mind': 180,
   'Combustion': 180, 'Evocation': 480, 'Cold Blood': 180, 'Adrenaline Rush': 300, 'Blade Flurry': 120, 'Rapid Fire': 300, 'Bestial Wrath': 120,

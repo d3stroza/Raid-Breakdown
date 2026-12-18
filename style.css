@@ -107,3 +107,8 @@ table.elix th{vertical-align:top}
 .pbtn{font:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:3px 10px;color:var(--cls);cursor:pointer;font-weight:600}
 .pbtn[aria-pressed=true]{background:color-mix(in srgb,var(--cls) 18%,transparent);border-color:var(--cls)}
 #t_tankrisk th,#t_tankrisk td,#t_tank th,#t_tank td{padding:4px 6px}
+
+.small{font-size:.78em}
+.bossgrid th,.bossgrid td{line-height:1.25}
+.bossgrid th.n{white-space:normal;min-width:6.5rem;vertical-align:top}
+.bossgrid .selc{background:rgba(255,200,80,.08)}
