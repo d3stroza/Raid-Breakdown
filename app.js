@@ -156,13 +156,14 @@ const ELIX = {
   mana: { name: 'Mana Regen', best: 'Greater Mageblood Elixir', ok: ['Greater Mageblood Elixir'], low: ['Mageblood Elixir', 'Lesser Mageblood Elixir', 'Minor Mageblood Elixir'] },
   int: { name: 'Intellect', best: 'Elixir of the Owl', ok: ['Elixir of the Owl', 'Elixir of Sages'], low: ['Elixir of the Sages', 'Elixir of Greater Intellect', 'Elixir of Intellect', 'Elixir of Lesser Intellect', 'Elixir of Cunning'] },
   spi: { name: 'Spirit', best: 'Elixir of the Whale', ok: ['Elixir of the Whale', 'Elixir of Greater Spirit'], low: ['Elixir of Spirit', 'Elixir of Lesser Spirit', 'Elixir of Minor Spirit', 'Elixir of the Sages'] },
+  crit: { name: 'Crit', best: 'Elixir of the Owl', ok: ['Elixir of the Owl', 'Elixir of Sages', 'Elixir of the Whale'], low: [] },
   heal: { name: 'Healing', best: "Greater Cleric's Elixir", ok: ["Greater Cleric's Elixir"], low: ["Cleric's Elixir", "Lesser Cleric's Elixir", "Minor Cleric's Elixir"] },
 };
 const ROLES = [
   { key: 'tank', name: 'Tanks', cols: ['hp', 'armor', 'agi', 'str', 'ap', 'regen', 'arthas'] },
   { key: 'phys', name: 'Physical DPS', cols: ['agi', 'str', 'ap', 'sp', 'mana'] },
   { key: 'caster', name: 'Caster DPS', cols: ['sp', 'school', 'mana', 'int'] },
-  { key: 'healer', name: 'Heiler', cols: ['heal', 'mana', 'int', 'spi'] },
+  { key: 'healer', name: 'Heiler', cols: ['heal', 'mana', 'crit'] },
 ];
 const CASTER_DPS = new Set(['MAGE', 'WARLOCK', 'PRIEST Shadow', 'SHAMAN Elemental', 'DRUID Balance']);
 function roleGroup(r) { if (r.role === 'Tank') return 'tank'; if (r.role === 'Healer') return 'healer'; return CASTER_DPS.has(r.cls) || CASTER_DPS.has(r.cls + ' ' + r.spec) ? 'caster' : 'phys'; }
