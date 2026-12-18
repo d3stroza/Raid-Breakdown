@@ -1,0 +1,26 @@
+name: Offi-Ecke aktualisieren
+on:
+  push:
+    branches: [main]
+    paths: ['raids/**', 'data/avoidable.json', 'tools/offi-build.mjs']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: offi
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Verschlüsselte Trends bauen
+        env:
+          OFFI_PASSWORD: ${{ secrets.OFFI_PASSWORD }}
+        run: node tools/offi-build.mjs
+      - name: Commit
+        run: |
+          git add offi
+          if git diff --cached --quiet; then echo "nichts zu tun"; exit 0; fi
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -m "Offi-Ecke: Trends aktualisiert"
+          git push

@@ -637,3 +637,50 @@ drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.ad
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) run(f); });
 loadData().then(openFromHash).catch(() => { $('err').textContent = 'Die Daten der Seite konnten nicht geladen werden.'; $('err').hidden = false; });
+
+// ---------- Offi-Ecke (encrypted raid comparison) ----------
+const OFFI_M = [
+  ['flask', 'Flask', '%', 1], ['elix', 'Elixiere', '%', 1], ['food', 'Food', '%', 1], ['wb', 'Weapon Buff', '%', 1], ['alc', 'Alkohol', '%', 1],
+  ['deaths', 'Tode', '', -1], ['avDeaths', 'Vermeidbare Tode', '', -1], ['avDmg', 'Vermeidbarer Schaden / min', '', -1],
+  ['pots', 'Potions', '', 1], ['cds', 'Cooldowns', '', 1], ['int', 'Interrupts', '', 1], ['dps', 'DPS', '', 1], ['hps', 'HPS', '', 1], ['act', 'Aktivität', '%', 1],
+  ['gold', 'Consumable-Gold', '', 1], ['att', 'Anwesenheit (Pulls)', '', 1]];
+const O = { data: null, m: 'flask' };
+async function offiOpen(pw) {
+  const f = await fetchJson('offi/trends.enc.json?x=' + Date.now());
+  const u = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0)), sub = crypto.subtle;
+  const base = await sub.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  const key = await sub.deriveKey({ name: 'PBKDF2', salt: u(f.salt), iterations: f.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const plain = await sub.decrypt({ name: 'AES-GCM', iv: u(f.iv) }, key, u(f.data));
+  O.data = JSON.parse(new TextDecoder().decode(plain));
+  try { sessionStorage.setItem('rb-offi', pw); } catch (e) {}
+  $('start').hidden = true; $('app').hidden = true; $('offi').hidden = false; offiDraw();
+}
+function offiDraw() {
+  const D = O.data, R = D.raids, [mk, ml, unit, dir] = OFFI_M.find(x => x[0] === O.m);
+  $('offiinfo').textContent = `${R.length} Raid-Abend${R.length === 1 ? '' : 'e'} · Stand ${new Date(D.built).toLocaleString('de-DE')}`;
+  $('offimetric').innerHTML = OFFI_M.map(([k, l]) => `<button class="pbtn" data-om="${k}" aria-pressed="${k === O.m}">${esc(l)}</button>`).join('');
+  const val = (r) => !r ? null : mk === 'att' ? r.pulls : r[mk];
+  const f = (v) => v == null ? '<span class="muted">—</span>' : fmt(v) + (unit ? ' ' + unit : '');
+  const cls = (v) => unit === '%' && v != null ? (v < 50 ? 'bad' : v < 95 ? 'warn' : 'ok') : '';
+  const rows = Object.entries(D.players).map(([n, p]) => { const vs = R.map(x => val(p.r[x.file])), have = vs.filter(v => v != null);
+    const avg = have.length ? have.reduce((a, b) => a + b, 0) / have.length : null;
+    const li = vs.map((v, i) => v != null ? i : -1).filter(i => i >= 0), last = li.length ? vs[li[li.length - 1]] : null, prev = li.slice(0, -1).map(i => vs[i]);
+    const pavg = prev.length ? prev.reduce((a, b) => a + b, 0) / prev.length : null;
+    const tr = last != null && pavg != null ? last - pavg : null;
+    return { n, p, vs, avg: avg == null ? null : Math.round(avg * 10) / 10, tr: tr == null ? null : Math.round(tr * 10) / 10, cnt: have.length }; });
+  const sk = O.sort || 'avg', sd = O.dir || (dir > 0 ? 'asc' : 'desc');
+  rows.sort((a, b) => { const x = sk === 'n' ? a.n.localeCompare(b.n) : ((a[sk] ?? -1e9) - (b[sk] ?? -1e9)); return sd === 'asc' ? x : -x; });
+  const th = (k, l, n) => `<th class="${n ? 'n ' : ''}${sk === k ? 'sorted' : ''}" data-os="${k}" tabindex="0">${l}</th>`;
+  $('t_offi').innerHTML = '<thead><tr>' + th('n', 'Spieler') + '<th class="nosort">Spec</th>' + R.map(r => `<th class="n nosort" title="${esc(r.zones + ' · ' + r.kills + ' Kills, ' + r.wipes + ' Wipes, ' + r.mins + ' min Boss-Kampfzeit')}">${esc(r.date)}<br><span class="muted small">${esc(r.name)}</span></th>`).join('') +
+    th('avg', 'Ø', 1) + th('tr', 'Trend', 1) + '</tr></thead><tbody>' +
+    rows.map(r => `<tr><td style="color:${CLS[r.p.cls] || 'inherit'}">${esc(r.n)}</td><td class="muted">${esc(r.p.spec || '')}</td>` + r.vs.map(v => `<td class="n ${cls(v)}">${f(v)}</td>`).join('') +
+      `<td class="n"><b class="${cls(r.avg)}">${f(r.avg)}</b></td><td class="n ${r.tr == null || r.tr === 0 ? 'muted' : (r.tr * dir > 0 ? 'ok' : 'bad')}">${r.tr == null ? '—' : (r.tr > 0 ? '▲ +' : '▼ ') + fmt(r.tr) + (unit ? ' ' + unit : '')}</td></tr>`).join('') + '</tbody>';
+}
+$('offiform').onsubmit = (e) => { e.preventDefault(); $('offierr').textContent = '';
+  offiOpen($('offipw').value).catch((err) => { $('offierr').textContent = err && err.name === 'OperationError' ? 'Falsches Passwort.' : 'Die Offi-Daten gibt es noch nicht oder sie konnten nicht geladen werden.'; }); };
+$('offiback').onclick = () => { $('offi').hidden = true; $('start').hidden = false; };
+$('offilock').onclick = () => { try { sessionStorage.removeItem('rb-offi'); } catch (e) {} O.data = null; $('offipw').value = ''; $('offi').hidden = true; $('start').hidden = false; };
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-om],[data-os]'); if (!b || !O.data) return;
+  if (b.dataset.om) { O.m = b.dataset.om; O.sort = null; O.dir = null; }
+  else { const k = b.dataset.os; O.dir = O.sort === k ? (O.dir === 'asc' ? 'desc' : 'asc') : (k === 'n' ? 'asc' : 'desc'); O.sort = k; }
+  offiDraw(); });

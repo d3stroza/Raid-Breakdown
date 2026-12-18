@@ -30,8 +30,23 @@
         <div class="progress" id="progress" hidden><div class="bar" id="bar"></div><span id="ptext"></span></div>
       </div>
     </section>
+    <section class="card">
+      <h2>Offi-Ecke</h2>
+      <p class="note">Vergleich über alle Raid-Abende: Trends pro Spieler. Nur mit Passwort.</p>
+      <form id="offiform" class="bar-row"><input type="password" id="offipw" placeholder="Passwort" autocomplete="current-password" aria-label="Offi-Passwort"> <button class="btn" type="submit">Öffnen</button> <span class="bad" id="offierr"></span></form>
+    </section>
     <p class="bad" id="err" hidden></p>
   </div>
+
+  <main id="offi" hidden>
+    <div class="bar-row"><button class="btn small" id="offiback">← Zurück</button> <button class="btn small" id="offilock">Sperren</button> <span class="muted" id="offiinfo"></span></div>
+    <section class="card">
+      <h2>Raid-Vergleich</h2>
+      <p class="note">Werte pro Spieler und Raid-Abend, nur Boss-Pulls. Ø = Durchschnitt über alle Abende, an denen der Spieler dabei war. Trend = letzter Abend gegen den Durchschnitt davor, grün = besser, rot = schlechter. Vermeidbarer Schaden pro Minute Boss-Kampfzeit, nach der Gilden-Liste unter Damage Taken.</p>
+      <div class="pick" id="offimetric" role="group"></div>
+      <div class="wrap"><table id="t_offi"></table></div>
+    </section>
+  </main>
 
   <main id="app" hidden>
     <div class="bar-row"><button class="btn small" id="back">← Alle Raids</button> <button class="btn small" id="sharebtn" hidden title="Link zu diesem Raid, Tab, Pull und markiertem Spieler kopieren, z. B. für Discord">Link kopieren</button><span id="savebar" hidden><button class="btn small" id="saveraid">Als Raid-Datei speichern</button> <span class="muted">Nur für dich: Datei auf github.com in den Ordner <code>raids</code> des Repos hochladen, dann sehen alle den Raid.</span></span></div>
