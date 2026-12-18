@@ -110,15 +110,13 @@
       </div>
     </section>
 
-    <section id="tanks" class="grid" hidden>
+    <section id="tanks" class="grid tanks" hidden>
       <div class="card">
         <h2>Tank-Auswertung</h2>
         <p class="note">Nahkampfschläge von Gegnern auf die Tanks. Avoid = Dodge + Parry + Miss, dazu Blocks. Crushing Blows sollten nahe 0 sein.</p>
         <div class="wrap"><table id="t_tank"></table></div>
-      </div>
-      <div class="card">
-        <h2>Sterberisiko der Tanks</h2>
-        <p class="note">Wie gefährlich die Spikes waren, gemessen an der Max HP. Gemessen: jedes 3-Sekunden-Fenster, in dem der Tank Melee abbekommt (alle 0,5 s neu), und wie viel Schaden darin ankam. Modell: dieselben Fenster aus den eigenen Ergebnissen des Tanks (Ausweichen, Treffer, Block, Crit, Crushing Blow, Spells) zufällig neu zusammengesetzt, damit auch seltene Kombinationen wie zwei Crushing Blows hintereinander mit ihrer echten Chance zählen. „Tödlich“ = mehr Schaden als die Max HP in 3 s, also tot, wenn in der Zeit keine Heilung landet. Pro 10 min = Chance auf mindestens einen solchen Spike in 10 Minuten Tanking. Tanks auf anderen Bossen oder Phasen sind nicht direkt vergleichbar.</p>
+        <h3>Sterberisiko</h3>
+        <p class="note">Schaden in jedem 3-Sekunden-Fenster mit Melee auf dem Tank, gemessen an seiner Max HP. Modell: dieselben Fenster aus den eigenen Ergebnissen des Tanks (Ausweichen, Treffer, Block, Crit, Crushing Blow, Spells) zufällig neu zusammengesetzt, damit auch seltene Kombinationen mit ihrer echten Chance zählen. „Tödlich“ = mehr als die Max HP in 3 s ohne Heilung. Pro 10 min = Chance auf mindestens einen solchen Spike in 10 Minuten Tanking. Spalten: Max Treffer und Max 3 s in % der Max HP, ≥ 75 % HP = Anteil der Fenster mit so viel Schaden, Tödlich = Modell. Tanks auf anderen Bossen oder Phasen sind nicht direkt vergleichbar.</p>
         <div class="wrap"><table id="t_tankrisk"></table></div>
       </div>
       <div class="card">
@@ -126,9 +124,7 @@
         <p class="note">Nur Treffer, die beide Tanks von derselben Quelle mit derselben Fähigkeit bekommen haben (mindestens 5 Angriffe je Tank), auf Boss-Pulls. Ø pro Angriff = Schaden geteilt durch alle Angriffe, auch die ausgewichenen. Absorbs fremder Shields sind wieder draufgerechnet; Auren wie Thorns zählen nicht. Rot = der erste Tank nimmt deutlich mehr, grün = deutlich weniger. Gesamtzahl nach Anzahl der Angriffe gewichtet.</p>
         <p class="lead" id="tc_sum"></p>
         <div class="wrap"><table id="t_tankcmp"></table></div>
-      </div>
-      <div class="card">
-        <h2>Debuff-Uptime auf dem Boss</h2>
+        <h3>Debuff-Uptime auf dem Boss</h3>
         <p class="note">Uptime über die Lebenszeit des Haupt-Gegners. Beim ganzen Abend nach Dauer gewichtet.</p>
         <div class="wrap"><table id="t_debuffs"></table></div>
       </div>
@@ -138,7 +134,7 @@
       <h2>Heiler</h2>
       <p class="note">Effektive Heilung ohne Overheal, verhinderter Schaden = Absorbs der eigenen Shields, Anteil = Anteil an der Heilung aller Heiler. Mouse-over auf HPS zeigt den Vergleich zum Heiler-Schnitt, auf Overheal % den Schnitt. Beim ganzen Abend nur Boss-Pulls.</p>
       <div class="wrap"><table id="t_heal"></table></div>
-      <div class="bar-row" style="margin-top:12px"><h3 style="margin:0">Spells von</h3><select id="healsel" aria-label="Heiler"></select></div>
+      <div class="bar-row" style="margin-top:12px"><h3 style="margin:0">Spells von</h3><div id="healsel" class="pick" role="group" aria-label="Heiler"></div></div>
       <div class="wrap"><table id="t_healspells"></table></div>
     </section>
 

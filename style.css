@@ -102,3 +102,8 @@ table.elix th .hlink,#t_cd th .hlink{margin:0 auto}
 .hname{display:block;width:100%;text-align:center}
 #t_cd th.vert,table.elix th.n{vertical-align:top}
 table.elix th{vertical-align:top}
+.grid.tanks{grid-template-columns:repeat(auto-fit,minmax(min(100%,44rem),1fr))}
+.pick{display:flex;flex-wrap:wrap;gap:6px}
+.pbtn{font:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:3px 10px;color:var(--cls);cursor:pointer;font-weight:600}
+.pbtn[aria-pressed=true]{background:color-mix(in srgb,var(--cls) 18%,transparent);border-color:var(--cls)}
+#t_tankrisk th,#t_tankrisk td,#t_tank th,#t_tank td{padding:4px 6px}

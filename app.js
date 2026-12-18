@@ -315,7 +315,7 @@ DRAW.tanks = () => {
   // death risk
   const de = (n, d) => Number(n).toLocaleString('de-DE', { maximumFractionDigits: d });
   const rk = sorted('rk', S.D.tankrisk.filter(inPull), (x, y) => y.per10 - x.per10);
-  $('t_tankrisk').innerHTML = head('rk', [['Tank', 'tank'], ['Max HP', 'maxhp', 1], ['Crushing %', 'crushpct', 1], ['Crit %', 'critpct', 1], ['Block %', 'blockpct', 1], ['Ø Treffer', 'avghit', 1], ['Größter Treffer', 'maxhitpct', 1], ['Größter 3-s-Spike', 'max3', 1], ['Fenster ≥ 75 % HP', 'w75', 1], ['Modell: tödlich je 3 s', 'm100', 1], ['Modell: pro 10 min', 'per10', 1], ['Tode', 'deaths', 1]]) + '<tbody>' +
+  $('t_tankrisk').innerHTML = head('rk', [['Tank', 'tank'], ['Max HP', 'maxhp', 1], ['Crush', 'crushpct', 1], ['Crit', 'critpct', 1], ['Block', 'blockpct', 1], ['Ø Treffer', 'avghit', 1], ['Max Treffer', 'maxhitpct', 1], ['Max 3 s', 'max3', 1], ['≥ 75 % HP', 'w75', 1], ['Tödlich / 3 s', 'm100', 1], ['Tödlich / 10 min', 'per10', 1], ['Tode', 'deaths', 1]]) + '<tbody>' +
     (rk.map(r => prow(r.tank) + `<td>${esc(r.tank)}</td><td class="n">${fmt(r.maxhp)}</td><td class="n ${r.crushpct >= 5 ? 'bad' : r.crushpct >= 2 ? 'warn' : ''}">${de(r.crushpct, 1)} %</td><td class="n">${de(r.critpct, 1)} %</td><td class="n">${de(r.blockpct, 0)} %</td><td class="n">${fmt(r.avghit)}</td>` +
       `<td class="n" title="${fmt(r.maxhit)} Schaden">${r.maxhitpct} % HP</td><td class="n ${r.max3 >= 100 ? 'bad' : r.max3 >= 75 ? 'warn' : ''}">${r.max3} % HP</td><td class="n" title="${esc(`≥ 50 % HP: ${de(r.w50, 2)} % · ≥ 100 % HP: ${de(r.w100, 2)} % von ${fmt(r.windows)} Fenstern`)}">${de(r.w75, 2)} %</td>` +
       `<td class="n" title="Modell ≥ 75 % HP in 3 s: ${de(r.m75, 2)} %">${de(r.m100, 2)} %</td><td class="n ${r.per10 >= 50 ? 'bad' : r.per10 >= 20 ? 'warn' : 'ok'}">${de(r.per10, 0)} %</td><td class="n ${r.deaths ? '' : 'muted'}">${r.deaths}</td></tr>`).join('') || '<tr><td class="muted" colspan="12">In diesem Pull hat kein Tank Melee abbekommen.</td></tr>') + '</tbody>';
@@ -356,7 +356,7 @@ DRAW.healers = () => {
         `<td class="n">${fmt(r.over)}</td><td class="n ${r.overpct > aOver + 10 ? 'warn' : ''}" title="Heiler-Schnitt ${Math.round(aOver)} %">${r.overpct} %</td><td class="n">${p.disp ?? ''}</td>` +
         `<td class="n">${cnt(r.player, e => e.spell === 'Mana Potion')}</td><td class="n">${cnt(r.player, e => e.spell === 'Demonic Rune' || e.spell === 'Dark Rune')}</td><td class="n">${p.act != null ? p.act + ' %' : ''}</td><td class="n">${p.deaths ?? ''}</td></tr>`; }).join('') + '</tbody>';
   const sel = S.hp && rows.find(r => r.player === S.hp) ? S.hp : (rows[0] || {}).player; S.hp = sel;
-  $('healsel').innerHTML = rows.map(r => `<option ${r.player === sel ? 'selected' : ''}>${esc(r.player)}</option>`).join('');
+  $('healsel').innerHTML = rows.map(r => `<button class="pbtn" data-hp="${esc(r.player)}" aria-pressed="${r.player === sel}" style="--cls:${clsOf(r.player) || 'var(--fg)'}">${esc(r.player)}</button>`).join('');
   const r = rows.find(x => x.player === sel);
   $('t_healspells').innerHTML = r ? '<thead><tr><th class="nosort">Spell</th><th class="n nosort">Effektiv</th><th class="n nosort">Absorbs</th><th class="n nosort">Overheal</th><th class="n nosort">Overheal %</th><th class="n nosort">Treffer</th><th class="n nosort">Ø pro Treffer</th></tr></thead><tbody>' +
     r.spells.map(([n, e, o, a, h]) => `<tr><td>${link(n)}</td><td class="n">${fmt(e)}</td><td class="n">${a ? fmt(a) : ''}</td><td class="n">${fmt(o)}</td><td class="n">${e + o ? Math.round(100 * o / (e + o)) + ' %' : ''}</td><td class="n">${h || ''}</td><td class="n">${h ? fmt(Math.round((e + o) / h)) : ''}</td></tr>`).join('') + '</tbody>' : '';
@@ -551,11 +551,12 @@ function start() {
   (S.gearP = buildGear()).then(() => { if (tab === 'overview') draw(); }).catch(() => {});
 }
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-sort],[data-go],[data-cdp],[data-ccp],[data-death],[data-gp],[data-raid],.tab');
+  const t = e.target.closest('[data-sort],[data-go],[data-cdp],[data-ccp],[data-death],[data-gp],[data-raid],[data-hp],.tab');
   const row = e.target.closest('tr[data-hl]');
   if (row) { const p = row.dataset.hl; if (!t) { S.hl = S.hl === p ? null : p; return draw(); } S.hl = p; }
   if (!t) return;
   if (t.dataset.raid) return openRaid(t.dataset.raid);
+  if (t.dataset.hp) { S.hp = t.dataset.hp; S.hl = t.dataset.hp; return draw(); }
   if (t.classList.contains('tab')) { tab = t.dataset.tab; return draw(); }
   if (t.dataset.sort) { e.preventDefault(); const n = t.dataset.sort, f = t.dataset.field, cur = S.sort[n]; S.sort[n] = { field: f, dir: cur && cur.field === f ? (cur.dir === 'desc' ? 'asc' : 'desc') : (t.dataset.num === '1' ? 'desc' : 'asc') }; return draw(); }
   if (t.dataset.go === 'deaths') { S.dp = t.dataset.dp; S.open.clear(); tab = 'deaths'; return draw(); }
@@ -569,7 +570,6 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[tabindex],th[data-sort]')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'pullsel') { S.pull = e.target.value; S.open.clear(); draw(); }
-  if (e.target.id === 'healsel') { S.hp = e.target.value; draw(); }
   if (e.target.id === 'deathplayer') { S.dp = e.target.value; S.open.clear(); draw(); }
   if (e.target.dataset.av != null) { const o = avList(); if (e.target.value) o[e.target.dataset.av] = e.target.value; else delete o[e.target.dataset.av]; avSet(o); draw(); }
   if (e.target.id === 'file' && e.target.files[0]) run(e.target.files[0]);
