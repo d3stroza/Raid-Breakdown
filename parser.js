@@ -538,6 +538,7 @@ function rowsOut(A, pulls) {
     if (r.role === 'Healer') { const pr = possible(120); if ((runeUse.get(pl) || 0) / pr < 0.4) out.flags.push({ player: pl, area: 'cd', item: 'Rune', text: `Demonic/Dark Runes: ${runeUse.get(pl) || 0} von möglichen ${pr} Nutzungen auf Boss-Pulls` }); }
     for (const [f, label] of [['flaskpct', 'Flask'], ['wbpct', 'Weapon Buff'], ['foodpct', 'Food']])
       if (r[f] < 95) out.flags.push({ player: pl, area: 'cons', item: label, text: `${label} nur auf ${r[f]} % der Boss-Pulls` });
+    if (r.alcpct < 95) out.flags.push({ player: pl, area: 'cons', item: 'Alkohol', sub: true, text: `Alkohol nur auf ${r.alcpct} % der Boss-Pulls` });
   }
   return out;
 }

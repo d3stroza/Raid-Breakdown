@@ -383,7 +383,12 @@ const FORCE = { '14 PALADIN Protection': 1219587, '14 WARRIOR Protection': 12195
 const PROC = /Crusader|Fiery|Revelation|Insight|Lifestealing|Icy|Unholy|Demonslaying|Beastslaying|Mongoose|Executioner/;
 const UTIL = /Minor Speed|Minor Haste|Riding|Mining|Herbalism|Skinning|Fishing|Minor Mount/;
 const TANKSTAT = new Set(['agi', 'sta', 'def', 'armor', 'dodge', 'block', 'parry']);
-const stext = (st) => Object.entries(st).map(([k, v]) => `+${v} ${STATNAME[k] || k}`).join(', ');
+// five equal base stats (chest "Stats" enchants) read as one "+N Stats"
+function normStats(st) { const b = ['str', 'agi', 'sta', 'int', 'spi']; if (b.every(k => st[k] && st[k] === st.str)) { const o = { all: st.str }; for (const [k, v] of Object.entries(st)) if (!b.includes(k)) o[k] = v; return o; } return st; }
+const stext = (st) => Object.entries(normStats(st)).map(([k, v]) => `+${v} ${k === 'all' ? 'Stats' : (STATNAME[k] || k)}`).join(', ');
+// hit from talents the usual build of each spec takes (WoW Forever talent data, max rank)
+const TALENT_HIT = { ROGUE: [3, 'Precision'], HUNTER: [3, 'Surefooted'], MAGE: [6, 'Elemental Precision'], 'PALADIN Retribution': [3, 'Precision'], 'PALADIN Protection': [3, 'Precision'],
+  'SHAMAN Elemental': [5, 'Tidal Focus'], 'DRUID Balance': [4, "Nature's Reach"], 'WARLOCK Affliction': [5, 'Suppression'], 'PRIEST Shadow': [5, 'Shadow Focus'] };
 function iteminfo(d) {
   const tt = d.tooltip || ''; const m = tt.match(/<table width="100%"><tr><td>([^<]+)<\/td>/); const slotw = m ? m[1] : null;
   const m3 = tt.match(/scstart(\d+):(\d+)/); let cls = m3 ? +m3[1] : null, sub = m3 ? +m3[2] : null;
@@ -476,7 +481,7 @@ async function buildGear() {
         if (!bv) for (const [sid, e] of Object.entries(ENCH)) { if (e.special || !Object.keys(e.stats || {}).length || !fits(e, it)) continue; const v = prof ? value(prof, e.stats, two) : Object.values(e.stats).reduce((a, b) => a + b, 0); if (v > bv) { best = sid; bv = v; } }
         if (best) { const e = ENCH[best], c = costOf(best);
           Object.assign(row, { best: rname(e.enchant, idx, best), beststats: stext(e.stats), bestgold: c ? Math.round(c / 1000) / 10 : null });
-          if (!eid) { for (const [k, v] of Object.entries(e.stats)) missSt[k] = (missSt[k] || 0) + v; missGold += c / 10000; miss.push(SLOTNAME[idx]); }
+          if (!eid) { for (const [k, v] of Object.entries(normStats(e.stats))) missSt[k] = (missSt[k] || 0) + v; missGold += c / 10000; miss.push(SLOTNAME[idx]); }
           else if (cur && Object.keys(cur.stats || {}).length && prof) {
             const gain = value(prof, e.stats, two) - value(prof, cur.stats, two);
             const ok = cur.enchant === e.enchant || PROC.test(curtext) || UTIL.test(curtext) || (idx === 16 && r.spec === 'Protection' && (SPIKES[eid] || 'sta' in cur.stats)) || (r.role === 'Tank' && Object.keys(cur.stats).every(k => TANKSTAT.has(k)));
@@ -488,9 +493,11 @@ async function buildGear() {
     for (const m of miss) gflags.push({ player: pl.name, area: 'gear', item: m, text: `${m}: Enchant fehlt` });
     const g2 = roleGroup(r), warn = [];
     tot.hit += tot.shit; tot.crit += tot.scrit;
+    const th = TALENT_HIT[r.cls + ' ' + r.spec] || TALENT_HIT[r.cls]; tot.talhit = th ? th[0] : 0; tot.talname = th ? th[1] : ''; tot.gearhit = tot.hit; tot.hit += tot.talhit;
     if (g2 === 'phys' && tot.hit < 8) warn.push('hit'); if (g2 === 'caster' && tot.hit < 17) warn.push('shit'); if (r.role === 'Tank' && tot.exp < 6.5) warn.push('exp');
-    if (warn.includes('hit')) gflags.push({ player: pl.name, area: 'gear', item: 'Hit', text: `Hit aus Gear ${tot.hit} % (Cap 8 %)` });
-    if (warn.includes('shit')) gflags.push({ player: pl.name, area: 'gear', item: 'Hit', text: `Hit aus Gear ${tot.hit} % (Spell-Cap 17 %)` });
+    const hitTxt = `Hit ${Math.round(tot.hit * 10) / 10} % (Gear ${Math.round(tot.gearhit * 10) / 10} %${tot.talhit ? ` + ${tot.talname} ${tot.talhit} %` : ''})`;
+    if (warn.includes('hit')) gflags.push({ player: pl.name, area: 'gear', item: 'Hit', text: `${hitTxt}, Cap 8 %` });
+    if (warn.includes('shit')) gflags.push({ player: pl.name, area: 'gear', item: 'Hit', text: `${hitTxt}, Spell-Cap 17 %` });
     if (warn.includes('exp')) gflags.push({ player: pl.name, area: 'gear', item: 'Expertise', text: `Expertise aus Gear ${tot.exp} % (Softcap 6,5 % für Tanks)` });
     sum.push({ player: pl.name, cls: r.cls, spec: r.spec, role: r.role, group: g2, missing: miss.length, slots: miss.join(', '), stats: [headTxt, stext(missSt)].filter(Boolean).join(', '), gold: Math.round(missGold * 10) / 10, extra,
       subopt: slots.filter(x => x.player === pl.name && x.note).length, ...tot, warn });
@@ -507,7 +514,7 @@ DRAW.gear = async () => {
     ['Spell Power', 'sp', 1], ['Healing', 'heal', 1], ['Attack Power', 'ap', 1], ['Crit %', 'crit', 1], ['Hit %', 'hit', 1], ['Expertise %', 'exp', 1]]) + '<tbody>' +
     rows.map(r => prow(r.player, 'click' + (S.gp === r.player ? ' sel' : ''), `data-gp="${esc(r.player)}" tabindex="0"`) + `<td>${esc(r.player)}${r.missing ? ex('bad', 'Fehlende Enchants: ' + r.slots) : ''}${r.subopt ? ex('sub', flags(r.player, 'gear').filter(f => f.sub).map(f => f.text).join('\n')) : ''}</td><td class="muted">${esc(r.spec)}</td>` +
       `<td class="n ${r.missing ? 'bad' : 'muted'}">${r.missing || '·'}</td><td class="muted">${esc(r.slots)}</td><td>${esc(r.stats)}</td><td class="n" ${r.extra ? 'title="Head: Libram und Materialien aus dem Auktionshaus eingerechnet. + = dazu kommt, was man selbst besorgen muss."' : ''}>${r.gold ? fmt(r.gold) + (r.extra ? ' +' : '') : ''}</td><td class="n ${r.subopt ? '' : 'muted'}">${r.subopt || '·'}</td>` +
-      num(r.sp) + num(r.heal) + num(r.ap) + num(r.crit) + num(r.hit, r.warn.includes('hit') || r.warn.includes('shit'), r.warn.includes('shit') ? 'Spell-Hit-Cap 17 %' : 'Hit-Cap 8 %') + num(r.exp, r.warn.includes('exp'), 'Expertise-Softcap 6,5 %') + '</tr>').join('') + '</tbody>';
+      num(r.sp) + num(r.heal) + num(r.ap) + num(r.crit) + num(r.hit, r.warn.includes('hit') || r.warn.includes('shit'), r.warn.includes('shit') ? 'Spell-Hit-Cap 17 %' : 'Hit-Cap 8 %').replace('<td', `<td title="Gear ${Math.round(r.gearhit * 10) / 10} %${r.talhit ? ' + ' + r.talname + ' ' + r.talhit + ' %' : ', kein Hit-Talent angenommen'}"`) + num(r.exp, r.warn.includes('exp'), 'Expertise-Softcap 6,5 %') + '</tr>').join('') + '</tbody>';
   $('gear_title').textContent = S.gp ? 'Alle Slots: ' + S.gp : 'Klick oben auf einen Spieler, um sein ganzes Gear zu sehen';
   $('t_gearslots').innerHTML = S.gp ? '<thead><tr><th class="nosort">Slot</th><th class="nosort">Item</th><th class="n nosort">Getragen</th><th class="nosort">Enchant</th><th class="nosort">Bestes Enchant</th><th class="nosort">Stats</th><th class="n nosort">Kosten (Gold)</th><th class="nosort">Hinweis</th></tr></thead><tbody>' +
     slots.filter(x => x.player === S.gp).sort((a, b) => ORDER.indexOf(a.idx) - ORDER.indexOf(b.idx) || a.swap - b.swap).map(r => `<tr class="${r.swap ? 'swap' : ''}"><td>${r.swap ? '<span class="muted">↳ Wechsel</span>' : r.slot}</td><td><a href="https://www.wowhead.com/forever/item=${r.iid}" target="_blank" rel="noopener" style="color:${Q[r.q] || 'inherit'}">${esc(r.item)}</a></td><td class="n muted">${r.worn} Pulls</td>` +
