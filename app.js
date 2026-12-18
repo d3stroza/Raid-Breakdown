@@ -12,8 +12,8 @@ const fetchJson = (u) => fetch(u).then(r => r.json());
 
 // ---------- loading ----------
 async function loadData() {
-  const [ench, pawn, cons, avoid] = await Promise.all(['data/enchants.json', 'data/pawn.json', 'data/consumables.json', 'data/avoidable.json'].map(fetchJson));
-  S.data = { ench, pawn, cons, avoid };
+  const [ench, pawn, cons, avoid, items] = await Promise.all(['data/enchants.json', 'data/pawn.json', 'data/consumables.json', 'data/avoidable.json', 'data/itemids.json'].map(fetchJson));
+  S.data = { ench, pawn, cons, avoid, items };
 }
 const tipCache = new Map();
 async function wh(kind, id) {
@@ -72,7 +72,10 @@ function idOf(name) {
   return S.D.nameId[n] || S.D.nameId[PRETTY_BACK[n]] || null;
 }
 function link(name, kind = 'spell', id = null) {
-  const n = String(name || ''), i = id || (kind === 'spell' ? idOf(n) : null);
+  const n = String(name || ''); let i = id || (kind === 'spell' ? idOf(n) : null);
+  // consumable buffs link to the item, so the icon is the item's and not the buff's
+  if (kind === 'spell' && !id) { const base = n.replace(/ \(\d+\)$/, ''), c = i && S.data.cons && S.data.cons.cons[i], iid = itemIdOf(base) || (c && itemIdOf(c[0][0]));
+    if (iid) { kind = 'item'; i = iid; } }
   if (!i) return `<span class="it">${esc(n)}</span>`;
   return `<a class="it" href="https://www.wowhead.com/forever/${kind}=${i}" target="_blank" rel="noopener">${esc(n)}</a>`;
 }
@@ -111,14 +114,17 @@ function refreshTips() { try { window.$WowheadPower && window.$WowheadPower.refr
 // big icon above the name for column heads; hover shows the Wowhead tooltip, a click sorts
 const ICONS = new Map(); let iconWait = null;
 function consId(name) { if (!S.consRev) { S.consRev = new Map(); for (const [sid, l] of Object.entries(S.data.cons.cons)) for (const [n] of l) if (!S.consRev.has(n)) S.consRev.set(n, sid); } return S.consRev.get(name); }
+const ELIX_ITEM = { 'Dragonbreath Chili': 12217, 'Holy Power': 21546, 'Luffa': 19141, 'Demonic Rune': 12662, 'Juju Power': 12451, 'Juju Might': 12460, 'Juju Flurry': 12450, 'Juju Ember': 12455, 'Juju Chill': 12457, 'Juju Escape': 12459, 'Juju Guile': 12458 };
 const ICON_ITEM = { 'Mana Potion': 13444, 'Healing Potion': 13446, 'Thistle Tea': 7676, 'Major Healthstone': 9421 };
+// consumables and other items: item icon and item page (the spell would show the buff icon)
+const itemIdOf = (name) => ICON_ITEM[name] || ELIX_ITEM[name] || (S.data.items || {})[name] || (S.D && S.D.trinketItems || {})[name] || null;
 function iconHead(name, label) {
-  const id = idOf(name) || consId(name); const key = id ? 'spell' + id : null;
+  const iid = itemIdOf(name), id = iid || idOf(name) || consId(name), kind = iid ? 'item' : 'spell', key = id ? kind + id : null;
   if (key && !ICONS.has(key)) { ICONS.set(key, null);
-    const it = ICON_ITEM[name]; (it ? wh('item', it) : wh('spell', id)).then(d => { ICONS.set(key, d.icon || ''); clearTimeout(iconWait); iconWait = setTimeout(draw, 150); }); }
+    wh(kind, id).then(d => { ICONS.set(key, d.icon || ''); clearTimeout(iconWait); iconWait = setTimeout(draw, 150); }); }
   const ic = key && ICONS.get(key);
   const img = ic ? `<img class="hico" src="https://wow.zamimg.com/images/wow/icons/large/${ic}.jpg" alt="">` : '<span class="hico ph"></span>';
-  const pic = id ? `<a class="hpic" href="https://www.wowhead.com/forever/spell=${id}" data-wh-icon-added="true" data-wh-rename-link="false">${img}</a>` : img;
+  const pic = id ? `<a class="hpic" href="https://www.wowhead.com/forever/${kind}=${id}" data-wh-icon-added="true" data-wh-rename-link="false">${img}</a>` : img;
   return `<span class="hlink">${pic}<span class="hname">${esc(label || name)}</span></span>`;
 }
 // ---------- tabs ----------

@@ -255,6 +255,7 @@ function analyse(text, progress, CONS) {
       if ((ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') && STUNS.has(p[10]) && p[12] === 'DEBUFF' && !isP(dst) && (isP(src) || owner.has(src))) {
         s.cc.push([isP(src) ? src : owner.get(src), 'Stun', p[10], dname, '', Math.round((t - s.start) * 10) / 10]);
       }
+      if (TRACK_DEBUFFS.has(p[10]) && !nameId.has(p[10])) nameId.set(p[10], p[9]);
       if (TRACK_DEBUFFS.has(p[10]) && !isP(dst) && p[12] === 'DEBUFF') s.debuffs.push([t, dst, p[10], ev, /^\d+$/.test(p[13] || '') ? +p[13] : null, isP(src) ? src : (owner.get(src) || null)]);
     }
     // Dragonbreath Chili has no aura in the log; a proc (15851) on the pull counts as having it
@@ -544,6 +545,7 @@ function rowsOut(A, pulls) {
       if (r[f] < 95) out.flags.push({ player: pl, area: 'cons', item: label, text: `${label} nur auf ${r[f]} % der Boss-Pulls` });
     if (r.alcpct < 95) out.flags.push({ player: pl, area: 'cons', item: 'Alkohol', sub: true, text: `Alkohol nur auf ${r.alcpct} % der Boss-Pulls` });
   }
+  out.trinketItems = {}; if (A.trinketItem) for (const [n, set] of A.trinketItem) out.trinketItems[n] = +[...set][0];
   return out;
 }
 
