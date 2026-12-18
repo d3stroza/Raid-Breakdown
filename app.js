@@ -308,6 +308,14 @@ DRAW.ff = () => {
   $('t_ff').innerHTML = head('ff', [['Verursacher', 'player'], ['Schaden', 'amount', 1], ['Treffer', 'hits', 1], ['Spieler', 'n', 1], ['Mechanik', null], ['Am meisten getroffen', null]]) + '<tbody>' +
     (l.map(o => prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}</td><td class="n">${o.hits}</td><td class="n">${o.n}</td><td>${[...o.spells].map(x => link(x)).join(' ')}</td><td class="muted">${[...o.victims].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([v, a]) => esc(v) + ' ' + fmt(a)).join('<br>')}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Kein Friendly Fire.</td></tr>') + '</tbody>';
 };
+DRAW.debuffs = () => {
+  const rows = sorted('db', S.D.debuffs.filter(inPull).map(r => ({ ...r, main: (r.by && r.by[0]) ? r.by[0][0] : '' })), (x, y) => y.up - x.up);
+  $('t_debuffs').innerHTML = head('db', [['Debuff', 'debuff'], ['Uptime', 'up', 1], ['5 Stacks', 'full', 1], ['Erstes Mal (s)', 'first', 1], ['Haupt-Debuffer', 'main'], ['Weitere', null]]) + '<tbody>' +
+    rows.map(r => { const by = r.by || [], tot = by.reduce((s, x) => s + x[1], 0) || 1, tip = by.map(([p, c]) => `${p}: ${c}× (${Math.round(100 * c / tot)} %)`).join('\n');
+      return `<tr title="${esc(tip ? 'Aufgetragen von:\n' + tip : '')}"><td>${link(r.debuff)}</td><td class="n ${r.up < 50 ? 'bad' : r.up < 80 ? 'warn' : 'ok'}">${r.up} %</td><td class="n">${r.full != null ? r.full + ' %' : ''}</td><td class="n">${r.first != null ? fmt(r.first) : ''}</td>` +
+        `<td>${by[0] ? `<span style="color:${clsOf(by[0][0]) || 'inherit'}">${esc(by[0][0])}</span> <span class="muted">${Math.round(100 * by[0][1] / tot)} %</span>` : '<span class="muted">—</span>'}</td>` +
+        `<td class="muted">${by.slice(1, 4).map(([p, c]) => `<span style="color:${clsOf(p) || 'inherit'}">${esc(p)}</span> ${Math.round(100 * c / tot)} %`).join(', ')}</td></tr>`; }).join('') + '</tbody>';
+};
 DRAW.tanks = () => {
   const rows = sorted('tk', S.D.tank.filter(r => inPull(r) && (S.pull !== NIGHT || r.role === 'Tank')), (a, b) => b.swings - a.swings);
   $('t_tank').innerHTML = head('tk', [['Tank', 'player'], ['Schläge', 'swings', 1], ['Avoid %', 'avoid', 1], ['Avoid+Block %', 'mitig', 1], ['Dodge', 'dodge', 1], ['Parry', 'parry', 1], ['Miss', 'miss', 1], ['Blocks', 'block', 1], ['Crushing', 'crush', 1], ['Melee Taken', 'melee', 1], ['Total Taken', 'taken', 1]]) + '<tbody>' +
@@ -337,9 +345,7 @@ DRAW.tanks = () => {
       pairs.map(p => `<tr><td>${link(p.ability)}</td><td class="muted">${esc(p.source)}</td>` + [a, b].map(t => `<td class="n" title="${esc(`${t}: ${p[t].attempts} Angriffe, ${p[t].hits} getroffen (${p[t].avoid} % ausgewichen), Ø ${fmt(p[t].perhit)} pro Treffer`)}">${fmt(p[t].peratt)} <span class="muted">(${p[t].attempts}×)</span></td>`).join('') +
         `<td class="n ${p.diff >= 10 ? 'bad' : p.diff <= -10 ? 'ok' : 'muted'}">${p.diff > 0 ? '+' : ''}${p.diff} %</td></tr>`).join('') + '</tbody>';
   }
-  const db = S.D.debuffs.filter(inPull).sort((x, y) => y.up - x.up);
-  $('t_debuffs').innerHTML = '<thead><tr><th class="nosort">Debuff</th><th class="n nosort">Uptime</th><th class="n nosort">5 Stacks</th><th class="n nosort">Erstes Mal (s)</th></tr></thead><tbody>' +
-    db.map(r => `<tr><td>${link(r.debuff)}</td><td class="n ${r.up < 50 ? 'bad' : r.up < 80 ? 'warn' : 'ok'}">${r.up} %</td><td class="n">${r.full != null ? r.full + ' %' : ''}</td><td class="n">${r.first != null ? fmt(r.first) : ''}</td></tr>`).join('') + '</tbody>';
+
 };
 
 DRAW.healers = () => {

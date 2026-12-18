@@ -255,7 +255,7 @@ function analyse(text, progress, CONS) {
       if ((ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') && STUNS.has(p[10]) && p[12] === 'DEBUFF' && !isP(dst) && (isP(src) || owner.has(src))) {
         s.cc.push([isP(src) ? src : owner.get(src), 'Stun', p[10], dname, '', Math.round((t - s.start) * 10) / 10]);
       }
-      if (TRACK_DEBUFFS.has(p[10]) && !isP(dst) && p[12] === 'DEBUFF') s.debuffs.push([t, dst, p[10], ev, /^\d+$/.test(p[13] || '') ? +p[13] : null]);
+      if (TRACK_DEBUFFS.has(p[10]) && !isP(dst) && p[12] === 'DEBUFF') s.debuffs.push([t, dst, p[10], ev, /^\d+$/.test(p[13] || '') ? +p[13] : null, isP(src) ? src : (owner.get(src) || null)]);
     }
   }
   if (cur) { cur.end = t; segs.push(cur); }
@@ -275,8 +275,9 @@ function uptime(debuffs, boss, start, end) {
   const by = new Map(); for (const d of debuffs) if (d[1] === boss) listOf(by, d[2]).push(d);
   const res = {};
   for (const [n, l] of by) {
-    let on = null, tot = 0, full = 0, stacks = 0, fullOn = null;
-    for (const [tt, , , e, st] of l) {
+    let on = null, tot = 0, full = 0, stacks = 0, fullOn = null; const by = {};
+    for (const [tt, , , e, st, who] of l) {
+      if (who && e !== 'SPELL_AURA_REMOVED' && e !== 'SPELL_AURA_REMOVED_DOSE') by[who] = (by[who] || 0) + 1;
       if (e === 'SPELL_AURA_APPLIED') { if (on === null) on = tt; stacks = 1; }
       else if ((e === 'SPELL_AURA_APPLIED_DOSE' || e === 'SPELL_AURA_REMOVED_DOSE') && st) stacks = st;
       else if (e === 'SPELL_AURA_REMOVED') { if (on !== null) { tot += tt - on; on = null; } stacks = 0; }
@@ -284,7 +285,7 @@ function uptime(debuffs, boss, start, end) {
     }
     if (on !== null) tot += end - on; if (fullOn !== null) full += end - fullOn;
     const d = Math.max(end - start, 1);
-    res[n] = { up: Math.round(100 * tot / d), first: Math.round((l[0][0] - start) * 10) / 10 }; if (n === 'Sunder Armor') res[n].full = Math.round(100 * full / d);
+    res[n] = { up: Math.round(100 * tot / d), first: Math.round((l[0][0] - start) * 10) / 10, by }; if (n === 'Sunder Armor') res[n].full = Math.round(100 * full / d);
   }
   return res;
 }
@@ -409,7 +410,8 @@ function rowsOut(A, pulls) {
         dmg10: tot10, pct: Math.round(100 * d.t / p.dur), kill: p.kill, order: di + 1,
         top10: tot10 ? [...byab].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => k + ' ' + Math.round(100 * v / tot10) + '%').join(', ') : '' });
     }
-    for (const [n, v] of Object.entries(p.debuffs)) out.debuffs.push({ pull: pid, debuff: n, up: v.up, full: v.full ?? null, first: v.first });
+    for (const [n, v] of Object.entries(p.debuffs)) out.debuffs.push({ pull: pid, debuff: n, up: v.up, full: v.full ?? null, first: v.first,
+      by: Object.entries(v.by || {}).filter(([g]) => P.has(g)).map(([g, c]) => [nm(g), c]).sort((a, b) => b[1] - a[1]) });
     for (const [g, kind, sp, tgt, what, tt] of p.cc) out.cc.push({ pull: pid, player: nm(g), kind, spell: sp, target: tgt, interrupted: what, t: tt });
   }
   // night rows
@@ -438,8 +440,8 @@ function rowsOut(A, pulls) {
   // night debuffs and tanks
   const durs = new Map(pulls.map(p => [String(p.id), p.dur])); const bt = bossPulls.reduce((a, p) => a + p.dur, 0) || 1;
   const acc = new Map();
-  for (const r of out.debuffs) if (bossIds.has(r.pull)) { const a = acc.get(r.debuff) || [0, 0]; a[0] += r.up * durs.get(r.pull); a[1] += (r.full || 0) * durs.get(r.pull); acc.set(r.debuff, a); }
-  for (const [n, a] of acc) out.debuffs.push({ pull: NIGHT, debuff: n, up: Math.round(a[0] / bt), full: n === 'Sunder Armor' ? Math.round(a[1] / bt) : null, first: null });
+  for (const r of out.debuffs) if (bossIds.has(r.pull)) { const a = acc.get(r.debuff) || [0, 0, {}]; a[0] += r.up * durs.get(r.pull); a[1] += (r.full || 0) * durs.get(r.pull); for (const [pl, c] of r.by || []) a[2][pl] = (a[2][pl] || 0) + c; acc.set(r.debuff, a); }
+  for (const [n, a] of acc) out.debuffs.push({ pull: NIGHT, debuff: n, up: Math.round(a[0] / bt), full: n === 'Sunder Armor' ? Math.round(a[1] / bt) : null, first: null, by: Object.entries(a[2]).sort((x, y) => y[1] - x[1]) });
   const tk = new Map();
   for (const r of out.tank) if (bossIds.has(r.pull) && r.role === 'Tank') { const c = tk.get(r.player) || {}; for (const k of ['swings', 'hits', 'dodge', 'parry', 'miss', 'block', 'crush', 'melee', 'blocked', 'taken']) c[k] = (c[k] || 0) + r[k]; tk.set(r.player, c); }
   for (const [pl, c] of tk) out.tank.push({ pull: NIGHT, player: pl, role: 'Tank', ...c, avoid: c.swings ? Math.round(100 * (c.dodge + c.parry + c.miss) / c.swings) : 0, mitig: c.swings ? Math.round(100 * (c.dodge + c.parry + c.miss + c.block) / c.swings) : 0 });

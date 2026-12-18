@@ -49,6 +49,7 @@
       <button class="tab" data-tab="damage">Damage Taken</button>
       <button class="tab" data-tab="tanks">Tanks</button>
       <button class="tab" data-tab="healers">Heiler</button>
+      <button class="tab" data-tab="debuffs">Debuffs</button>
       <button class="tab" data-tab="gear">Gear &amp; Enchants</button>
     </nav>
 
@@ -124,10 +125,13 @@
         <p class="note">Nur Treffer, die beide Tanks von derselben Quelle mit derselben Fähigkeit bekommen haben (mindestens 5 Angriffe je Tank), auf Boss-Pulls. Ø pro Angriff = Schaden geteilt durch alle Angriffe, auch die ausgewichenen. Absorbs fremder Shields sind wieder draufgerechnet; Auren wie Thorns zählen nicht. Rot = der erste Tank nimmt deutlich mehr, grün = deutlich weniger. Gesamtzahl nach Anzahl der Angriffe gewichtet.</p>
         <p class="lead" id="tc_sum"></p>
         <div class="wrap"><table id="t_tankcmp"></table></div>
-        <h3>Debuff-Uptime auf dem Boss</h3>
-        <p class="note">Uptime über die Lebenszeit des Haupt-Gegners. Beim ganzen Abend nach Dauer gewichtet.</p>
-        <div class="wrap"><table id="t_debuffs"></table></div>
       </div>
+    </section>
+
+    <section id="debuffs" class="card" hidden>
+      <h2>Debuff-Uptime auf dem Boss</h2>
+      <p class="note">Uptime über die Lebenszeit des Haupt-Gegners, beim ganzen Abend nach Dauer gewichtet. Haupt-Debuffer = wer den Debuff am häufigsten aufgetragen oder erneuert hat; Mouse-over auf die Zeile zeigt alle mit Anteil.</p>
+      <div class="wrap"><table id="t_debuffs"></table></div>
     </section>
 
     <section id="healers" class="card" hidden>
