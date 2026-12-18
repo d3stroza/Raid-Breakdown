@@ -275,17 +275,17 @@ function uptime(debuffs, boss, start, end) {
   const by = new Map(); for (const d of debuffs) if (d[1] === boss) listOf(by, d[2]).push(d);
   const res = {};
   for (const [n, l] of by) {
-    let on = null, tot = 0, full = 0, stacks = 0, fullOn = null; const by = {};
+    let on = null, tot = 0, full = 0, stacks = 0, fullOn = null, five = null; const by = {};
     for (const [tt, , , e, st, who] of l) {
       if (who && e !== 'SPELL_AURA_REMOVED' && e !== 'SPELL_AURA_REMOVED_DOSE') by[who] = (by[who] || 0) + 1;
       if (e === 'SPELL_AURA_APPLIED') { if (on === null) on = tt; stacks = 1; }
       else if ((e === 'SPELL_AURA_APPLIED_DOSE' || e === 'SPELL_AURA_REMOVED_DOSE') && st) stacks = st;
       else if (e === 'SPELL_AURA_REMOVED') { if (on !== null) { tot += tt - on; on = null; } stacks = 0; }
-      if (n === 'Sunder Armor') { if (stacks >= 5 && fullOn === null) fullOn = tt; if (stacks < 5 && fullOn !== null) { full += tt - fullOn; fullOn = null; } }
+      if (n === 'Sunder Armor') { if (stacks >= 5 && fullOn === null) { fullOn = tt; if (five === null) five = Math.round((tt - start) * 10) / 10; } if (stacks < 5 && fullOn !== null) { full += tt - fullOn; fullOn = null; } }
     }
     if (on !== null) tot += end - on; if (fullOn !== null) full += end - fullOn;
     const d = Math.max(end - start, 1);
-    res[n] = { up: Math.round(100 * tot / d), first: Math.round((l[0][0] - start) * 10) / 10, by }; if (n === 'Sunder Armor') res[n].full = Math.round(100 * full / d);
+    res[n] = { up: Math.round(100 * tot / d), first: Math.round((l[0][0] - start) * 10) / 10, by }; if (n === 'Sunder Armor') { res[n].full = Math.round(100 * full / d); res[n].five = five; }
   }
   return res;
 }
@@ -410,7 +410,7 @@ function rowsOut(A, pulls) {
         dmg10: tot10, pct: Math.round(100 * d.t / p.dur), kill: p.kill, order: di + 1,
         top10: tot10 ? [...byab].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => k + ' ' + Math.round(100 * v / tot10) + '%').join(', ') : '' });
     }
-    for (const [n, v] of Object.entries(p.debuffs)) out.debuffs.push({ pull: pid, debuff: n, up: v.up, full: v.full ?? null, first: v.first,
+    for (const [n, v] of Object.entries(p.debuffs)) out.debuffs.push({ pull: pid, debuff: n, up: v.up, full: v.full ?? null, first: v.first, five: v.five ?? null,
       by: Object.entries(v.by || {}).filter(([g]) => P.has(g)).map(([g, c]) => [nm(g), c]).sort((a, b) => b[1] - a[1]) });
     for (const [g, kind, sp, tgt, what, tt] of p.cc) out.cc.push({ pull: pid, player: nm(g), kind, spell: sp, target: tgt, interrupted: what, t: tt });
   }

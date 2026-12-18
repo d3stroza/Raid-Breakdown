@@ -112,3 +112,7 @@ table.elix th{vertical-align:top}
 .bossgrid th,.bossgrid td{line-height:1.25}
 .bossgrid th.n{white-space:normal;min-width:6.5rem;vertical-align:top}
 .bossgrid .selc{background:rgba(255,200,80,.08)}
+#deaths>.card+.card{margin-top:1rem}
+.grid.wipes{grid-template-columns:minmax(0,3fr) minmax(20rem,1fr);gap:1rem;align-items:start}
+@media(max-width:900px){.grid.wipes{grid-template-columns:1fr}}
+#t_wipes td{vertical-align:top}

@@ -34,7 +34,7 @@
   </div>
 
   <main id="app" hidden>
-    <div class="bar-row"><button class="btn small" id="back">← Alle Raids</button><span id="savebar" hidden><button class="btn small" id="saveraid">Als Raid-Datei speichern</button> <span class="muted">Nur für dich: Datei auf github.com in den Ordner <code>raids</code> des Repos hochladen, dann sehen alle den Raid.</span></span></div>
+    <div class="bar-row"><button class="btn small" id="back">← Alle Raids</button> <button class="btn small" id="sharebtn" hidden title="Link zu diesem Raid, Tab, Pull und markiertem Spieler kopieren, z. B. für Discord">Link kopieren</button><span id="savebar" hidden><button class="btn small" id="saveraid">Als Raid-Datei speichern</button> <span class="muted">Nur für dich: Datei auf github.com in den Ordner <code>raids</code> des Repos hochladen, dann sehen alle den Raid.</span></span></div>
     <p class="lead" id="summary"></p>
     <div class="bar-row">
       <select id="pullsel" aria-label="Pull"></select>
@@ -84,11 +84,18 @@
       <div class="wrap"><table id="t_ccdetail"></table></div>
     </section>
 
-    <section id="deaths" class="card" hidden>
+    <section id="deaths" hidden>
+     <div class="card" id="wipecard">
+      <h2>Wipe-Analyse</h2>
+      <p class="note">Pro Wipe die ersten drei Tode mit letztem Treffer (rot = vermeidbar) und wann der 5. Spieler starb. Rechts: welche Fähigkeiten auf Wipes am häufigsten unter den ersten Toden waren, also was die Wipes meistens auslöst.</p>
+      <div class="grid wipes"><div class="wrap"><table id="t_wipes"></table></div><div class="wrap"><table id="t_wipekill"></table></div></div>
+     </div>
+     <div class="card">
       <h2>Tode</h2>
       <p class="note">Rotes ! = der letzte Treffer war vermeidbar, oranges ! = mindestens die Hälfte des Schadens der letzten 10 s kam aus vermeidbaren Fähigkeiten (Auswahl unter Damage Taken). Klick auf einen Tod zeigt den Schaden der letzten 10 Sekunden. „% des Pulls“: rot = Tod auf einem Kill, gelb = auf einem Wipe vor 80 % der Zeit.</p>
       <div class="bar-row"><select id="deathplayer" aria-label="Spieler"></select></div>
       <div class="wrap"><table id="t_deaths"></table></div>
+     </div>
     </section>
 
     <section id="damage" class="grid dmg" hidden>
@@ -132,6 +139,9 @@
       <h2>Debuff-Uptime auf dem Boss</h2>
       <p class="note">Uptime über die Lebenszeit des Haupt-Gegners, beim ganzen Abend nach Dauer gewichtet. Haupt-Debuffer = wer den Debuff am häufigsten aufgetragen oder erneuert hat; Mouse-over auf die Zeile zeigt alle mit Anteil.</p>
       <div class="wrap"><table id="t_debuffs"></table></div>
+      <h3>Sunder Armor: Zeit bis 5 Stacks</h3>
+      <p class="note">Pro Boss-Pull: wann der erste Sunder Armor kam und nach wie vielen Sekunden 5 Stacks drauf waren. Grün bis 15 s, gelb bis 30 s, rot darüber oder nie. Mouse-over zeigt, wer wie oft gesundert hat.</p>
+      <div class="wrap"><table id="t_sunder"></table></div>
       <h3>Uptime pro Boss</h3>
       <p class="note">Uptime über alle Pulls des Bosses, nach Dauer gewichtet. Kopfzeile: gesamte Kampfzeit am Boss und Anzahl Pulls. In der Zelle: Uptime in % und wie lange der Debuff insgesamt drauf war (Mouse-over für Details). Der oben gewählte Boss ist markiert.</p>
       <div class="wrap"><table id="t_debuffboss" class="bossgrid"></table></div>

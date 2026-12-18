@@ -53,9 +53,9 @@ async function listRaids() {
     $('raidlist').innerHTML = raids.length ? raids.map(n => `<li><button class="link" data-raid="${esc(n)}">${esc(label(n))}</button></li>`).join('') : '<li class="muted">Noch keine Raids gespeichert.</li>';
   } catch (e) { $('raidlist').innerHTML = '<li class="muted">Die Raid-Liste konnte gerade nicht geladen werden.</li>'; }
 }
-async function openRaid(name) {
+async function openRaid(name, st) {
   $('raidlist').classList.add('busy');
-  try { S.D = await fetchJson('raids/' + encodeURIComponent(name)); S.own = false; start(); }
+  try { S.D = await fetchJson('raids/' + encodeURIComponent(name)); S.own = false; S.raid = name; start(st); }
   catch (e) { $('err').textContent = 'Der Raid konnte nicht geladen werden.'; $('err').hidden = false; }
   $('raidlist').classList.remove('busy');
 }
@@ -270,7 +270,24 @@ DRAW.cc = () => {
     det.map(c => prow(c.player) + `<td class="n">${fmt(c.t)}</td><td>${esc(c.player)}</td><td class="muted">${c.kind}</td><td>${link(c.spell)}</td><td>${esc(c.target)}</td><td class="muted">${c.interrupted ? link(c.interrupted) : ''}</td><td class="muted">${esc(pullLabel(c.pull))}</td></tr>`).join('') + '</tbody>';
 };
 function isAvoid(player, ability) { const a = avList()[ability]; if (!a) return false; if (a !== 'nontank') return true; const p = S.D.perf.find(x => x.pull === NIGHT && x.player === player); return !(p && p.role === 'Tank'); }
+function drawWipes() {
+  const wp = S.D.pulls.filter(p => p.kind === 'boss' && !p.kill && (S.pull === NIGHT || p.pull === S.pull));
+  $('wipecard').hidden = !wp.length; if (!wp.length) return;
+  const tank = (pl) => (S.D.perf.find(x => x.pull === NIGHT && x.player === pl) || {}).role === 'Tank';
+  const rows = wp.map(p => { const d = S.D.deaths.filter(x => x.pull === p.pull).sort((a, b) => a.t - b.t), f = d.slice(0, 3);
+    const av = d.filter(x => isAvoid(x.player, x.killer)).length, early = d.filter(x => x.t < p.dur * 0.8);
+    return { p, d, f, av, first: d[0] ? d[0].t : null, tankFirst: d[0] && tank(d[0].player), five: d.length >= 5 ? d[4].t : null, early: early.length }; });
+  $('t_wipes').innerHTML = '<thead><tr><th class="nosort">Wipe</th><th class="n nosort">Dauer</th><th class="n nosort">Tode</th><th class="n nosort">Vermeidbar</th><th class="n nosort">5. Tod nach</th><th class="nosort">Erste Tode (Sekunde · Spieler · letzter Treffer)</th></tr></thead><tbody>' +
+    rows.map(r => `<tr><td>${esc(r.p.label)}</td><td class="n muted">${mmss(r.p.dur)}</td><td class="n">${r.d.length}</td><td class="n ${r.av ? 'bad' : 'muted'}">${r.av}</td><td class="n">${r.five != null ? fmt(r.five) + ' s' : '—'}</td><td>` +
+      r.f.map(x => `<span class="muted">${fmt(x.t)} s</span> <span style="color:${clsOf(x.player) || 'inherit'}">${esc(x.player)}</span>${tank(x.player) ? ' <span class="muted">(Tank)</span>' : ''} · ${isAvoid(x.player, x.killer) ? `<span class="bad">${esc(x.killer)}</span>` : esc(x.killer)}`).join('<br>') + '</td></tr>').join('') + '</tbody>';
+  // most frequent killing abilities on wipes
+  const c = new Map(); for (const r of rows) for (const x of r.d) { const k = x.killer; const o = c.get(k) || { n: 0, first: 0, av: isAvoid(x.player, k) }; o.n++; if (r.f.includes(x)) o.first++; c.set(k, o); }
+  const top = [...c].sort((a, b) => b[1].first - a[1].first || b[1].n - a[1].n).slice(0, 8);
+  $('t_wipekill').innerHTML = '<thead><tr><th class="nosort">Letzter Treffer</th><th class="n nosort" title="Wie oft unter den ersten 3 Toden eines Wipes">Früh</th><th class="n nosort">Gesamt</th></tr></thead><tbody>' +
+    top.map(([k, o]) => `<tr><td>${link(k)}${o.av ? ex('bad', 'vermeidbar') : ''}</td><td class="n">${o.first}</td><td class="n muted">${o.n}</td></tr>`).join('') + '</tbody>';
+}
 DRAW.deaths = () => {
+  drawWipes();
   const names = [...new Set(S.D.perf.filter(r => r.pull === NIGHT).map(r => r.player))].sort();
   $('deathplayer').innerHTML = '<option value="">Alle Spieler</option>' + names.map(n => `<option ${n === S.dp ? 'selected' : ''}>${esc(n)}</option>`).join('');
   const rows = sorted('de', S.D.deaths.filter(r => inPullEv(r) && (!S.dp || r.player === S.dp)), (a, b) => +a.pull - +b.pull || a.t - b.t);
@@ -320,6 +337,15 @@ DRAW.debuffs = () => {
   const cell = (n, b) => { const l = S.D.debuffs.filter(r => r.debuff === n && b.ids.includes(r.pull)); if (!l.length) return '<td class="n muted">—</td>';
     const on = l.reduce((s, r) => s + r.up / 100 * dur.get(r.pull), 0), up = Math.round(100 * on / b.dur);
     return `<td class="n${b.boss === sel ? ' selc' : ''}" title="${esc(n + ' auf ' + b.boss + ': ' + mmss(on) + ' von ' + mmss(b.dur) + ' aktiv')}"><span class="${up < 50 ? 'bad' : up < 80 ? 'warn' : 'ok'}">${up} %</span><br><span class="muted small">${mmss(on)}</span></td>`; };
+  // Sunder Armor: time to 5 stacks per boss pull
+  const sp = bp.filter(p => S.pull === NIGHT || p.pull === S.pull).map(p => { const r = S.D.debuffs.find(x => x.pull === p.pull && x.debuff === 'Sunder Armor') || {};
+    return { pull: p.pull, label: p.label, dur: p.dur, first: r.first ?? null, five: r.five ?? null, full: r.full ?? null, main: (r.by && r.by[0]) ? r.by[0][0] : '', by: r.by || [] }; });
+  const fc = (v) => v == null ? 'bad' : v > 30 ? 'bad' : v > 15 ? 'warn' : 'ok';
+  $('t_sunder').innerHTML = head('sun', [['Pull', 'pull'], ['Dauer', 'dur', 1], ['Erster Sunder (s)', 'first', 1], ['5 Stacks nach (s)', 'five', 1], ['Uptime mit 5 Stacks', 'full', 1], ['Haupt-Sunderer', 'main']]) + '<tbody>' +
+    sorted('sun', sp, (x, y) => +x.pull - +y.pull).map(r => { const tot = r.by.reduce((s, x) => s + x[1], 0) || 1;
+      return `<tr title="${esc(r.by.map(([p, c]) => `${p}: ${c}×`).join('\n'))}"><td>${esc(r.label)}</td><td class="n muted">${mmss(r.dur)}</td><td class="n">${r.first != null ? fmt(r.first) : '<span class="bad">nie</span>'}</td>` +
+        `<td class="n ${fc(r.five)}">${r.five != null ? fmt(r.five) : 'nie'}</td><td class="n ${r.full == null ? 'muted' : r.full < 50 ? 'bad' : r.full < 80 ? 'warn' : 'ok'}">${r.full != null ? r.full + ' %' : '—'}</td>` +
+        `<td>${r.main ? `<span style="color:${clsOf(r.main) || 'inherit'}">${esc(r.main)}</span> <span class="muted">${Math.round(100 * r.by[0][1] / tot)} %</span>` : ''}</td></tr>`; }).join('') + '</tbody>';
   $('t_debuffboss').innerHTML = '<thead><tr><th>Debuff</th>' + bosses.map(b => `<th class="n${b.boss === sel ? ' selc' : ''}" title="${esc(b.boss + ': ' + b.ids.length + ' Pulls, ' + b.kill + ' Kill, Kampfzeit ' + mmss(b.dur))}">${esc(b.boss)}<br><span class="muted small">${mmss(b.dur)} · ${b.ids.length} Pull${b.ids.length > 1 ? 's' : ''}</span></th>`).join('') + '</tr></thead><tbody>' +
     names.map(n => `<tr><td>${link(n)}</td>${bosses.map(b => cell(n, b)).join('')}</tr>`).join('') + '</tbody>';
 
@@ -558,17 +584,20 @@ async function draw() {
   const p = S.D.pulls.find(r => r.pull === S.pull);
   if (p) { const m = Math.floor(p.dur / 60), s = Math.round(p.dur % 60); $('pullinfo').textContent = (p.kind === 'night' ? 'Boss-Kampfzeit ' : 'Dauer ') + m + ':' + String(s).padStart(2, '0') + ' min · ' + p.deaths + ' Tode' + (p.boss ? ' · Haupt-Gegner: ' + p.boss : ''); }
   await DRAW[tab]();
+  if (!S.own && S.raid) { const q = new URLSearchParams({ raid: S.raid, tab }); if (S.pull !== NIGHT) q.set('pull', S.pull); if (S.hl) q.set('p', S.hl); history.replaceState(null, '', '#' + q); }
   markSorted(); refreshTips();
   if (S.flash) { S.flash = false; const r = document.querySelector('main section:not([hidden]) tr.hl'); if (r) { r.scrollIntoView({ block: 'center', behavior: 'smooth' }); for (const x of document.querySelectorAll('main section:not([hidden]) tr.hl')) { x.classList.add('flash'); setTimeout(() => x.classList.remove('flash'), 1600); } } }
 }
-function start() {
+function start(st) {
   const bp = S.D.pulls.filter(r => r.kind === 'boss');
   const zones = [...new Set(bp.map(r => r.zone).filter(Boolean))].join(', ');
   const nf = S.D.perf.filter(r => r.pull === NIGHT);
   $('summary').textContent = `${zones || 'Raid'}: ${bp.length} Boss-Pulls, ${bp.filter(r => r.kill).length} Kills, ${bp.filter(r => !r.kill).length} Wipes, ${bp.reduce((a, r) => a + r.deaths, 0)} Tode. Mit Flask auf allen Boss-Pulls: ${nf.filter(r => r.flaskpct === 100).length} von ${nf.length} Spielern.`;
   $('pullsel').innerHTML = S.D.pulls.map(r => `<option value="${r.pull}">${esc((r.kind === 'trash' ? 'Trash: ' : '') + r.label + (r.kind === 'night' ? '' : '  ·  ' + r.start))}</option>`).join('');
-  $('start').hidden = true; $('app').hidden = false; $('savebar').hidden = !S.own; tab = 'overview'; S.pull = NIGHT; S.gear = null; S.elixFl = null; draw();
-  (S.gearP = buildGear()).then(() => { if (tab === 'overview') draw(); }).catch(() => {});
+  $('start').hidden = true; $('app').hidden = false; $('savebar').hidden = !S.own; tab = 'overview'; S.pull = NIGHT; S.gear = null; S.elixFl = null;
+  if (st) { if (st.tab && DRAW[st.tab]) tab = st.tab; if (st.pull && S.D.pulls.some(r => r.pull === st.pull)) S.pull = st.pull; if (st.p) { S.hl = st.p; S.flash = true; if (tab === 'gear') S.gp = st.p; if (tab === 'healers') S.hp = st.p; if (tab === 'deaths') S.dp = st.p; } }
+  $('pullsel').value = S.pull; $('sharebtn').hidden = S.own; S.gearP = buildGear(); draw();
+  S.gearP.then(() => { if (tab === 'overview') draw(); }).catch(() => {});
 }
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-sort],[data-go],[data-cdp],[data-ccp],[data-death],[data-gp],[data-raid],[data-hp],.tab');
@@ -597,7 +626,9 @@ document.addEventListener('change', (e) => {
 });
 $('pick').onclick = () => $('file').click();
 $('saveraid').onclick = saveRaid;
-$('back').onclick = () => { $('app').hidden = true; $('start').hidden = false; };
+$('back').onclick = () => { $('app').hidden = true; $('start').hidden = false; history.replaceState(null, '', location.pathname); };
+$('sharebtn').onclick = async () => { const b = $('sharebtn'); try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link kopiert ✓'; } catch (e) { prompt('Link zum Kopieren:', location.href); } setTimeout(() => { b.textContent = 'Link kopieren'; }, 1800); };
+function openFromHash() { const q = new URLSearchParams(location.hash.slice(1)); const r = q.get('raid'); if (r && /^[\w.-]+\.json$/.test(r)) openRaid(r, { tab: q.get('tab'), pull: q.get('pull'), p: q.get('p') }); }
 listRaids();
 $('avexport').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(avList(), null, 1)], { type: 'application/json' })); a.download = 'vermeidbar.json'; a.click(); };
 $('avimport').onclick = () => $('avfile').click();
@@ -605,4 +636,4 @@ const drop = $('drop');
 drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) run(f); });
-loadData().catch(() => { $('err').textContent = 'Die Daten der Seite konnten nicht geladen werden.'; $('err').hidden = false; });
+loadData().then(openFromHash).catch(() => { $('err').textContent = 'Die Daten der Seite konnten nicht geladen werden.'; $('err').hidden = false; });
