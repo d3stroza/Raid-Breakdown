@@ -22,3 +22,13 @@ Tooltips and icons come from [Wowhead](https://www.wowhead.com/forever). Enchant
 - `index.html`, `style.css`, `app.js` – the page
 - `parser.js` – reads the log in a Web Worker
 - `data/` – enchants, stat weights, consumable prices
+
+## Guild raids
+
+Raids in the `raids/` folder are listed on the start page for everyone. To add one:
+
+1. Open the page, pick the combat log under "Eigenes Log ansehen".
+2. Click "Als Raid-Datei speichern" and save the `raid-YYYY-MM-DD-Zone.json` file.
+3. Upload that file to the `raids/` folder on github.com (Add file → Upload files).
+
+Logs that visitors pick themselves stay in their browser and are never added to the page.

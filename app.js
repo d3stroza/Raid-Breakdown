@@ -36,9 +36,34 @@ function run(file) {
       const tips = await pool(d.itemIds, 8, (id) => wh('item', id));
       const spellIds = []; for (const t of tips) for (const m2 of String(t.tooltip || '').matchAll(/Use: <!--useEffect:[^>]*--><a href="\/forever\/spell=(\d+)/g)) spellIds.push(+m2[1]);
       w.postMessage({ type: 'trinkets', spellIds });
-    } else if (d.type === 'done') { w.terminate(); S.D = d.out; $('progress').hidden = true; start(); }
+    } else if (d.type === 'done') { w.terminate(); S.D = d.out; S.D.meta = { file: file.name, built: new Date().toISOString() }; S.own = true; $('progress').hidden = true; start(); }
   };
   w.postMessage({ type: 'file', file, cons: S.data.cons });
+}
+
+// ---------- saved raids (from the repo's raids/ folder) ----------
+const REPO = 'd3stroza/Raid-Breakdown';
+async function listRaids() {
+  const label = (n) => { const m = n.match(/^raid-(\d{4})-(\d\d)-(\d\d)-?(.*)\.json$/); return m ? `${m[3]}.${m[2]}.${m[1]} · ${m[4].replace(/-/g, ' ')}` : n.replace(/\.json$/, ''); };
+  try {
+    let raids;
+    try { const l = await fetchJson(`https://api.github.com/repos/${REPO}/contents/raids`); if (!Array.isArray(l)) throw 0; raids = l.map(f => f.name); }
+    catch (e) { raids = await fetchJson('raids/index.json'); }
+    raids = raids.filter(n => /^raid-.*\.json$/.test(n)).sort().reverse();
+    $('raidlist').innerHTML = raids.length ? raids.map(n => `<li><button class="link" data-raid="${esc(n)}">${esc(label(n))}</button></li>`).join('') : '<li class="muted">Noch keine Raids gespeichert.</li>';
+  } catch (e) { $('raidlist').innerHTML = '<li class="muted">Die Raid-Liste konnte gerade nicht geladen werden.</li>'; }
+}
+async function openRaid(name) {
+  $('raidlist').classList.add('busy');
+  try { S.D = await fetchJson('raids/' + encodeURIComponent(name)); S.own = false; S.gear = null; start(); }
+  catch (e) { $('err').textContent = 'Der Raid konnte nicht geladen werden.'; $('err').hidden = false; }
+  $('raidlist').classList.remove('busy');
+}
+function saveRaid() {
+  const bp = S.D.pulls.filter(r => r.kind === 'boss'); const zone = [...new Set(bp.map(r => r.zone).filter(Boolean))][0] || 'Raid';
+  const m = (S.D.meta.file || '').match(/WoWCombatLog-(\d\d)(\d\d)(\d\d)/); const date = m ? `20${m[3]}-${m[1]}-${m[2]}` : new Date().toISOString().slice(0, 10);
+  const name = `raid-${date}-${zone.replace(/[^A-Za-z0-9]+/g, '-')}.json`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S.D)], { type: 'application/json' })); a.download = name; a.click();
 }
 
 // ---------- helpers ----------
@@ -336,10 +361,11 @@ function start() {
   const nf = S.D.perf.filter(r => r.pull === NIGHT);
   $('summary').textContent = `${zones || 'Raid'}: ${bp.length} Boss-Pulls, ${bp.filter(r => r.kill).length} Kills, ${bp.filter(r => !r.kill).length} Wipes, ${bp.reduce((a, r) => a + r.deaths, 0)} Tode. Mit Flask auf allen Boss-Pulls: ${nf.filter(r => r.flaskpct === 100).length} von ${nf.length} Spielern.`;
   $('pullsel').innerHTML = S.D.pulls.map(r => `<option value="${r.pull}">${esc((r.kind === 'trash' ? 'Trash: ' : '') + r.label + (r.kind === 'night' ? '' : '  ·  ' + r.start))}</option>`).join('');
-  $('drop').hidden = true; $('app').hidden = false; draw();
+  $('start').hidden = true; $('app').hidden = false; $('savebar').hidden = !S.own; tab = 'overview'; S.pull = NIGHT; draw();
 }
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-sort],[data-go],[data-cdp],[data-ccp],[data-death],[data-gp],.tab'); if (!t) return;
+  const t = e.target.closest('[data-sort],[data-go],[data-cdp],[data-ccp],[data-death],[data-gp],[data-raid],.tab'); if (!t) return;
+  if (t.dataset.raid) return openRaid(t.dataset.raid);
   if (t.classList.contains('tab')) { tab = t.dataset.tab; return draw(); }
   if (t.dataset.sort) { const n = t.dataset.sort, f = t.dataset.field, cur = S.sort[n]; S.sort[n] = { field: f, dir: cur && cur.field === f ? (cur.dir === 'desc' ? 'asc' : 'desc') : (t.dataset.num === '1' ? 'desc' : 'asc') }; return draw(); }
   if (t.dataset.go === 'deaths') { S.dp = t.dataset.dp; S.open.clear(); tab = 'deaths'; return draw(); }
@@ -358,6 +384,9 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'avfile' && e.target.files[0]) e.target.files[0].text().then(t => { try { avSet({ ...avList(), ...JSON.parse(t) }); draw(); } catch (err) { alert('Die Datei ist keine gültige Auswahl.'); } });
 });
 $('pick').onclick = () => $('file').click();
+$('saveraid').onclick = saveRaid;
+$('back').onclick = () => { $('app').hidden = true; $('start').hidden = false; };
+listRaids();
 $('avexport').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(avList(), null, 1)], { type: 'application/json' })); a.download = 'vermeidbar.json'; a.click(); };
 $('avimport').onclick = () => $('avfile').click();
 const drop = $('drop');

@@ -12,18 +12,29 @@
 <div class="rb">
   <header>
     <h1>Raid Breakdown <span class="muted">· WoW Forever</span></h1>
-    <p class="lead" id="lead">Wähle dein Combat Log (<code>_forever_\Logs\WoWCombatLog-….txt</code>). Die Datei wird nur in deinem Browser gelesen, nichts wird hochgeladen. Damit Buffs, Gear und Enchants im Log stehen, muss im Spiel <b>Advanced Combat Logging</b> an sein (Settings → Network).</p>
   </header>
 
-  <div class="drop" id="drop">
-    <input type="file" id="file" accept=".txt,.log" hidden>
-    <button class="btn" id="pick">Combat Log wählen</button>
-    <span class="muted">oder hierher ziehen</span>
-    <div class="progress" id="progress" hidden><div class="bar" id="bar"></div><span id="ptext"></span></div>
+  <div id="start" class="startgrid">
+    <section class="card">
+      <h2>Raids</h2>
+      <p class="note">Ausgewertete Raids der Gilde. Klick öffnet die Auswertung.</p>
+      <ul class="raids" id="raidlist"><li class="muted">Lade …</li></ul>
+    </section>
+    <section class="card">
+      <h2>Eigenes Log ansehen</h2>
+      <p class="note">Wähle dein Combat Log (<code>_forever_\Logs\WoWCombatLog-….txt</code>). Die Datei wird nur in deinem Browser gelesen und landet nicht auf dieser Seite. Damit Buffs, Gear und Enchants im Log stehen, muss im Spiel <b>Advanced Combat Logging</b> an sein (Settings → Network).</p>
+      <div class="drop" id="drop">
+        <input type="file" id="file" accept=".txt,.log" hidden>
+        <button class="btn" id="pick">Combat Log wählen</button>
+        <span class="muted">oder hierher ziehen</span>
+        <div class="progress" id="progress" hidden><div class="bar" id="bar"></div><span id="ptext"></span></div>
+      </div>
+    </section>
     <p class="bad" id="err" hidden></p>
   </div>
 
   <main id="app" hidden>
+    <div class="bar-row"><button class="btn small" id="back">← Alle Raids</button><span id="savebar" hidden><button class="btn small" id="saveraid">Als Raid-Datei speichern</button> <span class="muted">Nur für dich: Datei auf github.com in den Ordner <code>raids</code> des Repos hochladen, dann sehen alle den Raid.</span></span></div>
     <p class="lead" id="summary"></p>
     <div class="bar-row">
       <select id="pullsel" aria-label="Pull"></select>
