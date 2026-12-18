@@ -79,7 +79,6 @@ th.vert a{display:block}
 .hico.ph{background:var(--line)}
 th.vert{min-width:4.2rem;max-width:6.5rem}
 td.sorted,th.sorted{background:rgba(201,162,93,.10)}
-table.elix th{vertical-align:bottom}
 .chips{white-space:nowrap}
 .chip{font:inherit;font-size:11.5px;border-radius:4px;padding:1px 6px;margin-right:4px;cursor:pointer;border:1px solid transparent;background:none}
 .chip.cbad{color:var(--bad);border-color:var(--bad)}
@@ -98,3 +97,8 @@ table.elix{table-layout:fixed}
 table.elix th:first-child,table.elix td:first-child{width:11rem}
 table.elix th.n,table.elix td.n,#t_cd th.vert,#t_cd td.n{text-align:center}
 table.elix th .hlink,#t_cd th .hlink{margin:0 auto}
+.hlink{width:100%}
+.hpic{display:block;line-height:0;padding:0!important;background:none!important}
+.hname{display:block;width:100%;text-align:center}
+#t_cd th.vert,table.elix th.n{vertical-align:top}
+table.elix th{vertical-align:top}

@@ -118,8 +118,8 @@ function iconHead(name, label) {
     const it = ICON_ITEM[name]; (it ? wh('item', it) : wh('spell', id)).then(d => { ICONS.set(key, d.icon || ''); clearTimeout(iconWait); iconWait = setTimeout(draw, 150); }); }
   const ic = key && ICONS.get(key);
   const img = ic ? `<img class="hico" src="https://wow.zamimg.com/images/wow/icons/large/${ic}.jpg" alt="">` : '<span class="hico ph"></span>';
-  const inner = `${img}<span>${esc(label || name)}</span>`;
-  return id ? `<a class="hlink" href="https://www.wowhead.com/forever/spell=${id}" data-wh-icon-added="true" data-wh-rename-link="false">${inner}</a>` : `<span class="hlink">${inner}</span>`;
+  const pic = id ? `<a class="hpic" href="https://www.wowhead.com/forever/spell=${id}" data-wh-icon-added="true" data-wh-rename-link="false">${img}</a>` : img;
+  return `<span class="hlink">${pic}<span class="hname">${esc(label || name)}</span></span>`;
 }
 // ---------- tabs ----------
 const DRAW = {};
