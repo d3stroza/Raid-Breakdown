@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raid Breakdown – WoW Forever</title>
+<link rel="stylesheet" href="style.css">
+<script>const whTooltips = { colorLinks: false, iconizeLinks: true, renameLinks: false, iconSize: 'tiny' };</script>
+<script src="https://wow.zamimg.com/js/tooltips.js"></script>
+</head>
+<body>
+<div class="rb">
+  <header>
+    <h1>Raid Breakdown <span class="muted">· WoW Forever</span></h1>
+    <p class="lead" id="lead">Wähle dein Combat Log (<code>_forever_\Logs\WoWCombatLog-….txt</code>). Die Datei wird nur in deinem Browser gelesen, nichts wird hochgeladen. Damit Buffs, Gear und Enchants im Log stehen, muss im Spiel <b>Advanced Combat Logging</b> an sein (Settings → Network).</p>
+  </header>
+
+  <div class="drop" id="drop">
+    <input type="file" id="file" accept=".txt,.log" hidden>
+    <button class="btn" id="pick">Combat Log wählen</button>
+    <span class="muted">oder hierher ziehen</span>
+    <div class="progress" id="progress" hidden><div class="bar" id="bar"></div><span id="ptext"></span></div>
+    <p class="bad" id="err" hidden></p>
+  </div>
+
+  <main id="app" hidden>
+    <p class="lead" id="summary"></p>
+    <div class="bar-row">
+      <select id="pullsel" aria-label="Pull"></select>
+      <span class="muted" id="pullinfo"></span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab" data-tab="overview" aria-selected="true">Übersicht</button>
+      <button class="tab" data-tab="consumables">Consumables</button>
+      <button class="tab" data-tab="cooldowns">Potions &amp; Cooldowns</button>
+      <button class="tab" data-tab="cc">Interrupts &amp; Stuns</button>
+      <button class="tab" data-tab="deaths">Tode</button>
+      <button class="tab" data-tab="damage">Damage Taken</button>
+      <button class="tab" data-tab="tanks">Tanks</button>
+      <button class="tab" data-tab="gear">Gear &amp; Enchants</button>
+    </nav>
+
+    <section id="overview" class="card">
+      <h2>Leistung pro Spieler</h2>
+      <p class="note">Klick auf eine Spaltenüberschrift sortiert. Klick auf Tode oder Interrupts &amp; Stuns springt zu den Details. Spec ist aus den benutzten Fähigkeiten geschätzt. Activity: Anteil der eigenen Lebenszeit mit Casts oder Angriffen (jede Aktion zählt 1,5 s). HPS = effektive Heilung plus Absorbs.</p>
+      <div class="wrap"><table id="t_overview"></table></div>
+    </section>
+
+    <section id="consumables" class="card" hidden>
+      <h2>Consumables beim Pull</h2>
+      <p class="note">Buffs zum Pull-Beginn, inklusive der neuen Forever-Flasks. Prozent = Anteil der Boss-Pulls mit dem Buff (beim ganzen Abend; die Zahl in Klammern sind die Pulls). Weapon Buff: temporärer Enchant auf der Main Hand, Name geschätzt. ⚠ = unter 95 % der Boss-Pulls. Kosten (Goldmünze): jedes benutzte Item zählt einmal (eine Flask über mehrere Bosse also nur einmal), Buffs von vor Log-Start einmal, Food per Well Fed-Buff (neu nach 15 min oder Tod); beim ganzen Abend inklusive Trash.</p>
+      <div class="wrap"><table id="t_cons"></table></div>
+    </section>
+
+    <section id="cooldowns" class="card" hidden>
+      <h2>Potions, Engineering, Racials, Trinkets und Cooldowns</h2>
+      <p class="note">Nutzungen je Spieler, gruppiert nach geteiltem Cooldown: alle Potions teilen sich einen, Demonic Rune, Dark Rune und Healthstone einen eigenen. Klick auf eine Überschrift sortiert (eine Gruppe nach der ganzen Gruppe), Klick auf eine Zahl zeigt die Zeitpunkte. Kosten (Goldmünze): Potions, Runes, Thistle Tea und Engineering-Items zum Horde-Median, beim ganzen Abend inklusive Trash; Mouse-over zeigt die Aufstellung. Negative Sekunden = Pre-Pull (bis 30 s vor Encounter-Start). ⚠ = unter 60 % der möglichen Nutzungen (CDs geschätzt), Potions auf unter 60 % der Boss-Pulls, bei Heilern Runes unter 40 %.</p>
+      <div class="wrap"><table id="t_cd"></table></div>
+      <h3 id="cd_title"></h3>
+      <div class="wrap"><table id="t_cdevents"></table></div>
+    </section>
+
+    <section id="cc" class="card" hidden>
+      <h2>Interrupts &amp; Stuns</h2>
+      <p class="note">Erfolgreiche Interrupts und gelandete Stuns/CCs auf Gegner. Klick auf einen Spieler zeigt jeden einzelnen mit Ziel.</p>
+      <div class="wrap"><table id="t_ccsum"></table></div>
+      <h3 id="cc_title"></h3>
+      <div class="wrap"><table id="t_ccdetail"></table></div>
+    </section>
+
+    <section id="deaths" class="card" hidden>
+      <h2>Tode</h2>
+      <p class="note">Klick auf einen Tod zeigt den Schaden der letzten 10 Sekunden. „% des Pulls“: rot = Tod auf einem Kill, gelb = auf einem Wipe vor 80 % der Zeit.</p>
+      <div class="bar-row"><select id="deathplayer" aria-label="Spieler"></select></div>
+      <div class="wrap"><table id="t_deaths"></table></div>
+    </section>
+
+    <section id="damage" class="grid" hidden>
+      <div class="card">
+        <h2>Damage Taken nach Fähigkeit</h2>
+        <p class="note">Pro Fähigkeit: „Alle“ = für jeden vermeidbar, „Nicht für Tanks“ = z. B. Cleaves, die der Tank nehmen muss. Die Auswahl wird in deinem Browser gespeichert; mit Export/Import kannst du sie teilen.</p>
+        <div class="bar-row"><button class="btn small" id="avexport">Auswahl exportieren</button><button class="btn small" id="avimport">Importieren</button><input type="file" id="avfile" accept=".json" hidden></div>
+        <div class="wrap"><table id="t_abilities"></table></div>
+      </div>
+      <div class="card">
+        <h2>Vermeidbarer Schaden pro Spieler</h2>
+        <p class="note" id="avoidnote"></p>
+        <div class="wrap"><table id="t_avoid"></table></div>
+      </div>
+    </section>
+
+    <section id="tanks" class="grid" hidden>
+      <div class="card">
+        <h2>Tank-Auswertung</h2>
+        <p class="note">Nahkampfschläge von Gegnern auf die Tanks. Avoid = Dodge + Parry + Miss, dazu Blocks. Crushing Blows sollten nahe 0 sein.</p>
+        <div class="wrap"><table id="t_tank"></table></div>
+      </div>
+      <div class="card">
+        <h2>Tanks im Vergleich</h2>
+        <p class="note">Nur Treffer, die beide Tanks von derselben Quelle mit derselben Fähigkeit bekommen haben (mindestens 5 Angriffe je Tank), auf Boss-Pulls. Ø pro Angriff = Schaden geteilt durch alle Angriffe, auch die ausgewichenen. Absorbs fremder Shields sind wieder draufgerechnet; Auren wie Thorns zählen nicht. Rot = der erste Tank nimmt deutlich mehr, grün = deutlich weniger. Gesamtzahl nach Anzahl der Angriffe gewichtet.</p>
+        <p class="lead" id="tc_sum"></p>
+        <div class="wrap"><table id="t_tankcmp"></table></div>
+      </div>
+      <div class="card">
+        <h2>Debuff-Uptime auf dem Boss</h2>
+        <p class="note">Uptime über die Lebenszeit des Haupt-Gegners. Beim ganzen Abend nach Dauer gewichtet.</p>
+        <div class="wrap"><table id="t_debuffs"></table></div>
+      </div>
+    </section>
+
+    <section id="gear" class="card" hidden>
+      <h2>Gear &amp; fehlende Enchants</h2>
+      <p class="note" id="gearnote">Ausrüstung beim letzten Boss-Pull. Bestes Enchant nach dem Stat-Profil der Spec aus Destroza Upgrades; Caster und Heiler ohne Cloak-Enchant, Prot Paladin und Prot Warrior +5 Agility auf dem Cloak, Shields +1 % Crit, bei Tanks Stamina oder Shield Spike. Head: Arcanum vom Libram (Tanks Protection, Caster und Heiler Focus, sonst Rapidity); die Kosten enthalten Libram und alle Materialien aus dem Auktionshaus, „+“ heißt, dass noch selbst gefarmte Materialien dazukommen. Kosten sonst: Materialien zum Median-Preis im Horde-Auktionshaus (Naowh-Preisdaten). Rotes ! = Enchant fehlt, oranges ! = suboptimal (deutlich schlechter als das beste). Nicht bewertet: Procs, Utility (Minor Speed, Minor Haste), Tank-Stats bei Tanks und Armor Kits.</p>
+      <p class="note" id="gearnote2"></p>
+      <div class="wrap"><table id="t_gearsum"></table></div>
+      <h3 id="gear_title"></h3>
+      <div class="wrap"><table id="t_gearslots"></table></div>
+    </section>
+  </main>
+  <footer class="muted">Tooltips und Icons von Wowhead. Preise und Enchant-Daten aus Naowh Forever. Gebaut von Destroza.</footer>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

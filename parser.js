@@ -1,0 +1,490 @@
+// parser.js – reads a WoW Forever combat log in a Web Worker and builds the breakdown's tables.
+// Port of the Python analysis used for the first dashboard. Runs fully in the browser; nothing is uploaded.
+'use strict';
+
+const CLASS_SPELLS = {
+  WARRIOR: ['Heroic Strike','Sunder Armor','Bloodthirst','Shield Slam','Battle Shout','Whirlwind','Mortal Strike','Revenge','Overpower','Bloodrage'],
+  PALADIN: ['Holy Strike','Flash of Light','Seal of Command','Seal of Righteousness','Judgement','Consecration','Holy Light','Cleanse','Holy Shock','Seal of Wisdom'],
+  SHAMAN: ['Lightning Bolt','Chain Heal','Earth Shock','Flame Shock','Healing Wave','Stormstrike','Riptide','Water Shield','Chain Lightning','Lesser Healing Wave'],
+  DRUID: ['Rejuvenation','Regrowth','Shred','Rake','Wild Growth','Moonfire','Wrath','Starfire','Cat Form','Mark of the Wild','Swiftmend'],
+  ROGUE: ['Sinister Strike','Mutilate','Eviscerate','Slice and Dice','Hemorrhage','Kick','Stealth','Rupture','Garrote'],
+  HUNTER: ['Auto Shot','Arcane Shot','Aimed Shot','Serpent Sting','Multi-Shot','Raptor Strike',"Hunter's Mark"],
+  MAGE: ['Arcane Missiles','Arcane Blast','Fireball','Fire Blast','Frostbolt','Scorch','Pyroblast','Blink','Arcane Explosion'],
+  WARLOCK: ['Life Tap','Shadow Bolt','Corruption','Immolate','Incinerate','Bane of Agony','Hellfire','Conflagrate','Shadowburn'],
+  PRIEST: ['Greater Heal','Flash Heal','Renew','Prayer of Healing','Mind Blast','Shadow Word: Pain','Power Word: Shield','Mind Flay','Smite'],
+};
+const SPELL_CLASS = {}; for (const [c, l] of Object.entries(CLASS_SPELLS)) for (const s of l) SPELL_CLASS[s] = c;
+const SPEC_SIG = {
+  WARRIOR: { Protection: ['Shield Slam','Concussion Blow','Last Stand'], Fury: ['Bloodthirst','Death Wish','Rampage'], Arms: ['Mortal Strike','Sweeping Strikes'] },
+  PALADIN: { Holy: ['Holy Shock','Divine Favor','Flash of Light'], Protection: ['Holy Shield',"Templar's Bulwark","Avenger's Shield"], Retribution: ['Seal of Command','Repentance','Crusader Strike'] },
+  SHAMAN: { Enhancement: ['Stormstrike','Maelstrom Ready!','Shamanistic Rage'], Restoration: ['Riptide','Mana Tide Totem','Chain Heal'], Elemental: ['Elemental Mastery','Lightning Mastery','Chain Lightning','Rage of the Farseer'] },
+  DRUID: { Feral: ['Shred','Rake','Rip','Ferocious Bite','Mangle'], Restoration: ['Wild Growth','Swiftmend','Regrowth'], Balance: ['Starfire','Moonkin Form','Insect Swarm'] },
+  ROGUE: { Assassination: ['Mutilate','Cold Blood'], Combat: ['Blade Flurry','Adrenaline Rush','Riposte'], Subtlety: ['Hemorrhage','Premeditation','Preparation'] },
+  HUNTER: { Marksmanship: ['Aimed Shot','Trueshot Aura'], 'Beast Mastery': ['Bestial Wrath','Intimidation'], Survival: ['Wyvern Sting','Counterattack'] },
+  MAGE: { Arcane: ['Arcane Blast','Arcane Power','Missile Barrage','Presence of Mind'], Fire: ['Pyroblast','Combustion','Blast Wave'], Frost: ['Ice Barrier','Icy Veins','Ice Lance'] },
+  WARLOCK: { Destruction: ['Conflagrate','Shadowburn','Incinerate'], Affliction: ['Siphon Life','Amplify Curse','Wrack'], Demonology: ['Demonic Sacrifice','Soul Link'] },
+  PRIEST: { Shadow: ['Shadowform','Mind Flay','Vampiric Embrace'], Discipline: ['Power Infusion','Power Word: Shield','Penance'], Holy: ['Circle of Healing','Prayer of Healing','Greater Heal'] },
+};
+const HEAL_SPECS = new Set(['Restoration','Holy','Discipline']), TANK_SPECS = new Set(['Protection','Feral']);
+const BIG_CDS = new Set(['Blood Fury','Berserking','Stoneform','Perception','Analyzing Weaknesses','Lightning Mastery',"Nature's Swiftness",'Serenity',
+  'Cold Blood','Innervate','Death Wish','Amplify Curse','Divine Favor','Divine Shield','Blade Flurry','Adrenaline Rush','Holy Power','Rage of the Farseer',
+  'Mana Tide Totem','Blessing of Protection','Death Coil','Rapid Fire','Evasion','Arcane Power','Combustion','Insight','Last Stand','Presence of Mind',
+  'Shield Wall',"Templar's Bulwark",'Evocation','Lay on Hands','Rebirth','Recklessness','Retaliation','Premeditation','Frenzied Regeneration',
+  'Tranquility','Elemental Mastery','Bestial Wrath','Readiness','Power Infusion','Inner Focus','Ice Block','Icy Veins','Divine Protection']);
+const RACIALS = new Set(['Blood Fury','Berserking','Stoneform','Perception','Shadowmeld','Escape Artist','Cannibalize']);
+const DROP = new Set(['Will of the Forsaken','War Stomp','Vanish','Evasion']);
+const POTION_RE = /^(?!Create ).*(?:Potion|^Restore Mana$|Stoneshield|Mighty Rage|Great Rage|^Rage$|Invulnerability|Free Action|Living Action|Healthstone|Demonic Rune|Dark Rune|Restore Energy|Purging|Nightmare)/;
+const ENGI_RE = /Sapper|Dynamite|Grenade|Bomb|Target Dummy|Explosive Sheep/;
+const PRETTY = { 'Restore Mana': 'Mana Potion', 'Restore Energy': 'Thistle Tea', 'Invulnerability': 'Limited Invulnerability Potion',
+  'Greater Stoneshield': 'Greater Stoneshield Potion', 'Mighty Rage': 'Mighty Rage Potion', 'Great Rage': 'Great Rage Potion' };
+const RUNE_HS = new Set(['Demonic Rune','Dark Rune','Major Healthstone','Whipper Root Tuber',"Night Dragon's Breath"]);
+const OTHER_POT = new Set(['Thistle Tea']);
+const FLASK_RE = /^Flask of|^Supreme Power$|^Distilled Wisdom$|Chromatic Resistance|Petrification/;
+const ELIXIR_RE = /Elixir|^Greater Armor$|^Greater Agility$|^Greater Strength$|^Shadow Power$|^Fire Power$|^Frost Power$|^Greater Firepower$|^Lesser Agility$|Mageblood|Cleric|^Arcane Elixir$|Mongoose|Giants/;
+const SCROLL_NAMES = new Set(['Agility','Strength','Stamina','Spirit','Armor','Intellect']);
+const WORLD_RE = /Juju|Winterfall Firewater|Rallying Cry|Songflower|Spirit of Zandalar|Fengus|Mol'dar|Slip'kik|Warchief|Dragonslayer|Mojo|Gordok|Sayge|Darkmoon|Boon/;
+const ALC_RE = /Rumsey Rum|Kreeg|Gordok Green Grog|Rum$|Brew|Ale$|Stout/;
+const DRINK_RE = /Dragonbreath|Chili/;
+const EXTRA_NAMES = { 1248406: 'Well Fed', 1248420: 'Well Fed', 1248421: 'Well Fed', 1248422: 'Well Fed', 1249520: 'Well Fed', 1249926: 'Well Fed', 1249927: 'Well Fed',
+  16323: 'Juju Power', 16329: 'Juju Might', 16322: 'Juju Flurry', 16321: 'Juju Escape', 16326: 'Juju Ember', 16325: 'Juju Chill', 16327: 'Juju Guile' };
+const TEMP_ENCH = { 2506: 'Elemental Sharpening Stone', 2627: 'Wizard Oil', 2625: 'Lesser Mana Oil', 2628: 'Brilliant Wizard Oil', 2629: 'Brilliant Mana Oil',
+  25: 'Shadow Oil', 1643: 'Dense Sharpening Stone', 1703: 'Dense Weightstone', 2623: 'Minor Wizard Oil', 2624: 'Minor Mana Oil' };
+const CC_SPELLS = new Set(['Kidney Shot','Cheap Shot','Hammer of Justice','Concussion Blow','War Stomp','Intercept Stun','Intercept','Death Coil','Blind','Gouge',
+  'Bash','Pounce','Intimidation','Scatter Shot','Repentance','Howl of Terror','Psychic Scream','Holy Wrath','Shadowfury','Feral Charge Effect',
+  'Improved Concussive Shot','Blackout','Hibernate','Polymorph','Sap','Freezing Trap Effect','Shackle Undead','Banish','Fear','Seduction','Entangling Roots']);
+const TRACK_DEBUFFS = new Set(['Sunder Armor','Demoralizing Shout','Demoralizing Roar','Thunder Clap','Faerie Fire','Faerie Fire (Feral)','Curse of the Elements',
+  'Curse of Recklessness','Curse of Shadow','Expose Armor','Judgement of Wisdom','Judgement of Light','Judgement of the Crusader','Shadow Weaving',
+  'Improved Scorch','Fire Vulnerability',"Winter's Chill","Hunter's Mark",'Stormstrike','Insect Swarm']);
+const CD_SECS = { 'Death Wish': 180, 'Recklessness': 1800, 'Blood Fury': 120, 'Berserking': 180, 'Stoneform': 180, 'Perception': 180, 'Innervate': 360,
+  "Nature's Swiftness": 180, 'Tranquility': 300, 'Mana Tide Totem': 300, 'Elemental Mastery': 180, 'Arcane Power': 180, 'Presence of Mind': 180,
+  'Combustion': 180, 'Evocation': 480, 'Cold Blood': 180, 'Adrenaline Rush': 300, 'Blade Flurry': 120, 'Rapid Fire': 300, 'Bestial Wrath': 120,
+  'Divine Favor': 120, 'Amplify Curse': 180, 'Power Infusion': 180, 'Inner Focus': 180, 'Premeditation': 120, 'Lightning Mastery': 120,
+  'Rage of the Farseer': 180, 'Icy Veins': 180 };
+const THROUGHPUT = new Set(['Death Wish','Recklessness','Blood Fury','Berserking','Innervate','Mana Tide Totem','Arcane Power','Presence of Mind','Combustion',
+  'Cold Blood','Adrenaline Rush','Blade Flurry','Rapid Fire','Bestial Wrath','Divine Favor','Power Infusion','Inner Focus','Elemental Mastery',
+  'Lightning Mastery','Rage of the Farseer','Icy Veins']);
+const TRASH_GAP = 15, PRE = 30;
+const COST_POT = /^(?!Create ).*(?:Potion|^Restore Mana$|Stoneshield|Mighty Rage|Great Rage|^Rage$|Invulnerability|Free Action|Living Action|Healthstone|Demonic Rune|Dark Rune|Restore Energy|Purging|Nightmare|Shadow Protection|Beast Slaying|Spellblasting|Frenzy|Healing Potion|Thistle Tea)|Sapper|Dynamite|Grenade|Bomb|Target Dummy|Explosive Sheep|Repair Bot|Oil of Immolation|Fire Shield/;
+
+// --- line splitting: commas outside quotes; brackets are only in COMBATANT_INFO (handled apart)
+function split(s) {
+  const out = []; let cur = '', q = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c === 34) { q = !q; continue; }
+    if (c === 44 && !q) { out.push(cur); cur = ''; continue; }
+    cur += s[i];
+  }
+  out.push(cur); return out;
+}
+// "12/16/2026 19:46:09.1741" -> seconds (local, only differences matter)
+function ts(d) {
+  const sp = d.indexOf(' '); const [mo, da, yr] = d.slice(0, sp).split('/').map(Number);
+  const [h, mi, se] = d.slice(sp + 1).split(':');
+  return Date.UTC(yr, mo - 1, da, +h, +mi, 0) / 1000 + parseFloat(se);
+}
+const isP = (g) => g.startsWith('Player-');
+const hostile = (f) => (parseInt(f, 16) & 0x40) !== 0;
+const short = (n) => (n || '').split('-')[0];
+const clock = (t) => { const d = new Date(t * 1000); return d.toISOString().slice(11, 19); };
+
+function newSeg(kind, name, start) {
+  return { kind, name, start, end: start, lastev: start, kill: null, dmg: new Map(), heal: new Map(), taken: new Map(), takenAb: new Map(), abSrc: new Map(),
+    npcTaken: new Map(), npcNames: new Map(), deaths: [], casts: new Map(), active: new Map(), swing: new Map(), blocked: new Map(), meleeTaken: new Map(),
+    interrupts: new Map(), dispels: new Map(), cc: [], auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map() };
+}
+const inc = (m, k, v = 1) => m.set(k, (m.get(k) || 0) + v);
+const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } return l; };
+
+function analyse(text, progress, CONS) {
+  CONS = CONS || { cons: {}, food: {}, temp: {} };
+  const uses = new Map(), casted = new Map(), firstSeen = new Set(), foodPrev = new Map(), foodLast = new Map(), lastGear = new Map();
+  const addUse = (g, t, name, price, spell) => listOf(uses, g).push([t, COST_POT.test(spell || '') || COST_POT.test(name) ? 'pot' : 'cons', name, price]);
+  const pickItem = (sid, name) => { const l = CONS.cons[sid]; if (!l) return null; return l.find(x => x[0] === name) || l[0]; };
+  const names = new Map(Object.entries(EXTRA_NAMES).map(([k, v]) => [String(k), v]));
+  const nameId = new Map();
+  const players = new Map(), owner = new Map(), buffs = new Map(), npcLast = new Map(), feign = new Map(), specCount = new Map();
+  const precast = []; const segs = []; let cur = null, trash = null; let t = 0;
+  let pos = 0; const len = text.length; let lineNo = 0; let zone = '';
+  while (pos < len) {
+    let nl = text.indexOf('\n', pos); if (nl < 0) nl = len;
+    const line = text.slice(pos, nl).replace(/\r$/, ''); pos = nl + 1; lineNo++;
+    if ((lineNo & 0x3fff) === 0) progress(pos / len);
+    const i = line.indexOf('  '); if (i < 0) continue;
+    const body = line.slice(i + 2); const ev = body.slice(0, body.indexOf(','));
+    if (ev === 'SPELL_CAST_FAILED' || ev === 'SPELL_PERIODIC_ENERGIZE' || ev === 'SPELL_ENERGIZE') continue;
+    t = ts(line.slice(0, i));
+    if (ev === 'COMBATANT_INFO') {
+      const g = body.slice(15, body.indexOf(',', 15));
+      const m = body.match(/\],\[(.*)\],\d+,\d+,\d+,\d+\s*$/);
+      const auras = [];
+      if (m) { const parts = m[1].split(','); for (let k = 1; k < parts.length; k += 3) auras.push(parts[k]); }
+      const gear = [...body.matchAll(/\((\d+),(\d+),\(([^)]*)\),\([^)]*\),\([^)]*\)\)/g)].map(x => [x[1], x[2], x[3]]);
+      lastGear.set(g, gear);
+      if (!firstSeen.has(g)) {
+        firstSeen.add(g); const cs = casted.get(g) || new Set();
+        for (const a of auras) if (CONS.cons[a] && !cs.has(a)) { const it = pickItem(a, ''); if (it) addUse(g, t - 0.001, it[0], it[1], ''); }
+        if (gear.length > 15) { const e = gear[15][2].split(','); const te = CONS.temp[e[1]]; if (te && !(uses.get(g) || []).some(u => u[2] === te[0])) addUse(g, t - 0.001, te[0], te[1], ''); }
+      }
+      const fa = auras.filter(a => CONS.food[a]), prev = foodPrev.get(g) || [];
+      for (const a of fa) if (!prev.includes(a) || t - (foodLast.get(g + a) ?? -1e9) >= 900) { const f = CONS.food[a]; addUse(g, t, f[0], f[1], ''); foodLast.set(g + a, t); }
+      foodPrev.set(g, fa);
+      if (!cur) continue;
+      cur.auras.set(g, auras); cur.gear.set(g, gear);
+      continue;
+    }
+    const p = split(body);
+    if (ev === 'ZONE_CHANGE') { zone = p[2]; continue; }
+    if (ev === 'ENCOUNTER_START') {
+      if (trash) { trash.end = trash.lastev; segs.push(trash); trash = null; }
+      cur = newSeg('boss', p[2], t); cur.zone = zone;
+      cur.tracked = new Map([...buffs].map(([g, b]) => [g, new Set(b)]));
+      cur.pre = precast.filter(x => t - x[0] <= PRE).map(x => [x[1], Math.round((x[0] - t) * 10) / 10, x[2]]);
+      continue;
+    }
+    if (ev === 'ENCOUNTER_END') { if (cur) { cur.end = t; cur.kill = p[5] === '1'; segs.push(cur); cur = null; } continue; }
+    if (ev === 'COMBAT_LOG_VERSION' || ev === 'MAP_CHANGE' || ev.startsWith('WORLD_MARKER') || ev === 'EMOTE') continue;
+    const src = p[1], sname = p[2], sflags = p[3], dst = p[5], dname = p[6], dflags = p[7];
+    if (isP(src) && !players.has(src)) players.set(src, { name: short(sname), full: sname, cls: null });
+    if (isP(dst) && !players.has(dst)) players.set(dst, { name: short(dname), full: dname, cls: null });
+    if (ev === 'SPELL_SUMMON' && isP(src)) owner.set(dst, src);
+    const dmgEv = ev === 'SPELL_DAMAGE' || ev === 'SWING_DAMAGE' || ev === 'RANGE_DAMAGE' || ev === 'SPELL_PERIODIC_DAMAGE' || ev === 'SWING_MISSED' || ev === 'SPELL_MISSED';
+    const combat = dmgEv && (((isP(src) || owner.has(src)) && hostile(dflags)) || (isP(dst) && hostile(sflags)));
+    if (!cur && combat) {
+      if (trash && t - trash.lastev > TRASH_GAP) { trash.end = trash.lastev; segs.push(trash); trash = null; }
+      if (!trash) { trash = newSeg('trash', '', t); trash.zone = zone; trash.tracked = new Map([...buffs].map(([g, b]) => [g, new Set(b)])); }
+      trash.lastev = t;
+    }
+    if (isP(dst) && (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH' || ev === 'SPELL_AURA_REMOVED') && p[12] === 'BUFF') {
+      if (!names.has(p[9])) names.set(p[9], p[10]);
+      let b = buffs.get(dst); if (!b) { b = new Set(); buffs.set(dst, b); }
+      if (ev === 'SPELL_AURA_REMOVED') b.delete(p[9]); else b.add(p[9]);
+    }
+    if (ev === 'SPELL_CAST_SUCCESS' && isP(src)) {
+      const sp = p[10]; if (!names.has(p[9])) names.set(p[9], sp); if (!nameId.has(sp)) nameId.set(sp, p[9]);
+      precast.push([t, src, sp]); while (precast.length && t - precast[0][0] > PRE) precast.shift();
+      if (sp === 'Feign Death') feign.set(src, t);
+      if (CONS.cons[p[9]]) { const it = pickItem(p[9], sp); if (it) { addUse(src, t, it[0], it[1], sp); let cs = casted.get(src); if (!cs) { cs = new Set(); casted.set(src, cs); } cs.add(p[9]); } }
+      const pl = players.get(src); if (!pl.cls && SPELL_CLASS[sp]) pl.cls = SPELL_CLASS[sp];
+      let sc = specCount.get(src); if (!sc) { sc = new Map(); specCount.set(src, sc); } inc(sc, sp);
+    }
+    const s = cur || trash; if (!s) continue;
+    if (cur && isP(dst) && !isP(src) && hostile(sflags) && (ev === 'SWING_DAMAGE' || ev === 'SWING_MISSED' || ev === 'SPELL_DAMAGE' || ev === 'SPELL_MISSED' || ev === 'RANGE_DAMAGE')) {
+      const ab = ev.startsWith('SWING') ? 'Melee' : p[10];
+      if (!/Aura|Thorns|Shield/.test(ab)) {
+        const k = dst + '|' + ab + '|' + sname; let v = cur.tk.get(k); if (!v) { v = [0, 0, 0]; cur.tk.set(k, v); } v[0]++;
+        if (ev === 'SWING_DAMAGE') { v[1]++; v[2] += (+p[28]) + (+p[34] || 0); }
+        else if (ev === 'SPELL_DAMAGE' || ev === 'RANGE_DAMAGE') { v[1]++; v[2] += (+p[31]) + (+p[37] || 0); }
+      }
+    }
+    if (ev === 'SPELL_DAMAGE' || ev === 'SPELL_PERIODIC_DAMAGE' || ev === 'RANGE_DAMAGE' || ev === 'SWING_DAMAGE' || ev === 'DAMAGE_SHIELD') {
+      let amt, over, blocked, crush, ab, info, own;
+      if (ev === 'SWING_DAMAGE') { amt = +p[28]; over = +p[30]; blocked = p[33]; crush = p[37]; ab = 'Melee'; info = p[9]; own = p[10]; }
+      else { amt = +p[31]; over = +p[33]; blocked = p[36]; crush = p[40]; ab = p[10]; info = p[12]; own = p[13]; if (!nameId.has(ab)) nameId.set(ab, p[9]); }
+      if (info === src && own && own !== '0000000000000000' && isP(own)) owner.set(src, own);
+      const who = isP(src) ? src : owner.get(src);
+      if (who && hostile(dflags) && !isP(dst)) {
+        inc(s.dmg, who, amt);
+        if (ev === 'SWING_DAMAGE' || ev === 'RANGE_DAMAGE') listOf(s.active, who).push(t);
+        inc(s.npcTaken, dst, amt); s.npcNames.set(dst, dname); npcLast.set(dst, t);
+      }
+      if (isP(dst) && (hostile(sflags) || (ev === 'SPELL_DAMAGE' && !isP(src)))) {
+        inc(s.taken, dst, amt);
+        const key = ab !== 'Melee' ? ab : 'Melee (' + sname + ')';
+        let m = s.takenAb.get(dst); if (!m) { m = new Map(); s.takenAb.set(dst, m); } inc(m, key, amt);
+        s.abSrc.set(key, sname === 'nil' ? '' : sname);
+        let hpp = null;
+        const hp = ev === 'SWING_DAMAGE' ? (p[9] === dst ? [p[11], p[12]] : null) : (p[12] === dst ? [p[14], p[15]] : null);
+        if (hp && +hp[1]) hpp = Math.round(100 * hp[0] / hp[1]);
+        const rl = listOf(s.recent, dst); rl.push([Math.round((t - s.start) * 10) / 10, key, amt, sname, hpp]); if (rl.length > 40) rl.shift();
+        if (ev === 'SWING_DAMAGE') {
+          let sw = s.swing.get(dst); if (!sw) { sw = {}; s.swing.set(dst, sw); }
+          sw.hit = (sw.hit || 0) + 1; inc(s.meleeTaken, dst, amt);
+          if (blocked !== '0' && blocked !== 'nil' && blocked !== '') { sw.block = (sw.block || 0) + 1; inc(s.blocked, dst, +blocked); }
+          if (crush && crush !== 'nil') sw.crush = (sw.crush || 0) + 1;
+        }
+      }
+    } else if (ev === 'SWING_MISSED') {
+      if (isP(dst) && hostile(sflags)) { let sw = s.swing.get(dst); if (!sw) { sw = {}; s.swing.set(dst, sw); } const k = p[9].toLowerCase(); sw[k] = (sw[k] || 0) + 1; }
+      else { const who = isP(src) ? src : owner.get(src); if (who) listOf(s.active, who).push(t); }
+    } else if (ev === 'SPELL_HEAL' || ev === 'SPELL_PERIODIC_HEAL') {
+      const who = isP(src) ? src : owner.get(src); if (who) inc(s.heal, who, (+p[31]) - (+p[33]));
+    } else if (ev === 'SPELL_ABSORBED') {
+      const caster = p[p.length - 10], a = +p[p.length - 3]; if (isP(caster) && !isNaN(a)) inc(s.heal, caster, a);
+    } else if (ev === 'SPELL_CAST_SUCCESS' && isP(src)) {
+      listOf(s.casts, src).push([Math.round((t - s.start) * 10) / 10, p[10]]); listOf(s.active, src).push(t);
+    } else if (ev === 'SPELL_CAST_START' && isP(src)) {
+      listOf(s.active, src).push(t);
+    } else if (ev === 'UNIT_DIED' && isP(dst)) {
+      if (p[p.length - 1] === '1' || t - (feign.get(dst) ?? -99) < 2) continue;
+      const tt = Math.round((t - s.start) * 10) / 10;
+      s.deaths.push({ p: dst, t: tt, last: (s.recent.get(dst) || []).filter(x => tt - x[0] <= 10) }); s.diedAt.set(dst, t);
+    } else if (ev === 'SPELL_RESURRECT' && isP(dst)) { s.diedAt.delete(dst);
+    } else if (ev === 'SPELL_INTERRUPT' && (isP(src) || owner.has(src))) {
+      const who = isP(src) ? src : owner.get(src); inc(s.interrupts, who); s.cc.push([who, 'Interrupt', p[10], dname, p[13], Math.round((t - s.start) * 10) / 10]);
+    } else if (ev === 'SPELL_DISPEL' && isP(src)) { inc(s.dispels, src);
+    } else if (ev.startsWith('SPELL_AURA_')) {
+      if ((ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') && CC_SPELLS.has(p[10]) && p[12] === 'DEBUFF' && !isP(dst) && (isP(src) || owner.has(src))) {
+        s.cc.push([isP(src) ? src : owner.get(src), 'Stun/CC', p[10], dname, '', Math.round((t - s.start) * 10) / 10]);
+      }
+      if (TRACK_DEBUFFS.has(p[10]) && !isP(dst) && p[12] === 'DEBUFF') s.debuffs.push([t, dst, p[10], ev, /^\d+$/.test(p[13] || '') ? +p[13] : null]);
+    }
+  }
+  if (cur) { cur.end = t; segs.push(cur); }
+  if (trash) { trash.end = trash.lastev; segs.push(trash); }
+  progress(1);
+  return { segs, players, names, nameId, specCount, npcLast, uses, lastGear };
+}
+
+function activity(times, start, end) {
+  const l = times.filter(x => x >= start && x <= end).sort((a, b) => a - b);
+  let tot = 0, last = null;
+  for (const x of l) { let a = x; const b = Math.min(x + 1.5, end); if (last !== null && a < last) a = last; if (b > a) tot += b - a; last = Math.max(last ?? 0, b); }
+  return tot;
+}
+function uptime(debuffs, boss, start, end) {
+  const by = new Map(); for (const d of debuffs) if (d[1] === boss) listOf(by, d[2]).push(d);
+  const res = {};
+  for (const [n, l] of by) {
+    let on = null, tot = 0, full = 0, stacks = 0, fullOn = null;
+    for (const [tt, , , e, st] of l) {
+      if (e === 'SPELL_AURA_APPLIED') { if (on === null) on = tt; stacks = 1; }
+      else if ((e === 'SPELL_AURA_APPLIED_DOSE' || e === 'SPELL_AURA_REMOVED_DOSE') && st) stacks = st;
+      else if (e === 'SPELL_AURA_REMOVED') { if (on !== null) { tot += tt - on; on = null; } stacks = 0; }
+      if (n === 'Sunder Armor') { if (stacks >= 5 && fullOn === null) fullOn = tt; if (stacks < 5 && fullOn !== null) { full += tt - fullOn; fullOn = null; } }
+    }
+    if (on !== null) tot += end - on; if (fullOn !== null) full += end - fullOn;
+    const d = Math.max(end - start, 1);
+    res[n] = { up: Math.round(100 * tot / d), first: Math.round((l[0][0] - start) * 10) / 10 }; if (n === 'Sunder Armor') res[n].full = Math.round(100 * full / d);
+  }
+  return res;
+}
+function catAura(names, id) {
+  const n = names.get(String(id)); if (!n) return [null, null];
+  if (FLASK_RE.test(n)) return ['flask', n];
+  if (ALC_RE.test(n)) return ['alcohol', n];
+  if (n === 'Well Fed' || DRINK_RE.test(n)) return ['food', n];
+  if (WORLD_RE.test(n)) return ['world', n];
+  if (SCROLL_NAMES.has(n)) return ['scroll', n];
+  if (ELIXIR_RE.test(n)) return ['elixir', n];
+  return [null, n];
+}
+
+function build(A) {
+  const { segs, players, names, specCount, npcLast } = A;
+  const pulls = []; const bossSeen = new Map();
+  for (const s of segs) {
+    const dur = Math.max(s.end - s.start, 1);
+    let dsum = 0; for (const v of s.dmg.values()) dsum += v;
+    if (s.kind === 'trash') {
+      if (dur < 8 || dsum < 20000) continue;
+      let top = null, tv = -1; for (const [k, v] of s.npcTaken) if (v > tv) { tv = v; top = k; }
+      s.name = top ? s.npcNames.get(top) : 'Trash';
+    }
+    let boss = null, bv = -1; for (const [k, v] of s.npcTaken) if (v > bv) { bv = v; boss = k; }
+    const rows = new Map();
+    const involved = new Set([...s.dmg.keys(), ...s.heal.keys(), ...s.taken.keys(), ...s.casts.keys()]);
+    for (const g of involved) {
+      if (!players.has(g)) continue;
+      const aliveEnd = s.diedAt.get(g) ?? s.end, alive = Math.max(aliveEnd - s.start, 1);
+      const cons = {};
+      const ids = [...(s.auras.get(g) || []), ...((s.tracked && s.tracked.get(g)) || [])];
+      for (const a of ids) { const [c, n] = catAura(names, a); if (c) { (cons[c] = cons[c] || []); if (!cons[c].includes(n)) cons[c].push(n); } }
+      let wb = null; const gear = s.gear.get(g);
+      if (gear && gear.length > 15) { const e = gear[15][2].split(','); if (e.length > 1 && e[1] && e[1] !== '0') wb = TEMP_ENCH[e[1]] || 'Weapon buff #' + e[1]; }
+      const casts = s.casts.get(g) || [];
+      const pots = casts.filter(([, sp]) => POTION_RE.test(sp)), engi = casts.filter(([, sp]) => ENGI_RE.test(sp));
+      const cds = casts.filter(([, sp]) => BIG_CDS.has(sp) || A.trinkets.has(sp) || RACIALS.has(sp));
+      for (const [pg, tt, sp] of s.pre || []) { if (pg !== g) continue;
+        if (POTION_RE.test(sp)) pots.unshift([tt, sp]); else if (ENGI_RE.test(sp)) engi.unshift([tt, sp]); else if (BIG_CDS.has(sp) || A.trinkets.has(sp) || RACIALS.has(sp)) cds.unshift([tt, sp]); }
+      const ab = s.takenAb.get(g) || new Map();
+      const abTop = [...ab].sort((a, b) => b[1] - a[1]).slice(0, 25);
+      rows.set(g, { dmg: s.dmg.get(g) || 0, heal: s.heal.get(g) || 0, taken: s.taken.get(g) || 0,
+        act: Math.round(100 * Math.min(activity(s.active.get(g) || [], s.start, aliveEnd) / alive, 1)), alive: Math.round(alive * 10) / 10,
+        cons, wb, pots, engi, cds, int: s.interrupts.get(g) || 0, disp: s.dispels.get(g) || 0,
+        ab: abTop, absrc: Object.fromEntries(abTop.map(([k]) => [k, s.abSrc.get(k) || ''])), melee: s.swing.get(g) || {},
+        mtaken: s.meleeTaken.get(g) || 0, blocked: s.blocked.get(g) || 0 });
+    }
+    let label = s.name;
+    if (s.kind === 'boss') { bossSeen.set(s.name, (bossSeen.get(s.name) || 0) + 1); label = s.name + ' #' + bossSeen.get(s.name); }
+    pulls.push({ id: pulls.length, kind: s.kind, name: s.name, label, kill: s.kill, zone: s.zone || '', startT: s.start, endT: s.end, start: clock(s.start),
+      dur: Math.round(dur * 10) / 10, boss: boss ? s.npcNames.get(boss) : null,
+      debuffs: boss ? uptime(s.debuffs, boss, s.start, Math.min(s.end, npcLast.get(boss) ?? s.end)) : {},
+      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), gear: s.gear, tk: s.tk });
+  }
+  // specs
+  for (const [g, v] of players) {
+    const sig = SPEC_SIG[v.cls] || {}; const sc = specCount.get(g) || new Map(); v.specscores = {};
+    for (const [spec, spells] of Object.entries(sig)) v.specscores[spec] = spells.filter(x => (sc.get(x) || 0) >= 3).length * 1000 + spells.reduce((a, x) => a + (sc.get(x) || 0), 0);
+  }
+  return pulls;
+}
+
+function emitTk(out, pull, agg) {
+  for (const [kk, per] of agg) { if (per.size < 2) continue; const [ability, source] = kk.split('|');
+    for (const [tank, [a, h, d]] of per) out.push({ pull, ability, source, tank, attempts: a, hits: h, dmg: d, peratt: a ? Math.round(d / a) : 0, perhit: h ? Math.round(d / h) : 0, avoid: a ? Math.round(100 * (a - h) / a) : 0 }); }
+}
+function rowsOut(A, pulls) {
+  const { players } = A; const P = players; const nm = (g) => P.get(g).name;
+  const out = { pulls: [], perf: [], deaths: [], deathhits: [], taken: [], tank: [], debuffs: [], events: [], cc: [], flags: [] };
+  const NIGHT = 'night';
+  for (const p of pulls) out.pulls.push({ pull: String(p.id), label: p.label + (p.kind === 'trash' ? '' : (p.kill ? ' – Kill' : ' – Wipe')), kind: p.kind, kill: p.kill,
+    start: p.start, dur: p.dur, boss: p.boss || '', deaths: p.deaths.length, zone: p.zone });
+  const bossPulls = pulls.filter(p => p.kind === 'boss');
+  out.pulls.unshift({ pull: NIGHT, label: 'Ganzer Abend – alle Boss-Pulls', kind: 'night', kill: null, start: pulls[0] ? pulls[0].start : '',
+    dur: Math.round(bossPulls.reduce((a, p) => a + p.dur, 0) * 10) / 10, boss: '', deaths: bossPulls.reduce((a, p) => a + p.deaths.length, 0) });
+  const role = (p, r) => { let tot = 0; for (const x of p.rows.values()) for (const v of Object.values(x.melee)) tot += v; const mine = Object.values(r.melee).reduce((a, b) => a + b, 0);
+    if (tot && mine / tot > 0.25 && mine > 20) return 'Tank'; if (r.heal > r.dmg) return 'Healer'; return 'DPS'; };
+  const agg = new Map(), roles = new Map();
+  const AG = (g) => { let a = agg.get(g); if (!a) { a = { n: {}, c: { flask: new Map(), elixir: new Map(), food: new Map(), scroll: new Map(), world: new Map(), alcohol: new Map(), weapon: new Map(), taken: new Map() }, src: new Map(), boss: new Map() }; agg.set(g, a); } return a; };
+  const add = (o, k, v) => { o[k] = (o[k] || 0) + v; };
+  for (const p of pulls) {
+    const pid = String(p.id), dur = p.dur; const dead = new Map(); for (const d of p.deaths) inc(dead, d.p);
+    for (const [g, r] of p.rows) {
+      const rl = role(p, r); const rc = roles.get(g) || new Map(); inc(rc, rl); roles.set(g, rc);
+      const c = r.cons, el = c.elixir || [];
+      const row = { pull: pid, player: nm(g), cls: P.get(g).cls || '?', spec: '', role: rl, dmg: r.dmg, dps: Math.round(r.dmg / dur), heal: r.heal, hps: Math.round(r.heal / dur),
+        taken: r.taken, act: r.act, deaths: dead.get(g) || 0, flask: (c.flask || []).join(', '), elixirs: el.join(', '), food: (c.food || []).join(', '),
+        alcohol: (c.alcohol || []).join(', '), scroll: (c.scroll || []).join(', '), world: (c.world || []).join(', '), weapon: r.wb || '',
+        pots: r.pots.length, engi: r.engi.length, cds: r.cds.length, int: r.int, disp: r.disp, cc: 0 };
+      for (const k of ['flask', 'elixirs', 'food', 'alcohol', 'weapon']) row[{ flask: 'flaskpct', elixirs: 'elixpct', food: 'foodpct', alcohol: 'alcpct', weapon: 'wbpct' }[k]] = row[k] ? 100 : 0;
+      out.perf.push(row);
+      for (const [tt, sp0] of r.pots) { const sp = PRETTY[sp0] || sp0; out.events.push({ pull: pid, player: nm(g), kind: RUNE_HS.has(sp) ? 'Rune' : OTHER_POT.has(sp) ? 'Other' : 'Potion', spell: sp, t: tt }); }
+      for (const [tt, sp] of r.engi) out.events.push({ pull: pid, player: nm(g), kind: 'Engineering', spell: sp, t: tt });
+      for (const [tt, sp] of r.cds) { if (DROP.has(sp)) continue; out.events.push({ pull: pid, player: nm(g), kind: A.trinkets.has(sp) ? 'Trinket' : RACIALS.has(sp) ? 'Racial' : 'Cooldown', spell: sp, t: tt }); }
+      for (const [ab, v] of r.ab) out.taken.push({ pull: pid, player: nm(g), ability: ab, amount: v, source: r.absrc[ab] || '', boss: p.kind === 'boss' ? p.name : 'Trash' });
+      const m = r.melee;
+      if (rl === 'Tank' || Object.values(m).reduce((a, b) => a + b, 0) > 30) {
+        const swings = Object.entries(m).filter(([k]) => k !== 'block' && k !== 'crush').reduce((a, [, v]) => a + v, 0);
+        const av = (m.dodge || 0) + (m.parry || 0) + (m.miss || 0);
+        out.tank.push({ pull: pid, player: nm(g), role: rl, swings, hits: m.hit || 0, dodge: m.dodge || 0, parry: m.parry || 0, miss: m.miss || 0, block: m.block || 0, crush: m.crush || 0,
+          avoid: swings ? Math.round(100 * av / swings) : 0, mitig: swings ? Math.round(100 * (av + (m.block || 0)) / swings) : 0, melee: r.mtaken, blocked: r.blocked, taken: r.taken });
+      }
+      if (p.kind === 'boss') {
+        const a = AG(g), n = a.n;
+        add(n, 'dmg', r.dmg); add(n, 'heal', r.heal); add(n, 'taken', r.taken); add(n, 'dur', dur); add(n, 'actw', r.act * r.alive); add(n, 'alive', r.alive);
+        add(n, 'deaths', dead.get(g) || 0); add(n, 'pulls', 1); add(n, 'pots', r.pots.length); add(n, 'engi', r.engi.length); add(n, 'cds', r.cds.length);
+        add(n, 'int', r.int); add(n, 'disp', r.disp); add(n, 'flask', c.flask ? 1 : 0); add(n, 'food', c.food ? 1 : 0); add(n, 'wb', r.wb ? 1 : 0);
+        add(n, 'elix', el.length ? 1 : 0); add(n, 'alc', c.alcohol ? 1 : 0);
+        for (const k of ['flask', 'food', 'scroll', 'world', 'alcohol']) for (const x of c[k] || []) inc(a.c[k], x);
+        for (const x of el) inc(a.c.elixir, x); if (r.wb) inc(a.c.weapon, r.wb);
+        for (const [ab, v] of r.ab) { inc(a.c.taken, ab, v); if (!a.src.has(ab)) a.src.set(ab, r.absrc[ab] || ''); if (!a.boss.has(ab)) a.boss.set(ab, p.name); }
+      }
+    }
+    for (const [di, d] of p.deaths.entries()) {
+      const last = d.last[d.last.length - 1]; const byab = new Map(); for (const x of d.last) inc(byab, x[1], x[2]);
+      const tot10 = [...byab.values()].reduce((a, b) => a + b, 0);
+      for (const x of d.last) out.deathhits.push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, ability: x[1], source: x[3] === 'nil' ? '' : x[3], amount: x[2], hp: x[4] });
+      out.deaths.push({ pull: pid, player: nm(d.p), t: d.t, killer: last ? last[1] : 'unknown', hit: last ? last[2] : 0, source: last && last[3] !== 'nil' ? last[3] : '',
+        dmg10: tot10, pct: Math.round(100 * d.t / p.dur), kill: p.kill, order: di + 1,
+        top10: tot10 ? [...byab].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => k + ' ' + Math.round(100 * v / tot10) + '%').join(', ') : '' });
+    }
+    for (const [n, v] of Object.entries(p.debuffs)) out.debuffs.push({ pull: pid, debuff: n, up: v.up, full: v.full ?? null, first: v.first });
+    for (const [g, kind, sp, tgt, what, tt] of p.cc) out.cc.push({ pull: pid, player: nm(g), kind, spell: sp, target: tgt, interrupted: what, t: tt });
+  }
+  // night rows
+  for (const [g, a] of agg) {
+    const n = a.n; const rc = [...roles.get(g)].sort((x, y) => y[1] - x[1])[0][0];
+    const top = (k) => [...a.c[k]].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([x, c]) => c < n.pulls ? `${x} (${c})` : x).join(', ');
+    out.perf.push({ pull: NIGHT, player: nm(g), cls: P.get(g).cls || '?', spec: '', role: rc, dmg: n.dmg, dps: Math.round(n.dmg / n.dur), heal: n.heal, hps: Math.round(n.heal / n.dur),
+      taken: n.taken, act: n.alive ? Math.round(n.actw / n.alive) : 0, deaths: n.deaths, flask: top('flask'), elixirs: top('elixir'), food: top('food'), alcohol: top('alcohol'),
+      scroll: top('scroll'), world: top('world'), weapon: top('weapon'), pots: n.pots, engi: n.engi, cds: n.cds, int: n.int, disp: n.disp, cc: 0,
+      flaskpct: Math.round(100 * n.flask / n.pulls), foodpct: Math.round(100 * n.food / n.pulls), wbpct: Math.round(100 * n.wb / n.pulls),
+      elixpct: Math.round(100 * n.elix / n.pulls), alcpct: Math.round(100 * n.alc / n.pulls), npulls: n.pulls });
+    for (const [ab, v] of [...a.c.taken].sort((x, y) => y[1] - x[1]).slice(0, 25)) out.taken.push({ pull: NIGHT, player: nm(g), ability: ab, amount: v, source: a.src.get(ab) || '', boss: a.boss.get(ab) || '' });
+  }
+  // specs from night role
+  const specOf = new Map();
+  for (const r of out.perf) if (r.pull === NIGHT) {
+    const g = [...P].find(([, v]) => v.name === r.player)[0]; const sc = P.get(g).specscores || {}; const specs = Object.keys(sc);
+    const ok = (s) => (HEAL_SPECS.has(s) === (r.role === 'Healer')) && (r.role !== 'Tank' || TANK_SPECS.has(s));
+    const cand = specs.filter(ok).length ? specs.filter(ok) : specs; specOf.set(r.player, cand.sort((x, y) => sc[y] - sc[x])[0] || '');
+  }
+  for (const r of out.perf) r.spec = specOf.get(r.player) || '';
+  // cc counts
+  const ccn = new Map(); const bossIds = new Set(bossPulls.map(p => String(p.id)));
+  for (const c of out.cc) { inc(ccn, c.pull + '|' + c.player); if (bossIds.has(c.pull)) inc(ccn, NIGHT + '|' + c.player); }
+  for (const r of out.perf) r.cc = ccn.get(r.pull + '|' + r.player) || 0;
+  // night debuffs and tanks
+  const durs = new Map(pulls.map(p => [String(p.id), p.dur])); const bt = bossPulls.reduce((a, p) => a + p.dur, 0) || 1;
+  const acc = new Map();
+  for (const r of out.debuffs) if (bossIds.has(r.pull)) { const a = acc.get(r.debuff) || [0, 0]; a[0] += r.up * durs.get(r.pull); a[1] += (r.full || 0) * durs.get(r.pull); acc.set(r.debuff, a); }
+  for (const [n, a] of acc) out.debuffs.push({ pull: NIGHT, debuff: n, up: Math.round(a[0] / bt), full: n === 'Sunder Armor' ? Math.round(a[1] / bt) : null, first: null });
+  const tk = new Map();
+  for (const r of out.tank) if (bossIds.has(r.pull) && r.role === 'Tank') { const c = tk.get(r.player) || {}; for (const k of ['swings', 'hits', 'dodge', 'parry', 'miss', 'block', 'crush', 'melee', 'blocked', 'taken']) c[k] = (c[k] || 0) + r[k]; tk.set(r.player, c); }
+  for (const [pl, c] of tk) out.tank.push({ pull: NIGHT, player: pl, role: 'Tank', ...c, avoid: c.swings ? Math.round(100 * (c.dodge + c.parry + c.miss) / c.swings) : 0, mitig: c.swings ? Math.round(100 * (c.dodge + c.parry + c.miss + c.block) / c.swings) : 0 });
+  // gold spent
+  out.costs = [];
+  const summ = (l) => { const c = new Map(), gold = new Map(); for (const u of l) { c.set(u[2], (c.get(u[2]) || 0) + 1); gold.set(u[2], (gold.get(u[2]) || 0) + u[3]); }
+    const det = [...c.keys()].sort((x, y) => gold.get(y) - gold.get(x)); let tot = 0; for (const v of gold.values()) tot += v;
+    return { gold: Math.round(tot / 1000) / 10, detail: det.map(n => `${c.get(n)}× ${n} (${(gold.get(n) / 10000).toFixed(1)} g)`).join(' · ') }; };
+  for (const [g, l] of A.uses) { if (!P.has(g)) continue;
+    for (const grp of ['cons', 'pot']) { const sel = l.filter(u => u[1] === grp); if (!sel.length) continue;
+      out.costs.push({ pull: NIGHT, player: nm(g), grp, ...summ(sel) });
+      for (const p of pulls) { const w = sel.filter(u => u[0] >= p.startT - PRE && u[0] <= p.endT); if (w.length) out.costs.push({ pull: String(p.id), player: nm(g), grp, ...summ(w) }); } } }
+  // tanks on the same hits
+  out.tankcmp = [];
+  const tanks = new Set(out.perf.filter(r => r.pull === NIGHT && r.role === 'Tank').map(r => r.player));
+  const tkNight = new Map();
+  for (const p of bossPulls) {
+    const per = new Map();
+    for (const [k, v] of p.tk) { const [g, ab, src] = k.split('|'); if (!P.has(g) || !tanks.has(nm(g))) continue; const kk = ab + '|' + src;
+      let o = per.get(kk); if (!o) { o = new Map(); per.set(kk, o); } o.set(nm(g), v);
+      let n = tkNight.get(kk); if (!n) { n = new Map(); tkNight.set(kk, n); } const a = n.get(nm(g)) || [0, 0, 0]; for (let j = 0; j < 3; j++) a[j] += v[j]; n.set(nm(g), a); }
+    emitTk(out.tankcmp, String(p.id), per);
+  }
+  emitTk(out.tankcmp, NIGHT, tkNight);
+  // flags
+  const windows = bossPulls.map(p => [p.startT, p.endT]); const raidStart = windows.length ? Math.min(...windows.map(w => w[0])) : 0;
+  const possible = (cd) => { let n = 0, ready = raidStart; for (const [s0, e0] of windows) while (ready <= e0) { const use = Math.max(ready, s0); n++; ready = use + cd; } return n; };
+  const pullStart = new Map(pulls.map(p => [String(p.id), p.startT]));
+  const tl = new Map();
+  for (const e of out.events) if (e.kind === 'Trinket') listOf(tl, e.player + '|' + e.spell).push(pullStart.get(e.pull) + e.t);
+  const cd = { ...CD_SECS }, thr = new Set(THROUGHPUT);
+  for (const [k, l] of tl) { l.sort((a, b) => a - b); const sp = k.split('|')[1]; for (let i = 1; i < l.length; i++) { const g = l[i] - l[i - 1]; if (g >= 60) cd[sp] = Math.min(cd[sp] ?? 1e9, Math.floor(g / 30) * 30 || 60); } if (cd[sp]) thr.add(sp); }
+  const used = new Map(), potPulls = new Map(), runeUse = new Map();
+  for (const e of out.events) { if (!bossIds.has(e.pull)) continue;
+    if (['Cooldown', 'Racial', 'Trinket'].includes(e.kind)) inc(used, e.player + '|' + e.spell);
+    if (e.kind === 'Potion') { let s = potPulls.get(e.player); if (!s) { s = new Set(); potPulls.set(e.player, s); } s.add(e.pull); }
+    if (e.spell === 'Demonic Rune' || e.spell === 'Dark Rune') inc(runeUse, e.player); }
+  for (const [k, n] of [...used].sort()) { const [pl, sp] = k.split('|'); if (!thr.has(sp)) continue; const ps = possible(cd[sp]);
+    if (ps && n / ps < 0.6) out.flags.push({ player: pl, area: 'cd', item: sp, text: `${sp}: ${n} von möglichen ${ps} Nutzungen auf Boss-Pulls` }); }
+  const nboss = bossPulls.length;
+  for (const r of out.perf) if (r.pull === NIGHT) {
+    const pl = r.player, k = (potPulls.get(pl) || new Set()).size;
+    if (k < nboss * 0.6) out.flags.push({ player: pl, area: 'cd', item: 'Potion', text: `Potions nur auf ${k} von ${nboss} Boss-Pulls` });
+    if (r.role === 'Healer') { const pr = possible(120); if ((runeUse.get(pl) || 0) / pr < 0.4) out.flags.push({ player: pl, area: 'cd', item: 'Rune', text: `Demonic/Dark Runes: ${runeUse.get(pl) || 0} von möglichen ${pr} Nutzungen auf Boss-Pulls` }); }
+    for (const [f, label] of [['flaskpct', 'Flask'], ['wbpct', 'Weapon Buff'], ['elixpct', 'Elixir'], ['foodpct', 'Food']])
+      if (r[f] < 95) out.flags.push({ player: pl, area: 'cons', item: label, text: `${label} nur auf ${r[f]} % der Boss-Pulls` });
+  }
+  return out;
+}
+
+let A = null;
+if (typeof module !== 'undefined') module.exports = { analyse, build, rowsOut };
+if (typeof self !== 'undefined') self.onmessage = async (msg) => {
+  try {
+    const d = msg.data;
+    if (d.type === 'file') {
+      self.postMessage({ type: 'status', text: 'Lese Datei …', p: 0 });
+      const text = await d.file.text();
+      A = analyse(text, (p) => self.postMessage({ type: 'status', text: 'Werte aus …', p }), d.cons);
+      // the gear's trinkets, so the page can look up their on-use spells
+      const gear = {}; for (const s of A.segs) if (s.kind === 'boss') for (const [g, gl] of s.gear) gear[g] = gl;
+      for (const [g, gl] of A.lastGear) if (!gear[g]) gear[g] = gl;
+      A.gearRaw = gear;
+      const itemIds = [...new Set(Object.values(gear).flatMap(gl => gl.filter((x, i) => i === 12 || i === 13).map(x => x[0])).filter(x => x !== '0'))];
+      self.postMessage({ type: 'needTrinkets', itemIds });
+    } else if (d.type === 'trinkets') {
+      A.trinkets = new Set([...(d.names || []), ...(d.spellIds || []).map(id => A.names.get(String(id))).filter(Boolean)]);
+      self.postMessage({ type: 'status', text: 'Baue Tabellen …', p: 1 });
+      const pulls = build(A);
+      const out = rowsOut(A, pulls);
+      out.gearRaw = A.gearRaw;
+      out.playersRaw = Object.fromEntries([...A.players].map(([g, v]) => [g, { name: v.name, cls: v.cls }]));
+      const ids = Object.fromEntries(A.nameId); for (const [id, n] of A.names) if (!(n in ids) && /^\d+$/.test(id)) ids[n] = id;
+      out.nameId = ids;
+      self.postMessage({ type: 'done', out });
+    }
+  } catch (e) { self.postMessage({ type: 'error', text: String(e && e.stack || e) }); }
+};
