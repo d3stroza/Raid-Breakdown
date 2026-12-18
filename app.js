@@ -156,22 +156,23 @@ const ELIX = {
   mana: { name: 'Mana Regen', best: 'Greater Mageblood Elixir', ok: ['Greater Mageblood Elixir'], low: ['Mageblood Elixir', 'Lesser Mageblood Elixir', 'Minor Mageblood Elixir'] },
   int: { name: 'Intellect', best: 'Elixir of the Owl', ok: ['Elixir of the Owl', 'Elixir of Sages'], low: ['Elixir of the Sages', 'Elixir of Greater Intellect', 'Elixir of Intellect', 'Elixir of Lesser Intellect', 'Elixir of Cunning'] },
   spi: { name: 'Spirit', best: 'Elixir of the Whale', ok: ['Elixir of the Whale', 'Elixir of Greater Spirit'], low: ['Elixir of Spirit', 'Elixir of Lesser Spirit', 'Elixir of Minor Spirit', 'Elixir of the Sages'] },
+  fire: { name: 'Fire Power', best: 'Elixir of Fire Power', ok: ['Elixir of Greater Firepower', 'Elixir of Fire Power'], low: [] },
   crit: { name: 'Crit', best: 'Elixir of the Owl', ok: ['Elixir of the Owl', 'Elixir of Sages', 'Elixir of the Whale', 'Elixir of the Mongoose'], low: [] },
   heal: { name: 'Healing', best: "Greater Cleric's Elixir", ok: ["Greater Cleric's Elixir"], low: ["Cleric's Elixir", "Lesser Cleric's Elixir", "Minor Cleric's Elixir"] },
 };
 const ROLES = [
-  { key: 'tank', name: 'Tanks', cols: ['hp', 'armor', 'agi', 'str', 'ap', 'regen', 'arthas'] },
-  { key: 'phys', name: 'Physical DPS', cols: ['agi', 'str', 'ap', 'sp', 'mana'] },
-  { key: 'caster', name: 'Caster DPS', cols: ['sp', 'school', 'mana', 'crit'] },
-  { key: 'healer', name: 'Heiler', cols: ['heal', 'mana', 'crit'] },
+  { key: 'tank', name: 'Tanks', cols: ['hp', 'armor', 'agi', 'str', 'ap', 'sp', 'fire', 'regen', 'arthas'] },
+  { key: 'phys', name: 'Physical DPS', cols: ['hp', 'agi', 'str', 'ap', 'sp', 'mana'] },
+  { key: 'caster', name: 'Caster DPS', cols: ['hp', 'sp', 'school', 'mana', 'crit'] },
+  { key: 'healer', name: 'Heiler', cols: ['hp', 'heal', 'mana', 'crit'] },
 ];
 const CASTER_DPS = new Set(['MAGE', 'WARLOCK', 'PRIEST Shadow', 'SHAMAN Elemental', 'DRUID Balance']);
 function roleGroup(r) { if (r.role === 'Tank') return 'tank'; if (r.role === 'Healer') return 'healer'; return CASTER_DPS.has(r.cls) || CASTER_DPS.has(r.cls + ' ' + r.spec) ? 'caster' : 'phys'; }
 function relevantCols(r, g) {
   if (g !== 'phys') return ROLES.find(x => x.key === g).cols;
-  if (['PALADIN Retribution', 'SHAMAN Enhancement'].includes(r.cls + ' ' + r.spec)) return ['agi', 'str', 'ap', 'sp', 'mana'];
-  if (r.cls === 'HUNTER') return ['agi', 'ap'];
-  return ['agi', 'str', 'ap'];
+  if (['PALADIN Retribution', 'SHAMAN Enhancement'].includes(r.cls + ' ' + r.spec)) return ['hp', 'agi', 'str', 'ap', 'sp', 'mana'];
+  if (r.cls === 'HUNTER') return ['hp', 'agi', 'ap'];
+  return ['hp', 'agi', 'str', 'ap'];
 }
 function elixirStats() {
   // per player: for each column the share of boss pulls with an ok / weaker elixir of that column
