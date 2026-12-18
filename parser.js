@@ -113,6 +113,16 @@ function analyse(text, progress, CONS) {
   const players = new Map(), owner = new Map(), buffs = new Map(), npcLast = new Map(), feign = new Map(), specCount = new Map();
   const precast = []; const segs = []; let cur = null, trash = null; let t = 0;
   let pos = 0; const len = text.length; let lineNo = 0; let zone = '';
+  // Chaotic Attack (Vaelorian) hits a target and everyone around it with the same damage; the target is the hit player
+  // closest to all others (smallest largest distance), and only the others count as splash
+  const chaos = [];
+  function flushChaos() {
+    const l = chaos.splice(0); if (!l.length) return;
+    const far = (a) => Math.max(...l.map(b => Math.hypot(a.x - b.x, a.y - b.y)));
+    let tg = l[0], best = far(l[0]); for (const a of l.slice(1)) { const f = far(a); if (f < best - 0.5) { best = f; tg = a; } }
+    const m = tg.s.takenAb.get(tg.dst); if (m) { inc(m, 'Chaotic Attack (Splash)', -tg.amt); if (!m.get('Chaotic Attack (Splash)')) m.delete('Chaotic Attack (Splash)'); inc(m, 'Chaotic Attack', tg.amt); }
+    if (tg.rl) tg.rl[1] = 'Chaotic Attack'; tg.s.abSrc.set('Chaotic Attack', tg.sname);
+  }
   while (pos < len) {
     let nl = text.indexOf('\n', pos); if (nl < 0) nl = len;
     const line = text.slice(pos, nl).replace(/\r$/, ''); pos = nl + 1; lineNo++;
@@ -121,6 +131,7 @@ function analyse(text, progress, CONS) {
     const body = line.slice(i + 2); const ev = body.slice(0, body.indexOf(','));
     if (ev === 'SPELL_CAST_FAILED' || ev === 'SPELL_PERIODIC_ENERGIZE' || ev === 'SPELL_ENERGIZE') continue;
     t = ts(line.slice(0, i));
+    if (chaos.length && t !== chaos[0].t) flushChaos();
     if (ev === 'COMBATANT_INFO') {
       const g = body.slice(15, body.indexOf(',', 15));
       const m = body.match(/\],\[(.*)\],\d+,\d+,\d+,\d+\s*$/);
@@ -211,7 +222,7 @@ function analyse(text, progress, CONS) {
       if (isP(dst) && (hostile(sflags) || (ev === 'SPELL_DAMAGE' && !isP(src)) || selfMech)) {
         inc(s.taken, dst, amt);
         let key = ab !== 'Melee' ? ab : 'Melee (' + sname + ')';
-        if (ab === 'Chaotic Attack' && meleeTarget.get(src) !== dst) key = 'Chaotic Attack (Splash)';
+        const isChaos = ab === 'Chaotic Attack' && ev === 'SPELL_DAMAGE'; if (isChaos) key = 'Chaotic Attack (Splash)';
         if (ab === 'Freezing Trap') {
           if (ev === 'SPELL_PERIODIC_DAMAGE' || p[9] !== '1294353') key = 'Freezing Trap (Area)';
           else if (trapTrig.get(src) === dst) key = 'Freezing Trap (Trigger)';
@@ -224,7 +235,8 @@ function analyse(text, progress, CONS) {
         let hpp = null;
         const hp = ev === 'SWING_DAMAGE' ? (p[9] === dst ? [p[11], p[12]] : null) : (p[12] === dst ? [p[14], p[15]] : null);
         if (hp && +hp[1]) hpp = Math.round(100 * hp[0] / hp[1]);
-        const rl = listOf(s.recent, dst); rl.push([Math.round((t - s.start) * 10) / 10, key, amt, sname, hpp]); if (rl.length > 40) rl.shift();
+        const rl = listOf(s.recent, dst), re = [Math.round((t - s.start) * 10) / 10, key, amt, sname, hpp]; rl.push(re); if (rl.length > 40) rl.shift();
+        if (isChaos && p[12] === dst) chaos.push({ t, s, dst, amt, rl: re, sname, x: +p[25], y: +p[26] });
         if (ev === 'SWING_DAMAGE') {
           let sw = s.swing.get(dst); if (!sw) { sw = {}; s.swing.set(dst, sw); }
           sw.hit = (sw.hit || 0) + 1; inc(s.meleeTaken, dst, amt);
@@ -269,6 +281,7 @@ function analyse(text, progress, CONS) {
   if (trash) { trash.end = trash.lastev; segs.push(trash); }
   progress(1);
   const maxhp = new Map(); for (const [g, l] of hpSamples) { l.sort((a, b) => a - b); maxhp.set(g, l[l.length >> 1]); }
+  flushChaos();
   return { segs, players, names, nameId, specCount, npcLast, uses, lastGear, maxhp, CONS };
 }
 
