@@ -97,7 +97,7 @@ const clock = (t) => { const d = new Date(t * 1000); return d.toISOString().slic
 function newSeg(kind, name, start) {
   return { kind, name, start, end: start, lastev: start, kill: null, dmg: new Map(), heal: new Map(), taken: new Map(), takenAb: new Map(), abSrc: new Map(),
     npcTaken: new Map(), npcNames: new Map(), deaths: [], casts: new Map(), active: new Map(), swing: new Map(), blocked: new Map(), meleeTaken: new Map(),
-    interrupts: new Map(), dispels: new Map(), cc: [], auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map() };
+    interrupts: new Map(), dispels: new Map(), cc: [], auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set() };
 }
 const inc = (m, k, v = 1) => m.set(k, (m.get(k) || 0) + v);
 const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } return l; };
@@ -257,6 +257,8 @@ function analyse(text, progress, CONS) {
       }
       if (TRACK_DEBUFFS.has(p[10]) && !isP(dst) && p[12] === 'DEBUFF') s.debuffs.push([t, dst, p[10], ev, /^\d+$/.test(p[13] || '') ? +p[13] : null, isP(src) ? src : (owner.get(src) || null)]);
     }
+    // Dragonbreath Chili has no aura in the log; a proc (15851) on the pull counts as having it
+    if (p[9] === '15851' && isP(src) && (ev === 'SPELL_DAMAGE' || ev === 'SPELL_MISSED')) s.chili.add(src);
   }
   if (cur) { cur.end = t; segs.push(cur); }
   if (trash) { trash.end = trash.lastev; segs.push(trash); }
@@ -320,7 +322,7 @@ function build(A) {
       const cons = {};
       const ids = [...(s.auras.get(g) || []), ...((s.tracked && s.tracked.get(g)) || [])];
       for (const a of ids) { const [c, n] = catAura(names, a); if (c) { (cons[c] = cons[c] || []); if (!cons[c].includes(n)) cons[c].push(n); } }
-      const buffs = [...new Set(ids.map(a => JUJU_BUFFS[a] || (A.CONS.cons[a] ? A.CONS.cons[a][0][0] : null)).filter(Boolean))];
+      const buffs = [...new Set(ids.map(a => JUJU_BUFFS[a] || (A.CONS.cons[a] ? A.CONS.cons[a][0][0] : null)).filter(Boolean))]; if (s.chili && s.chili.has(g)) buffs.push('Dragonbreath Chili');
       let wb = null; const gear = s.gear.get(g);
       if (gear && gear.length > 15) { const e = gear[15][2].split(','); if (e.length > 1 && e[1] && e[1] !== '0') wb = TEMP_ENCH[e[1]] || 'Weapon buff #' + e[1]; }
       const casts = s.casts.get(g) || [];

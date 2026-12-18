@@ -158,17 +158,22 @@ const ELIX = {
   spi: { name: 'Spirit', best: 'Elixir of the Whale', ok: ['Elixir of the Whale', 'Elixir of Greater Spirit'], low: ['Elixir of Spirit', 'Elixir of Lesser Spirit', 'Elixir of Minor Spirit', 'Elixir of the Sages'] },
   fire: { name: 'Fire Power', best: 'Elixir of Fire Power', ok: ['Elixir of Greater Firepower', 'Elixir of Fire Power'], low: [] },
   crit: { name: 'Crit', best: 'Elixir of the Owl', ok: ['Elixir of the Owl', 'Elixir of Sages', 'Elixir of the Whale', 'Elixir of the Mongoose'], low: [] },
+  chili: { name: 'Dragonbreath Chili', best: 'Dragonbreath Chili', item: 12217, ok: ['Dragonbreath Chili'], low: [] },
   heal: { name: 'Healing', best: "Greater Cleric's Elixir", ok: ["Greater Cleric's Elixir"], low: ["Cleric's Elixir", "Lesser Cleric's Elixir", "Minor Cleric's Elixir"] },
 };
 const ROLES = [
-  { key: 'tank', name: 'Tanks', cols: ['hp', 'armor', 'agi', 'str', 'ap', 'sp', 'fire', 'regen', 'arthas'] },
-  { key: 'phys', name: 'Physical DPS', cols: ['hp', 'agi', 'str', 'ap', 'sp', 'mana'] },
+  { key: 'tank', name: 'Tanks', cols: ['hp', 'armor', 'agi', 'str', 'ap', 'sp', 'regen', 'arthas', 'fire', 'chili'] },
+  { key: 'phys', name: 'Physical DPS', cols: ['hp', 'agi', 'str', 'ap', 'sp', 'mana', 'fire', 'chili'] },
   { key: 'caster', name: 'Caster DPS', cols: ['hp', 'sp', 'school', 'mana', 'crit'] },
   { key: 'healer', name: 'Heiler', cols: ['hp', 'heal', 'mana', 'crit'] },
 ];
 const CASTER_DPS = new Set(['MAGE', 'WARLOCK', 'PRIEST Shadow', 'SHAMAN Elemental', 'DRUID Balance']);
 function roleGroup(r) { if (r.role === 'Tank') return 'tank'; if (r.role === 'Healer') return 'healer'; return CASTER_DPS.has(r.cls) || CASTER_DPS.has(r.cls + ' ' + r.spec) ? 'caster' : 'phys'; }
+// optional columns: shown, but no warning and not part of the total
+const OPT = new Set(['fire', 'chili']);
+function optCols(r, g) { if (g !== 'tank' && g !== 'phys') return []; return r.cls === 'HUNTER' ? ['fire'] : ['fire', 'chili']; }
 function relevantCols(r, g) {
+  if (g === 'tank') return ROLES.find(x => x.key === g).cols.filter(c => !OPT.has(c));
   if (g !== 'phys') return ROLES.find(x => x.key === g).cols;
   if (['PALADIN Retribution', 'SHAMAN Enhancement'].includes(r.cls + ' ' + r.spec)) return ['hp', 'agi', 'str', 'ap', 'sp', 'mana'];
   if (r.cls === 'HUNTER') return ['hp', 'agi', 'ap'];
@@ -180,7 +185,7 @@ function elixirStats() {
   const out = new Map();
   for (const r of S.D.perf.filter(x => x.pull === NIGHT)) {
     const g = roleGroup(r), rel = relevantCols(r, g), rows = S.D.perf.filter(x => x.player === r.player && pulls.includes(x.pull));
-    const o = { player: r.player, group: g, rel, n: rows.length, cols: {}, cls: r.cls };
+    const o = { player: r.player, group: g, rel, opt: optCols(r, g), n: rows.length, cols: {}, cls: r.cls };
     for (const c of ROLES.find(x => x.key === g).cols) { const e = ELIX[c]; let ok = 0, low = 0; const used = new Map();
       for (const x of rows) { const b = (x.buffs || '').split('|'); const hit = b.find(n => e.ok.includes(n)), weak = b.find(n => e.low.includes(n));
         if (hit) { ok++; used.set(hit, (used.get(hit) || 0) + 1); } else if (weak) { low++; used.set(weak, (used.get(weak) || 0) + 1); } }
@@ -210,12 +215,12 @@ DRAW.consumables = () => {
   const st = elixirStats(); let html = '';
   for (const role of ROLES) {
     const ps = [...st.values()].filter(o => o.group === role.key); if (!ps.length) continue;
-    const name = 'el_' + role.key, rows2 = sorted(name, ps.map(o => { const x = { player: o.player, total: o.total }; for (const c of role.cols) x[c] = o.rel.includes(c) ? o.cols[c].pct : -1; return x; }), (a, b) => a.total - b.total || a.player.localeCompare(b.player));
-    html += `<h3>${role.name}</h3><div class="wrap"><table class="elix">` + head(name, [['Spieler', 'player'], ...role.cols.map(c => [iconHead(ELIX[c].best, ELIX[c].name, 'item'), c, 1]), ['Gesamt', 'total', 1]]) + '<tbody>' +
+    const name = 'el_' + role.key, rows2 = sorted(name, ps.map(o => { const x = { player: o.player, total: o.total }; for (const c of role.cols) x[c] = o.rel.includes(c) || o.opt.includes(c) ? o.cols[c].pct : -1; return x; }), (a, b) => a.total - b.total || a.player.localeCompare(b.player));
+    html += `<h3>${role.name}</h3><div class="wrap"><table class="elix">` + head(name, [['Spieler', 'player'], ...role.cols.map(c => [iconHead(ELIX[c].best, ELIX[c].name + (OPT.has(c) ? ' (optional)' : ''), 'item'), c, 1]), ['Gesamt', 'total', 1]]) + '<tbody>' +
       rows2.map(x => { const o = st.get(x.player);
-        return prow(x.player) + `<td>${esc(x.player)}</td>` + role.cols.map(c => { if (!o.rel.includes(c)) return '<td class="n muted">—</td>'; const v = o.cols[c];
+        return prow(x.player) + `<td>${esc(x.player)}</td>` + role.cols.map(c => { const op = o.opt.includes(c); if (!o.rel.includes(c) && !op) return '<td class="n muted">—</td>'; const v = o.cols[c];
           const weak = weakOk(o, c) ? [] : v.used.filter(([n]) => ELIX[c].low.includes(n)).map(([n]) => n);
-          return `<td class="n" title="${esc(v.used.map(([n, k]) => `${n}: ${k}×`).join('\n') || 'nicht benutzt')}"><span class="${v.pct < 50 ? 'bad' : v.pct < 95 ? 'warn' : 'ok'}">${v.pct} %</span>${weak.length ? ex('sub', 'Schwächere Version: ' + weak.join(', ')) : ''}</td>`; }).join('') +
+          return `<td class="n" title="${esc(v.used.map(([n, k]) => `${n}: ${k}×`).join('\n') || 'nicht benutzt')}"><span class="${op ? (v.pct >= 95 ? 'ok' : 'muted') : v.pct < 50 ? 'bad' : v.pct < 95 ? 'warn' : 'ok'}">${v.pct} %</span>${weak.length ? ex('sub', 'Schwächere Version: ' + weak.join(', ')) : ''}</td>`; }).join('') +
           `<td class="n"><b class="${o.total < 50 ? 'bad' : o.total < 95 ? 'warn' : 'ok'}">${o.total} %</b></td></tr>`; }).join('') + '</tbody></table></div>';
   }
   $('elixirs').innerHTML = html;
