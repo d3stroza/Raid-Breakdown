@@ -67,7 +67,7 @@ const THROUGHPUT = new Set(['Death Wish','Recklessness','Blood Fury','Berserking
 const TRASH_GAP = 15, PRE = 30;
 const JUJU_BUFFS = { 16323: 'Juju Power', 16329: 'Juju Might', 16322: 'Juju Flurry', 16326: 'Juju Ember', 16325: 'Juju Chill', 16327: 'Juju Guile', 16321: 'Juju Escape' };
 // friendly fire: damage a player with this debuff causes to others (debuff -> damage spells), and direct player-to-player boss mechanics
-const FF_CARRY = { "Heaven's Wrath": ["Heaven's Wrath"], 'Arcane Bloom': ['Arcane Bloom'], 'Lunar Fire': ['Lunar Venting', 'Lunar Expulsion'], 'Umbral Fire': ['Umbral Venting', 'Umbral Expulsion'] };
+const FF_CARRY = { "Heaven's Wrath": ["Heaven's Wrath"], 'Arcane Bloom': ['Arcane Bloom'] };
 const FF_DMG = {}; for (const [d, l] of Object.entries(FF_CARRY)) for (const x of l) FF_DMG[x] = d;
 const FF_DIRECT = new Set(['Fractured Soul']);
 const COST_POT = /^(?!Create ).*(?:Potion|^Restore Mana$|Stoneshield|Mighty Rage|Great Rage|^Rage$|Invulnerability|Free Action|Living Action|Healthstone|Demonic Rune|Dark Rune|Restore Energy|Purging|Nightmare|Shadow Protection|Beast Slaying|Spellblasting|Frenzy|Healing Potion|Thistle Tea)|Sapper|Dynamite|Grenade|Bomb|Target Dummy|Explosive Sheep|Repair Bot|Oil of Immolation|Fire Shield/;
