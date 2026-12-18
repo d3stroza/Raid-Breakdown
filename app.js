@@ -78,7 +78,7 @@ function link(name, kind = 'spell', id = null) {
 }
 const links = (txt) => String(txt || '').split(', ').filter(Boolean).map(p => link(p)).join(' ');
 function clsOf(player) { const r = S.D.perf.find(x => x.player === player); return r ? CLS[r.cls] : null; }
-function prow(player, cls = '', extra = '') { const c = clsOf(player); return `<tr class="prow ${cls}" ${c ? `style="--cls:${c}"` : ''} ${extra}>`; }
+function prow(player, cls = '', extra = '') { const c = clsOf(player); return `<tr class="prow ${cls}${player === S.hl ? ' hl' : ''}" data-hl="${esc(player)}" ${c ? `style="--cls:${c}"` : ''} ${extra}>`; }
 const inPull = (r) => r.pull === S.pull;
 function bossIds() { return new Set(S.D.pulls.filter(r => r.kind === 'boss').map(r => r.pull)); }
 const inPullEv = (r) => S.pull === NIGHT ? bossIds().has(r.pull) : r.pull === S.pull;
@@ -128,7 +128,7 @@ function allFlags(player) { if (!S.elixFl) S.elixFl = elixirFlags(); return [...
 function flagChips(player) {
   const fl = allFlags(player);
   return AREAS.map(([a, label]) => { const l = fl.filter(f => f.area === a); if (!l.length) return ''; const bad = l.some(f => !f.sub);
-    return `<button class="chip ${bad ? 'cbad' : 'csub'}" data-go="${a === 'elix' ? 'consumables' : a === 'cd' ? 'cooldowns' : a === 'cons' ? 'consumables' : 'gear'}" title="${esc(l.map(f => f.text).join('\n'))}">${label} ${l.length}</button>`; }).join('') +
+    return `<button class="chip ${bad ? 'cbad' : 'csub'}" data-player="${esc(player)}" data-go="${a === 'elix' ? 'consumables' : a === 'cd' ? 'cooldowns' : a === 'cons' ? 'consumables' : 'gear'}" title="${esc(l.map(f => f.text).join('\n'))}">${label} ${l.length}</button>`; }).join('') +
     (a => a)(S.gear ? '' : '<span class="muted small">Gear lädt …</span>');
 }
 DRAW.overview = () => {
@@ -523,6 +523,7 @@ async function draw() {
   if (p) { const m = Math.floor(p.dur / 60), s = Math.round(p.dur % 60); $('pullinfo').textContent = (p.kind === 'night' ? 'Boss-Kampfzeit ' : 'Dauer ') + m + ':' + String(s).padStart(2, '0') + ' min · ' + p.deaths + ' Tode' + (p.boss ? ' · Haupt-Gegner: ' + p.boss : ''); }
   await DRAW[tab]();
   markSorted(); refreshTips();
+  if (S.flash) { S.flash = false; const r = document.querySelector('main section:not([hidden]) tr.hl'); if (r) { r.scrollIntoView({ block: 'center', behavior: 'smooth' }); for (const x of document.querySelectorAll('main section:not([hidden]) tr.hl')) { x.classList.add('flash'); setTimeout(() => x.classList.remove('flash'), 1600); } } }
 }
 function start() {
   const bp = S.D.pulls.filter(r => r.kind === 'boss');
@@ -534,12 +535,15 @@ function start() {
   (S.gearP = buildGear()).then(() => { if (tab === 'overview') draw(); }).catch(() => {});
 }
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-sort],[data-go],[data-cdp],[data-ccp],[data-death],[data-gp],[data-raid],.tab'); if (!t) return;
+  const t = e.target.closest('[data-sort],[data-go],[data-cdp],[data-ccp],[data-death],[data-gp],[data-raid],.tab');
+  const row = e.target.closest('tr[data-hl]');
+  if (row) { const p = row.dataset.hl; if (!t) { S.hl = S.hl === p ? null : p; return draw(); } S.hl = p; }
+  if (!t) return;
   if (t.dataset.raid) return openRaid(t.dataset.raid);
   if (t.classList.contains('tab')) { tab = t.dataset.tab; return draw(); }
   if (t.dataset.sort) { e.preventDefault(); const n = t.dataset.sort, f = t.dataset.field, cur = S.sort[n]; S.sort[n] = { field: f, dir: cur && cur.field === f ? (cur.dir === 'desc' ? 'asc' : 'desc') : (t.dataset.num === '1' ? 'desc' : 'asc') }; return draw(); }
   if (t.dataset.go === 'deaths') { S.dp = t.dataset.dp; S.open.clear(); tab = 'deaths'; return draw(); }
-  if (['consumables', 'cooldowns', 'gear'].includes(t.dataset.go)) { tab = t.dataset.go; return draw(); }
+  if (['consumables', 'cooldowns', 'gear'].includes(t.dataset.go)) { tab = t.dataset.go; S.hl = t.dataset.player; S.flash = true; if (tab === 'gear') S.gp = t.dataset.player; return draw(); }
   if (t.dataset.go === 'cc') { S.ccp = t.dataset.ccp; tab = 'cc'; return draw(); }
   if (t.dataset.cdp) { const on = S.cdp === t.dataset.cdp && S.cds === t.dataset.cds; S.cdp = on ? null : t.dataset.cdp; S.cds = on ? null : t.dataset.cds; return draw(); }
   if (t.dataset.ccp) { S.ccp = S.ccp === t.dataset.ccp ? null : t.dataset.ccp; return draw(); }

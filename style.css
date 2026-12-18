@@ -87,3 +87,12 @@ table.elix th{vertical-align:bottom}
 .small{font-size:11px}
 tr.swap td{opacity:.8}
 .grid.dmg>.card:first-child{grid-column:1/-1}
+tr.prow{cursor:pointer}
+tr.hl td{box-shadow:inset 0 0 0 999px color-mix(in srgb,var(--acc) 18%,transparent)}
+tr.hl td:first-child{box-shadow:inset 3px 0 0 var(--acc),inset 0 0 0 999px color-mix(in srgb,var(--acc) 18%,transparent)}
+@keyframes rbflash{0%,45%{box-shadow:inset 0 0 0 999px color-mix(in srgb,var(--acc) 60%,transparent)}100%{box-shadow:inset 0 0 0 999px color-mix(in srgb,var(--acc) 18%,transparent)}}
+tr.flash td{animation:rbflash 1.6s ease-out 1}
+table.elix{table-layout:fixed}
+table.elix th:first-child,table.elix td:first-child{width:11rem}
+table.elix th.n,table.elix td.n,#t_cd th.vert,#t_cd td.n{text-align:center}
+table.elix th .hlink,#t_cd th .hlink{margin:0 auto}
