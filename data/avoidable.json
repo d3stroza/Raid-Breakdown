@@ -24,5 +24,7 @@
  "Burning Blade": "nontank",
  "Chilling Blade": "nontank",
  "Breath of Decay": "nontank",
- "Freezing Trap (Trigger)": "all"
+ "Freezing Trap (Trigger)": "all",
+ "Fel Fire": "all",
+ "Phasic Rend": "nontank"
 }
