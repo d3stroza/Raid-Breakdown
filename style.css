@@ -148,3 +148,8 @@ tr.prow>td:first-child::before{content:"";display:inline-block;width:14px;height
 .topab .tv{font-variant-numeric:tabular-nums;color:var(--muted);text-align:right}
 .topab .tb{grid-column:1/-1;height:3px;background:color-mix(in srgb,var(--fg) 8%,transparent);border-radius:2px;overflow:hidden;margin-top:2px}
 .topab .tb i{display:block;height:100%;background:color-mix(in srgb,var(--cls,var(--acc)) 80%,transparent)}
+
+.topab.one{grid-template-columns:minmax(0,1fr);min-width:9rem}
+.topab .tb.seg{display:flex;background:none}
+.topab .tb.seg i{height:100%}
+.topab .mi{width:13px;height:13px;vertical-align:-2px;border-radius:2px;margin-left:2px}

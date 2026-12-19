@@ -353,24 +353,47 @@ function iconColor(icon) {
     ICOL.set(icon, `rgb(${Math.min(255, r * f) | 0},${Math.min(255, g * f) | 0},${Math.min(255, b * f) | 0})`); clearTimeout(iconWait); iconWait = setTimeout(draw, 150); } catch (e) { ICOL.set(icon, ''); } };
   img.onerror = () => ICOL.set(icon, ''); img.src = `https://wow.zamimg.com/images/wow/icons/large/${icon}.jpg`; return null;
 }
-function abBtn(k, v) {
+function abInfo(k) {
   const m = k.match(/^(.*?) \(([^()]*)\)$/), base = m && (m[1] === 'Melee' || !idOf(k)) ? m[1] : k, id = idOf(base), key = id ? 'spell' + id : null;
   if (key && !ICONS.has(key)) { ICONS.set(key, null); wh('spell', id).then(d => { ICONS.set(key, d.icon || ''); clearTimeout(iconWait); iconWait = setTimeout(draw, 150); }); }
   const ic = base === 'Melee' ? MELEE_ICON : key && ICONS.get(key), col = ic ? iconColor(ic) : null;
+  return { m, base, id, ic, col: col || null, suffix: m && base !== k ? m[2] : null };
+}
+function abBtn(k, v, attr = 'avb', set = S.avSel) {
+  const { base, id, ic, col, suffix } = abInfo(k);
   const img = ic ? `<img src="https://wow.zamimg.com/images/wow/icons/small/${ic}.jpg" alt="">` : '<span class="ph"></span>';
-  return `<button class="abtn" data-avb="${esc(k)}" aria-pressed="${S.avSel.has(k)}" ${col ? `style="--ac:${col}"` : ''} ${id ? `data-wowhead="spell=${id}&domain=forever"` : base === 'Melee' && m ? `data-tip="${esc('Melee Attack (' + m[2] + ')')}"` : ''}>${img}<span>${esc(base)}${m && base !== k ? ` <small>(${esc(m[2])})</small>` : ''}</span><small class="amt">${fmtK(v)}</small></button>`;
+  return `<button class="abtn" data-${attr}="${esc(k)}" aria-pressed="${set.has(k)}" ${col ? `style="--ac:${col}"` : ''} ${id ? `data-wowhead="spell=${id}&domain=forever"` : base === 'Melee' && suffix ? `data-tip="${esc('Melee Attack (' + suffix + ')')}"` : ''}>${img}<span>${esc(base)}${suffix ? ` <small>(${esc(suffix)})</small>` : ''}</span><small class="amt">${fmtK(v)}</small></button>`;
 }
 const fmtK = (v) => v >= 1e6 ? (v / 1e6).toFixed(1).replace('.', ',') + ' Mio' : v >= 1e3 ? Math.round(v / 1e3) + 'k' : String(v);
 // ability with icon and tooltip; "Melee (Boss)" and "X (Splash)" link the base spell and keep the suffix as text
 const MELEE_ICON = 'inv_sword_04';
 const meleeLink = (src) => `<span class="melee" data-tip="${esc('Melee Attack (' + src + ')')}"><img src="https://wow.zamimg.com/images/wow/icons/small/${MELEE_ICON}.jpg" alt="">Melee</span>`;
 function abLink(k) { const mm = k.match(/^Melee \((.*)\)$/); if (mm) return meleeLink(mm[1]); const m = k.match(/^(.*?) \(([^()]*)\)$/); if (m && (m[1] === 'Melee' || !idOf(k))) return `${link(m[1])} <span class="muted">(${esc(m[2])})</span>`; return link(k); }
+S.ffSel = new Set();
 DRAW.ff = () => {
-  const rows = (S.D.ff || []).filter(inPull);
-  const by = new Map(); for (const r of rows) { const o = by.get(r.culprit) || { player: r.culprit, amount: 0, hits: 0, victims: new Map(), spells: new Set() }; o.amount += r.amount; o.hits += r.hits; o.spells.add(r.spell); o.victims.set(r.victim, (o.victims.get(r.victim) || 0) + r.amount); by.set(r.culprit, o); }
+  const all = (S.D.ff || []).filter(inPull);
+  const tot = new Map(); for (const r of all) tot.set(r.spell, (tot.get(r.spell) || 0) + r.amount);
+  for (const k of [...S.ffSel]) if (!tot.has(k)) S.ffSel.delete(k);
+  const sel = S.ffSel.size ? S.ffSel : null;
+  $('ffsel').innerHTML = tot.size > 1 || sel ? [...tot].sort((x, y) => y[1] - x[1]).map(([k, v]) => abBtn(k, v, 'ffb', S.ffSel)).join('') + (sel ? '<button class="abtn clr" data-ffclr="1">Alle zeigen</button>' : '') : '';
+  const rows = all.filter(r => !sel || sel.has(r.spell));
+  const by = new Map();
+  for (const r of rows) { const o = by.get(r.culprit) || { player: r.culprit, amount: 0, hits: 0, victims: new Map(), spells: new Map() };
+    o.amount += r.amount; o.hits += r.hits; const s = o.spells.get(r.spell) || { amount: 0, hits: 0 }; s.amount += r.amount; s.hits += r.hits; o.spells.set(r.spell, s);
+    const v = o.victims.get(r.victim) || new Map(); v.set(r.spell, (v.get(r.spell) || 0) + r.amount); o.victims.set(r.victim, v); by.set(r.culprit, o); }
+  const spMax = new Map(); for (const o of by.values()) for (const [k, s] of o.spells) spMax.set(k, Math.max(spMax.get(k) || 0, s.amount));
+  const col = (k) => abInfo(k).col || 'var(--acc)';
   const l = sorted('ff', [...by.values()].map(o => ({ ...o, n: o.victims.size })), (a, b) => b.amount - a.amount);
-  $('t_ff').innerHTML = head('ff', [['Verursacher', 'player'], ['Schaden', 'amount', 1], ['Treffer', 'hits', 1], ['Spieler', 'n', 1], ['Mechanik', null], ['Am meisten getroffen', null]]) + '<tbody>' +
-    (l.map(o => prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}</td><td class="n">${o.hits}</td><td class="n">${o.n}</td><td>${[...o.spells].map(x => link(x)).join(' ')}</td><td class="muted">${[...o.victims].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([v, a]) => esc(v) + ' ' + fmt(a)).join('<br>')}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Kein Friendly Fire.</td></tr>') + '</tbody>';
+  $('t_ff').innerHTML = head('ff', [['Verursacher', 'player'], [sel ? 'Schaden der Auswahl' : 'Schaden', 'amount', 1], ['Treffer', 'hits', 1], ['Spieler', 'n', 1], ['Mechanik', null], ['Am meisten getroffen', null]]) + '<tbody>' +
+    (l.map(o => {
+      const mech = [...o.spells].sort((x, y) => y[1].amount - x[1].amount).map(([k, s]) => { const w = Math.round(100 * s.amount / (spMax.get(k) || s.amount));
+        return `<div class="ta"><span class="tn">${abLink(k)}</span><span class="tv">${fmt(s.amount)}</span><span class="tb" data-tip="${esc(`${s.hits} Treffer · ${w} % vom höchsten Wert bei ${k} (${fmt(spMax.get(k) || s.amount)})`)}"><i style="width:${w}%"></i></span></div>`; }).join('');
+      const vic = [...o.victims].map(([v, m]) => [v, m, [...m.values()].reduce((s, x) => s + x, 0)]).sort((x, y) => y[2] - x[2]);
+      const vmax = vic.length ? vic[0][2] : 1;
+      const vh = vic.slice(0, 3).map(([v, m, t]) => { const parts = [...m].sort((x, y) => y[1] - x[1]);
+        return `<div class="ta"><span class="tn" style="color:${clsOf(v) || 'inherit'}">${esc(v)}${(sel ? sel.size : tot.size) > 1 ? ' ' + parts.map(([k]) => { const ic = abInfo(k).ic; return ic ? `<img class="mi" src="https://wow.zamimg.com/images/wow/icons/small/${ic}.jpg" alt="${esc(k)}">` : ''; }).join('') : ''}</span><span class="tv">${fmt(t)}</span>` +
+          `<span class="tb seg" data-tip="${esc(v + ': ' + parts.map(([k, x]) => `${k} ${fmt(x)}`).join(', '))}" style="width:${Math.round(100 * t / vmax)}%">${parts.map(([k, x]) => `<i style="width:${100 * x / t}%;background:${col(k)}"></i>`).join('')}</span></div>`; }).join('');
+      return prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}</td><td class="n">${o.hits}</td><td class="n">${o.n}${o.n > 3 ? ` <span class="muted small" data-tip="${esc(vic.slice(3).map(([v, , t]) => v + ' ' + fmt(t)).join('\n'))}">+${o.n - 3}</span>` : ''}</td><td><div class="topab one">${mech}</div></td><td><div class="topab one">${vh}</div></td></tr>`; }).join('') || '<tr><td colspan="6" class="muted">Kein Friendly Fire.</td></tr>') + '</tbody>';
 };
 const HIDE_DEBUFF = new Set(['Stormstrike']);
 const mmss = (s) => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -645,13 +668,15 @@ function start(st) {
   S.gearP.then(() => { if (tab === 'overview') draw(); }).catch(() => {});
 }
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-sort],[data-go],[data-cdp],[data-ccp],[data-death],[data-gp],[data-raid],[data-hp],[data-avb],[data-avclr],.tab');
+  const t = e.target.closest('[data-sort],[data-go],[data-cdp],[data-ccp],[data-death],[data-gp],[data-raid],[data-hp],[data-avb],[data-avclr],[data-ffb],[data-ffclr],.tab');
   const row = e.target.closest('tr[data-hl]');
   if (row) { const p = row.dataset.hl; if (!t) { S.hl = S.hl === p ? null : p; return draw(); } S.hl = p; }
   if (!t) return;
   if (t.dataset.raid) return openRaid(t.dataset.raid);
   if (t.dataset.avb) { const k = t.dataset.avb; S.avSel.has(k) ? S.avSel.delete(k) : S.avSel.add(k); return draw(); }
   if (t.dataset.avclr) { S.avSel.clear(); return draw(); }
+  if (t.dataset.ffb) { const k = t.dataset.ffb; S.ffSel.has(k) ? S.ffSel.delete(k) : S.ffSel.add(k); return draw(); }
+  if (t.dataset.ffclr) { S.ffSel.clear(); return draw(); }
   if (t.dataset.hp) { S.hp = t.dataset.hp; S.hl = t.dataset.hp; return draw(); }
   if (t.classList.contains('tab')) { tab = t.dataset.tab; return draw(); }
   if (t.dataset.sort) { e.preventDefault(); const n = t.dataset.sort, f = t.dataset.field, cur = S.sort[n]; S.sort[n] = { field: f, dir: cur && cur.field === f ? (cur.dir === 'desc' ? 'asc' : 'desc') : (t.dataset.num === '1' ? 'desc' : 'asc') }; return draw(); }
