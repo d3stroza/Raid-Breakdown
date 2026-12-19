@@ -576,11 +576,11 @@ DRAW.tanks = () => {
     rows.map(r => prow(r.player) + `<td>${esc(r.player)}</td><td class="n">${fmt(r.swings)}</td><td class="n">${r.avoid} %</td><td class="n">${r.mitig} %</td><td class="n">${fmt(r.dodge)}</td><td class="n">${fmt(r.parry)}</td><td class="n">${fmt(r.miss)}</td><td class="n">${fmt(r.block)}</td><td class="n ${r.crush ? 'bad' : ''}">${fmt(r.crush)}</td><td class="n">${fmt(r.melee)}</td><td class="n">${fmt(r.taken)}</td></tr>`).join('') + '</tbody>';
   // death risk
   const de = (n, d) => Number(n).toLocaleString('de-DE', { maximumFractionDigits: d });
-  const rk = sorted('rk', S.D.tankrisk.filter(inPull), (x, y) => y.per10 - x.per10);
-  $('t_tankrisk').innerHTML = head('rk', [['Tank', 'tank'], ['Max HP', 'maxhp', 1], ['Crush', 'crushpct', 1], ['Crit', 'critpct', 1], ['Block', 'blockpct', 1], ['Ø Treffer', 'avghit', 1], ['Max Treffer', 'maxhitpct', 1], ['Max 3 s', 'max3', 1], ['≥ 75 % HP', 'w75', 1], ['Tödlich / 3 s', 'm100', 1], ['Tödlich / 10 min', 'per10', 1], ['Tode', 'deaths', 1]]) + '<tbody>' +
+  const rk = sorted('rk', S.D.tankrisk.filter(inPull), (x, y) => y.m100 - x.m100);
+  $('t_tankrisk').innerHTML = head('rk', [['Tank', 'tank'], ['Max HP', 'maxhp', 1], ['Crush', 'crushpct', 1], ['Crit', 'critpct', 1], ['Block', 'blockpct', 1], ['Ø Treffer', 'avghit', 1], ['Max Treffer', 'maxhitpct', 1], ['≥ 75 % HP', 'w75', 1], ['Tödlich / 3 s', 'm100', 1], ['Tode', 'deaths', 1]]) + '<tbody>' +
     (rk.map(r => prow(r.tank) + `<td>${esc(r.tank)}</td><td class="n">${fmt(r.maxhp)}</td><td class="n ${r.crushpct >= 5 ? 'bad' : r.crushpct >= 2 ? 'warn' : ''}">${de(r.crushpct, 1)} %</td><td class="n">${de(r.critpct, 1)} %</td><td class="n">${de(r.blockpct, 0)} %</td><td class="n">${fmt(r.avghit)}</td>` +
-      `<td class="n" title="${fmt(r.maxhit)} Schaden">${r.maxhitpct} % HP</td><td class="n ${r.max3 >= 100 ? 'bad' : r.max3 >= 75 ? 'warn' : ''}">${r.max3} % HP</td><td class="n" title="${esc(`≥ 50 % HP: ${de(r.w50, 2)} % · ≥ 100 % HP: ${de(r.w100, 2)} % von ${fmt(r.windows)} Fenstern`)}">${de(r.w75, 2)} %</td>` +
-      `<td class="n" title="Modell ≥ 75 % HP in 3 s: ${de(r.m75, 2)} %">${de(r.m100, 2)} %</td><td class="n ${r.per10 >= 50 ? 'bad' : r.per10 >= 20 ? 'warn' : 'ok'}">${de(r.per10, 0)} %</td><td class="n ${r.deaths ? '' : 'muted'}">${r.deaths}</td></tr>`).join('') || '<tr><td class="muted" colspan="12">In diesem Pull hat kein Tank Melee abbekommen.</td></tr>') + '</tbody>';
+      `<td class="n" title="${fmt(r.maxhit)} Schaden">${r.maxhitpct} % HP</td><td class="n" title="${esc(`≥ 50 % HP: ${de(r.w50, 2)} % · ≥ 100 % HP: ${de(r.w100, 2)} % von ${fmt(r.windows)} Fenstern`)}">${de(r.w75, 2)} %</td>` +
+      `<td class="n" title="Modell ≥ 75 % HP in 3 s: ${de(r.m75, 2)} %">${de(r.m100, 2)} %</td><td class="n ${r.deaths ? '' : 'muted'}">${r.deaths}</td></tr>`).join('') || '<tr><td class="muted" colspan="10">In diesem Pull hat kein Tank Melee abbekommen.</td></tr>') + '</tbody>';
   // comparison on the same hits
   const tc = S.D.tankcmp.filter(inPull), tot = new Map(); for (const r of tc) tot.set(r.tank, (tot.get(r.tank) || 0) + r.attempts);
   const tanks = [...tot.keys()].sort((a, b) => tot.get(b) - tot.get(a)).slice(0, 2);
@@ -886,7 +886,7 @@ document.addEventListener('change', (e) => {
 $('pick').onclick = () => $('file').click();
 $('saveraid').onclick = saveRaid;
 // feedback: opens a prefilled GitHub issue with what the person is looking at
-$('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '', '---', `Raid: ${S.raid || (S.own ? 'eigener Log' : '–')}`, `Tab: ${typeof tab !== 'undefined' ? tab : '–'}`, `Pull: ${S.D ? pullLabel(S.pull) : '–'}`, `Spieler: ${S.hl || '–'}`, `Seite: ${location.href}`, `Version: Beta 1.5`].join('\n');
+$('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '', '---', `Raid: ${S.raid || (S.own ? 'eigener Log' : '–')}`, `Tab: ${typeof tab !== 'undefined' ? tab : '–'}`, `Pull: ${S.D ? pullLabel(S.pull) : '–'}`, `Spieler: ${S.hl || '–'}`, `Seite: ${location.href}`, `Version: Beta 1.6`].join('\n');
   e.currentTarget.href = 'https://github.com/d3stroza/Raid-Breakdown/issues/new?labels=feedback&title=' + encodeURIComponent('Feedback: ') + '&body=' + encodeURIComponent(body); };
 $('back').onclick = () => { $('app').hidden = true; $('start').hidden = false; history.replaceState(null, '', location.pathname); };
 $('sharebtn').onclick = async () => { const b = $('sharebtn'); try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link kopiert ✓'; } catch (e) { prompt('Link zum Kopieren:', location.href); } setTimeout(() => { b.textContent = 'Link kopieren'; }, 1800); };

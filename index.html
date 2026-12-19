@@ -12,7 +12,7 @@
 <div class="rb">
   <header>
     <h1>Raid Breakdown <span class="muted">· WoW Forever</span></h1>
-    <span class="hdr-r"><a class="ver fbk" id="fb" href="https://github.com/d3stroza/Raid-Breakdown/issues/new" target="_blank" rel="noopener" title="Fehler oder Idee melden (öffnet GitHub, kostenloses Konto nötig)">Feedback</a> <a class="ver" href="changelog.html" title="Was ist neu?">Beta 1.5</a></span>
+    <span class="hdr-r"><a class="ver fbk" id="fb" href="https://github.com/d3stroza/Raid-Breakdown/issues/new" target="_blank" rel="noopener" title="Fehler oder Idee melden (öffnet GitHub, kostenloses Konto nötig)">Feedback</a> <a class="ver" href="changelog.html" title="Was ist neu?">Beta 1.6</a></span>
   </header>
 
   <div id="start" class="startgrid">
@@ -144,16 +144,14 @@
         <p class="note">Nahkampfschläge von Gegnern auf die Tanks. Avoid = Dodge + Parry + Miss, dazu Blocks. Crushing Blows sollten nahe 0 sein.</p>
         <div class="wrap"><table id="t_tank"></table></div>
         <h3>Sterberisiko</h3>
-        <p class="note">Schaden in jedem 3-Sekunden-Fenster mit Melee auf dem Tank, gemessen an seiner Max HP. Modell: dieselben Fenster aus den eigenen Ergebnissen des Tanks (Ausweichen, Treffer, Block, Crit, Crushing Blow, Spells) zufällig neu zusammengesetzt, damit auch seltene Kombinationen mit ihrer echten Chance zählen. „Tödlich“ = mehr als die Max HP in 3 s ohne Heilung. Pro 10 min = Chance auf mindestens einen solchen Spike in 10 Minuten Tanking. Spalten: Max Treffer und Max 3 s in % der Max HP, ≥ 75 % HP = Anteil der Fenster mit so viel Schaden, Tödlich = Modell. Tanks auf anderen Bossen oder Phasen sind nicht direkt vergleichbar.</p>
+        <p class="note">Schaden in jedem 3-Sekunden-Fenster mit Melee auf dem Tank, gemessen an seiner Max HP. Modell: dieselben Fenster aus den eigenen Ergebnissen des Tanks (Ausweichen, Treffer, Block, Crit, Crushing Blow, Spells) zufällig neu zusammengesetzt, damit auch seltene Kombinationen mit ihrer echten Chance zählen. „Tödlich“ = mehr als die Max HP in 3 s ohne Heilung. Spalten: Max Treffer in % der Max HP, ≥ 75 % HP = Anteil der Fenster mit so viel Schaden, Tödlich = Modell. Tanks auf anderen Bossen oder Phasen sind nicht direkt vergleichbar.</p>
         <div class="wrap"><table id="t_tankrisk"></table></div>
-      </div>
-      <div class="card">
-        <h2>Tanks im Vergleich</h2>
+        <h2 class="sub2">Tanks im Vergleich</h2>
         <p class="note">Nur Treffer, die beide Tanks von derselben Quelle mit derselben Fähigkeit bekommen haben (mindestens 5 Angriffe je Tank), auf Boss-Pulls. Ø pro Angriff = Schaden geteilt durch alle Angriffe, auch die ausgewichenen. Absorbs fremder Shields sind wieder draufgerechnet; Auren wie Thorns zählen nicht. Rot = der erste Tank nimmt deutlich mehr, grün = deutlich weniger. Gesamtzahl nach Anzahl der Angriffe gewichtet.</p>
         <p class="lead" id="tc_sum"></p>
         <div class="wrap"><table id="t_tankcmp"></table></div>
       </div>
-      <div class="card tswap">
+      <div class="card">
         <h2>Tankswaps</h2>
         <p class="note">Wie schnell kam der Taunt nach einer Mechanik, die einen Tankswap verlangt? Gemessen ab dem Moment, in dem der Tank den Debuff mit der eingestellten Stack-Zahl bekommt (Crystal Breaker: ab dem Debuff Jagged Wounds), bei Arcane Orb ab dem Ende des Casts – ein Taunt schon während des Casts zählt als 0 s. Erwartet wird ein Taunt des anderen Tanks, beim Nachtaunten (Charged Shot = Threat-Reset) des getroffenen Tanks selbst. Gezählt wird nur, wenn sein Taunt in dem Moment bereit war (Taunt/Growl 8 s, Judgement mit Seal of Fury 10 s). Kein Taunt innerhalb von 30 s = verpasst.</p>
         <p class="lead" id="ts_sum"></p>
