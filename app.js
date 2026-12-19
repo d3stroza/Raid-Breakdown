@@ -131,8 +131,8 @@ function iconHead(name, label) {
 }
 // ---------- tabs ----------
 const DRAW = {};
-const AREAS = [['cons', 'Consumables'], ['elix', 'Elixiere'], ['cd', 'Potions & CDs'], ['gear', 'Gear'], ['cc', 'Interrupts'], ['dmg', 'Schaden'], ['death', 'Tode'], ['act', 'Activity'], ['tank', 'Tanking']];
-const AREA_GO = { cons: 'consumables', elix: 'consumables', cd: 'cooldowns', gear: 'gear', cc: 'cc', dmg: 'damage', death: 'deaths', act: 'overview', tank: 'debuffs' };
+const AREAS = [['cons', 'Consumables'], ['elix', 'Elixiere'], ['cd', 'Potions & CDs'], ['gear', 'Gear'], ['cc', 'Interrupts'], ['dmg', 'Schaden'], ['death', 'Tode'], ['act', 'Activity'], ['tank', 'Tanking'], ['debuff', 'Debuffs'], ['heal', 'Heilung']];
+const AREA_GO = { cons: 'consumables', elix: 'consumables', cd: 'cooldowns', gear: 'gear', cc: 'cc', dmg: 'damage', death: 'deaths', act: 'overview', tank: 'debuffs', debuff: 'debuffs', heal: 'healers' };
 const median = (l) => { const s = [...l].sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0; };
 // remarks compared with the rest of the raid, over all boss pulls of the night
 function playFlags() {
@@ -167,6 +167,24 @@ function playFlags() {
   for (const p of S.D.pulls.filter(p => p.kind === 'boss' && p.act !== 0)) { const r = S.D.debuffs.find(x => x.pull === p.pull && x.debuff === 'Sunder Armor'); if (!r || !r.by || !r.by[0]) continue;
     const o = slow.get(r.by[0][0]) || { n: 0, slow: [] }; o.n++; if (r.five == null || r.five > 6) o.slow.push(r.five == null ? 'nie' : fmt(r.five) + ' s'); slow.set(r.by[0][0], o); }
   for (const [p, o] of slow) if (o.slow.length) out.push({ player: p, area: 'tank', sub: o.slow.length * 3 < o.n, text: `Sunder Armor langsamer als 6 s auf 5 Stacks: ${o.slow.length} von ${o.n} Boss-Pulls (${o.slow.slice(0, 6).join(', ')}${o.slow.length > 6 ? ', …' : ''})` });
+  // required debuffs below 85 % uptime: on the main debuffer of the night (groups count together)
+  const REQ = [['Sunder Armor (5 Stacks)', ['Sunder Armor', 'Sundered Armor'], true], ['Curse of the Elements', ['Curse of the Elements']], ['Faerie Fire', ['Faerie Fire', 'Faerie Fire (Feral)']],
+    ['Demoralizing Shout', ['Demoralizing Shout', 'Demoralizing Roar']], ['Thunder Clap', ['Thunder Clap']], ['Judgement of Wisdom', ['Judgement of Wisdom']], ['Judgement of Light', ['Judgement of Light']], ['Judgement of the Crusader', ['Judgement of the Crusader']]];
+  for (const [lab, names, five] of REQ) {
+    const rows = S.D.debuffs.filter(r => r.pull === NIGHT && names.includes(r.debuff)); if (!rows.length) continue;
+    const up = Math.max(...rows.map(r => five ? (r.full ?? 0) : r.up)); if (up >= 85) continue;
+    const by = new Map(); for (const r of rows) for (const [p, c] of r.by || []) by.set(p, (by.get(p) || 0) + c);
+    const main = [...by].sort((x, y) => y[1] - x[1])[0]; if (!main) continue;
+    out.push({ player: main[0], area: 'debuff', sub: up >= 70, text: `${lab}: nur ${up} % Uptime auf Bossen (Haupt-Debuffer, Ziel 85 %)` });
+  }
+  // overheal per healing spell, limit by kind of spell (at least 10 heals, shields not counted)
+  const OH_HOT = ['Rejuvenation', 'Renew', 'Regrowth', 'Riptide', 'Chain Heal', 'Prayer of Healing', 'Tranquility', 'Lifebloom', 'Circle of Healing'];
+  const OH_BIG = ['Greater Heal', 'Heal', 'Holy Light', 'Healing Wave', 'Healing Touch'], OH_FAST = ['Flash Heal', 'Flash of Light', 'Lesser Healing Wave', 'Holy Shock'];
+  for (const h of (S.D.heal || []).filter(x => x.pull === NIGHT)) for (const [sp, eff, over, abs, hits] of h.spells || []) {
+    if (hits < 10 || eff + over <= 0 || !(OH_BIG.includes(sp) || OH_FAST.includes(sp) || OH_HOT.includes(sp))) continue; // only spells the healer casts, no procs
+    const lim = OH_BIG.includes(sp) ? 40 : OH_FAST.includes(sp) ? 50 : 65, pct = Math.round(100 * over / (eff + over));
+    if (pct >= lim) out.push({ player: h.player, area: 'heal', sub: pct < lim + 10, text: `Viel Overheal bei ${sp}: ${pct} % (Grenze für diese Art Spell ${lim} %)` });
+  }
   // no potion or rune on boss kills
   const kills = new Set(S.D.pulls.filter(p => p.kind === 'boss' && p.kill).map(p => p.pull));
   if (kills.size) for (const r of night) { const l = S.D.perf.filter(x => x.player === r.player && kills.has(x.pull)); const none = l.filter(x => !x.pots).length;

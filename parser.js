@@ -53,7 +53,7 @@ const STUNS = new Set(['Kidney Shot', 'Cheap Shot', 'Hammer of Justice', 'Concus
 const CC_SPELLS = new Set(['Kidney Shot','Cheap Shot','Hammer of Justice','Concussion Blow','War Stomp','Intercept Stun','Intercept','Death Coil','Blind','Gouge',
   'Bash','Pounce','Intimidation','Scatter Shot','Repentance','Howl of Terror','Psychic Scream','Holy Wrath','Shadowfury','Feral Charge Effect',
   'Improved Concussive Shot','Blackout','Hibernate','Polymorph','Sap','Freezing Trap Effect','Shackle Undead','Banish','Fear','Seduction','Entangling Roots']);
-const TRACK_DEBUFFS = new Set(['Sunder Armor','Demoralizing Shout','Demoralizing Roar','Thunder Clap','Faerie Fire','Faerie Fire (Feral)','Curse of the Elements',
+const TRACK_DEBUFFS = new Set(['Sunder Armor','Sundered Armor','Demoralizing Shout','Demoralizing Roar','Thunder Clap','Faerie Fire','Faerie Fire (Feral)','Curse of the Elements',
   'Curse of Recklessness','Curse of Shadow','Expose Armor','Judgement of Wisdom','Judgement of Light','Judgement of the Crusader','Shadow Weaving',
   'Improved Scorch','Fire Vulnerability',"Winter's Chill","Hunter's Mark",'Insect Swarm']);
 const CD_SECS = { 'Death Wish': 180, 'Recklessness': 1800, 'Blood Fury': 120, 'Berserking': 180, 'Stoneform': 180, 'Perception': 180, 'Innervate': 360,
@@ -314,6 +314,8 @@ function presence(times, end) {
 }
 const overlap = (iv, win) => { let t = 0; for (const [a, b] of iv) for (const [c, d] of win) t += Math.max(0, Math.min(b, d) - Math.max(a, c)); return t; };
 // debuff uptime on one or more targets, each only inside its own time windows
+// Sunder Armor; in future Sunder and Expose Armor may both apply "Sundered Armor"
+const SUNDER = new Set(['Sunder Armor', 'Sundered Armor']);
 function uptimeW(debuffs, wins, ref) {
   const per = new Map(); for (const d of debuffs) if (wins.has(d[1])) listOf(per, d[2]).push(d);
   const total = [...wins.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0);
@@ -328,14 +330,14 @@ function uptimeW(debuffs, wins, ref) {
         if (e === 'SPELL_AURA_APPLIED') { if (on === null) on = tt; stacks = 1; }
         else if ((e === 'SPELL_AURA_APPLIED_DOSE' || e === 'SPELL_AURA_REMOVED_DOSE') && st) stacks = st;
         else if (e === 'SPELL_AURA_REMOVED') { if (on !== null) { ion.push([on, tt]); on = null; } stacks = 0; }
-        if (n === 'Sunder Armor') { if (stacks >= 5 && fullOn === null) { fullOn = tt; const r = Math.max(tt - ref, 0); if (five === null || r < five) five = r; } if (stacks < 5 && fullOn !== null) { ifull.push([fullOn, tt]); fullOn = null; } }
+        if (SUNDER.has(n)) { if (stacks >= 5 && fullOn === null) { fullOn = tt; const r = Math.max(tt - ref, 0); if (five === null || r < five) five = r; } if (stacks < 5 && fullOn !== null) { ifull.push([fullOn, tt]); fullOn = null; } }
       }
       if (on !== null) ion.push([on, end]); if (fullOn !== null) ifull.push([fullOn, end]);
       tot += overlap(ion, win); full += overlap(ifull, win);
       const f = Math.max(l[0][0] - ref, 0); if (first === null || f < first) first = f;
     }
     const d = Math.max(total, 1);
-    res[n] = { up: Math.round(100 * tot / d), first: Math.round(first * 10) / 10, by }; if (n === 'Sunder Armor') { res[n].full = Math.round(100 * full / d); res[n].five = five == null ? null : Math.round(five * 10) / 10; }
+    res[n] = { up: Math.round(100 * tot / d), first: Math.round(first * 10) / 10, by }; if (SUNDER.has(n)) { res[n].full = Math.round(100 * full / d); res[n].five = five == null ? null : Math.round(five * 10) / 10; }
   }
   return res;
 }
@@ -496,7 +498,7 @@ function rowsOut(A, pulls) {
   const durs = new Map(pulls.map(p => [String(p.id), p.actDur ?? p.dur])); const bt = bossPulls.reduce((a, p) => a + (p.actDur ?? p.dur), 0) || 1;
   const acc = new Map();
   for (const r of out.debuffs) if (bossIds.has(r.pull)) { const a = acc.get(r.debuff) || [0, 0, {}]; a[0] += r.up * durs.get(r.pull); a[1] += (r.full || 0) * durs.get(r.pull); for (const [pl, c] of r.by || []) a[2][pl] = (a[2][pl] || 0) + c; acc.set(r.debuff, a); }
-  for (const [n, a] of acc) out.debuffs.push({ pull: NIGHT, debuff: n, up: Math.round(a[0] / bt), full: n === 'Sunder Armor' ? Math.round(a[1] / bt) : null, first: null, by: Object.entries(a[2]).sort((x, y) => y[1] - x[1]) });
+  for (const [n, a] of acc) out.debuffs.push({ pull: NIGHT, debuff: n, up: Math.round(a[0] / bt), full: SUNDER.has(n) ? Math.round(a[1] / bt) : null, first: null, by: Object.entries(a[2]).sort((x, y) => y[1] - x[1]) });
   const tk = new Map();
   for (const r of out.tank) if (bossIds.has(r.pull) && r.role === 'Tank') { const c = tk.get(r.player) || {}; for (const k of ['swings', 'hits', 'dodge', 'parry', 'miss', 'block', 'crush', 'melee', 'blocked', 'taken']) c[k] = (c[k] || 0) + r[k]; tk.set(r.player, c); }
   for (const [pl, c] of tk) out.tank.push({ pull: NIGHT, player: pl, role: 'Tank', ...c, avoid: c.swings ? Math.round(100 * (c.dodge + c.parry + c.miss) / c.swings) : 0, mitig: c.swings ? Math.round(100 * (c.dodge + c.parry + c.miss + c.block) / c.swings) : 0 });
