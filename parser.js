@@ -216,7 +216,7 @@ function analyse(text, progress, CONS) {
         if (ev === 'SWING_DAMAGE' || ev === 'RANGE_DAMAGE') listOf(s.active, who).push(t);
         inc(s.npcTaken, dst, amt); s.npcNames.set(dst, dname); npcLast.set(dst, t);
       }
-      if (cur && isP(src) && isP(dst) && src !== dst && FF_DIRECT.has(ab)) cur.ff.push([src, dst, ab, amt]);
+      if (cur && isP(src) && isP(dst) && src !== dst && FF_DIRECT.has(ab)) cur.ff.push([src, dst, ab, amt, t - cur.start]);
       // boss debuffs that tick on the player with the player as source (Mycosis, Reeking Miasma, ...): Forever spell ids, never the player's own
       const selfMech = ev !== 'SWING_DAMAGE' && src === dst && isP(src) && +p[9] >= 1250000;
       if (isP(dst) && (hostile(sflags) || (ev === 'SPELL_DAMAGE' && !isP(src)) || selfMech)) {
@@ -226,10 +226,10 @@ function analyse(text, progress, CONS) {
         if (ab === 'Freezing Trap') {
           if (ev === 'SPELL_PERIODIC_DAMAGE' || p[9] !== '1294353') key = 'Freezing Trap (Area)';
           else if (trapTrig.get(src) === dst) key = 'Freezing Trap (Trigger)';
-          else { key = 'Freezing Trap (Splash)'; if (cur && trapTrig.has(src)) cur.ff.push([trapTrig.get(src), dst, 'Freezing Trap', amt]); }
+          else { key = 'Freezing Trap (Splash)'; if (cur && trapTrig.has(src)) cur.ff.push([trapTrig.get(src), dst, 'Freezing Trap', amt, t - cur.start]); }
         }
         if (cur && !isP(src) && FF_DMG[ab]) { const m = carriers.get(FF_DMG[ab]) || new Map(); const who = [...m].filter(([, until]) => until >= t - 0.6).map(([g]) => g);
-          if (who.length && !who.includes(dst)) for (const g of who) cur.ff.push([g, dst, ab, amt / who.length]); }
+          if (who.length && !who.includes(dst)) for (const g of who) cur.ff.push([g, dst, ab, amt / who.length, t - cur.start]); }
         let m = s.takenAb.get(dst); if (!m) { m = new Map(); s.takenAb.set(dst, m); } inc(m, key, amt);
         s.abSrc.set(key, sname === 'nil' || selfMech ? (s.abSrc.get(key) || '') : sname);
         let hpp = null;
@@ -540,7 +540,7 @@ function rowsOut(A, pulls) {
   }
   // friendly fire
   out.ff = [];
-  const ffAgg = (pull, list) => { const m = new Map(); for (const [g, v, ab, amt] of list) { if (!P.has(g) || !P.has(v)) continue; const k = nm(g) + '|' + nm(v) + '|' + ab; const o = m.get(k) || { pull, culprit: nm(g), victim: nm(v), spell: ab, amount: 0, hits: 0 }; o.amount += amt; o.hits++; m.set(k, o); }
+  const ffAgg = (pull, list) => { const m = new Map(); for (const [g, v, ab, amt, at] of list) { if (!P.has(g) || !P.has(v)) continue; const k = nm(g) + '|' + nm(v) + '|' + ab; const o = m.get(k) || { pull, culprit: nm(g), victim: nm(v), spell: ab, amount: 0, hits: 0, ...(pull !== NIGHT ? { at: [] } : {}) }; o.amount += amt; o.hits++; if (o.at && at != null) o.at.push([Math.round(at), Math.round(amt)]); m.set(k, o); }
     for (const o of m.values()) out.ff.push({ ...o, amount: Math.round(o.amount) }); };
   for (const p of bossPulls) ffAgg(String(p.id), p.ff);
   ffAgg(NIGHT, bossPulls.flatMap(p => p.ff));

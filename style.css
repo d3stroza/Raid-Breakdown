@@ -167,3 +167,4 @@ tr.prow>td:first-child::before{content:"";display:inline-block;width:14px;height
 #t_ff .mc .tv{font-variant-numeric:tabular-nums}
 #t_ff .mc .tb{height:4px;background:color-mix(in srgb,var(--fg) 8%,transparent);border-radius:2px;overflow:hidden}
 #t_ff .mc .tb i{display:block;height:100%}
+#rbtip .whl{grid-column:1/-1;color:var(--muted);font-size:11px;margin:-1px 0 3px 8px;white-space:normal}#rbtip .whl .wh{display:block}

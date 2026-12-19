@@ -403,9 +403,16 @@ DRAW.ff = () => {
     const v = o.victims.get(r.victim) || new Map(); v.set(r.spell, (v.get(r.spell) || 0) + r.amount); o.victims.set(r.victim, v); by.set(r.culprit, o); }
   const spMax = new Map(); for (const o of by.values()) for (const [k, s] of o.spells) spMax.set(k, Math.max(spMax.get(k) || 0, s.amount));
   const col = (k) => abInfo(k).col || 'var(--acc)';
+  // when and where: per pull rows carry the second of each hit
+  const bpIds = bossIds(), when = new Map();
+  for (const r of (S.D.ff || [])) { if (!r.at || !(S.pull === NIGHT ? bpIds.has(r.pull) : r.pull === S.pull) || (sel && !sel.has(r.spell))) continue;
+    const k = r.culprit + '|' + r.victim; const l = when.get(k) || []; l.push({ pull: r.pull, spell: r.spell, at: r.at }); when.set(k, l); }
+  const whenTxt = (cul, vic, only) => { const l = (when.get(cul + '|' + vic) || []).filter(x => !only || x.spell === only); if (!l.length) return '';
+    const g = new Map(); for (const x of l) { const a = g.get(x.pull) || []; a.push(...x.at); g.set(x.pull, a); }
+    return [...g].sort((x, y) => +x[0] - +y[0]).map(([p, at]) => `<span class="wh">${esc(pullLabel(p))}: ${at.sort((x, y) => x[0] - y[0]).map(([t]) => mmss(t)).join(', ')}</span>`).join(''); };
   // tooltip: everyone hit, with amount and a bar coloured by mechanic
-  const vtip = (title, vm) => { const v = [...vm].map(([n, m]) => [n, m, [...m.values()].reduce((s, x) => s + x, 0)]).sort((x, y) => y[2] - x[2]), mx = v.length ? v[0][2] : 1;
-    return `<div class="tip"><b>${esc(title)}</b><div class="vt">` + v.map(([n, m, t]) => `<span style="color:${clsOf(n) || 'inherit'}">${esc(n)}</span><span class="n">${fmt(t)}</span><span class="vb" style="width:${Math.max(4, Math.round(100 * t / mx))}%">${[...m].map(([k, x]) => `<i style="width:${100 * x / t}%;background:${col(k)}"></i>`).join('')}</span>`).join('') + '</div></div>'; };
+  const vtip = (title, vm, cul, only) => { const v = [...vm].map(([n, m]) => [n, m, [...m.values()].reduce((s, x) => s + x, 0)]).sort((x, y) => y[2] - x[2]), mx = v.length ? v[0][2] : 1;
+    return `<div class="tip"><b>${esc(title)}</b><div class="vt">` + v.map(([n, m, t]) => `<span style="color:${clsOf(n) || 'inherit'}">${esc(n)}</span><span class="n">${fmt(t)}</span><span class="vb" style="width:${Math.max(4, Math.round(100 * t / mx))}%">${[...m].map(([k, x]) => `<i style="width:${100 * x / t}%;background:${col(k)}"></i>`).join('')}</span>` + (cul ? `<span class="whl">${whenTxt(cul, n, only)}</span>` : '')).join('') + '</div></div>'; };
   const l = sorted('ff', [...by.values()].map(o => ({ ...o, n: o.victims.size })), (a, b) => b.amount - a.amount);
   // one column per mechanic: same row height everywhere, mechanics line up
   const mcols = [...tot].sort((x, y) => y[1] - x[1]).map(([k]) => k).filter(k => !sel || sel.has(k));
@@ -413,8 +420,8 @@ DRAW.ff = () => {
     (l.map(o => {
       const cells = mcols.map(k => { const s = o.spells.get(k); if (!s) return '<td class="mcol muted">—</td>'; const w = Math.round(100 * s.amount / (spMax.get(k) || s.amount));
         const vm = new Map(); for (const [v, m] of o.victims) if (m.has(k)) vm.set(v, new Map([[k, m.get(k)]]));
-        return `<td class="mcol hastip">${vtip(`${o.player}: ${k} · ${s.hits} Treffer auf ${vm.size} Spieler`, vm)}<div class="mc"><span class="tv">${fmt(s.amount)}</span><span class="tb"><i style="width:${w}%;background:${col(k)}"></i></span></div></td>`; }).join('');
-      return prow(o.player) + `<td>${esc(o.player)}</td><td class="n"><b>${fmt(o.amount)}</b></td><td class="n">${o.hits}</td><td class="n hastip">${vtip(`${o.player} hat ${o.n} Spieler getroffen`, o.victims)}<span class="dotted">${o.n}</span></td>${cells}</tr>`; }).join('') || `<tr><td colspan="${4 + mcols.length}" class="muted">Kein Friendly Fire.</td></tr>`) + '</tbody>';
+        return `<td class="mcol hastip">${vtip(`${o.player}: ${k} · ${s.hits} Treffer auf ${vm.size} Spieler`, vm, o.player, k)}<div class="mc"><span class="tv">${fmt(s.amount)}</span><span class="tb"><i style="width:${w}%;background:${col(k)}"></i></span></div></td>`; }).join('');
+      return prow(o.player) + `<td>${esc(o.player)}</td><td class="n"><b>${fmt(o.amount)}</b></td><td class="n">${o.hits}</td><td class="n hastip">${vtip(`${o.player} hat ${o.n} Spieler getroffen`, o.victims, o.player)}<span class="dotted">${o.n}</span></td>${cells}</tr>`; }).join('') || `<tr><td colspan="${4 + mcols.length}" class="muted">Kein Friendly Fire.</td></tr>`) + '</tbody>';
 };
 const HIDE_DEBUFF = new Set(['Stormstrike']);
 const mmss = (s) => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
