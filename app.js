@@ -383,17 +383,18 @@ DRAW.ff = () => {
     const v = o.victims.get(r.victim) || new Map(); v.set(r.spell, (v.get(r.spell) || 0) + r.amount); o.victims.set(r.victim, v); by.set(r.culprit, o); }
   const spMax = new Map(); for (const o of by.values()) for (const [k, s] of o.spells) spMax.set(k, Math.max(spMax.get(k) || 0, s.amount));
   const col = (k) => abInfo(k).col || 'var(--acc)';
+  // tooltip: everyone hit, with amount and a bar coloured by mechanic
+  const vtip = (title, vm) => { const v = [...vm].map(([n, m]) => [n, m, [...m.values()].reduce((s, x) => s + x, 0)]).sort((x, y) => y[2] - x[2]), mx = v.length ? v[0][2] : 1;
+    return `<div class="tip"><b>${esc(title)}</b><div class="vt">` + v.map(([n, m, t]) => `<span style="color:${clsOf(n) || 'inherit'}">${esc(n)}</span><span class="n">${fmt(t)}</span><span class="vb" style="width:${Math.max(4, Math.round(100 * t / mx))}%">${[...m].map(([k, x]) => `<i style="width:${100 * x / t}%;background:${col(k)}"></i>`).join('')}</span>`).join('') + '</div></div>'; };
   const l = sorted('ff', [...by.values()].map(o => ({ ...o, n: o.victims.size })), (a, b) => b.amount - a.amount);
-  $('t_ff').innerHTML = head('ff', [['Verursacher', 'player'], [sel ? 'Schaden der Auswahl' : 'Schaden', 'amount', 1], ['Treffer', 'hits', 1], ['Spieler', 'n', 1], ['Mechanik', null], ['Am meisten getroffen', null]]) + '<tbody>' +
+  // one column per mechanic: same row height everywhere, mechanics line up
+  const mcols = [...tot].sort((x, y) => y[1] - x[1]).map(([k]) => k).filter(k => !sel || sel.has(k));
+  $('t_ff').innerHTML = head('ff', [['Verursacher', 'player'], [sel ? 'Schaden der Auswahl' : 'Schaden', 'amount', 1], ['Treffer', 'hits', 1], ['Getroffene Spieler', 'n', 1]]).replace('</tr></thead>', mcols.map(k => `<th class="mcol nosort">${abLink(k)}</th>`).join('') + '</tr></thead>') + '<tbody>' +
     (l.map(o => {
-      const mech = [...o.spells].sort((x, y) => y[1].amount - x[1].amount).map(([k, s]) => { const w = Math.round(100 * s.amount / (spMax.get(k) || s.amount));
-        return `<div class="ta"><span class="tn">${abLink(k)}</span><span class="tv">${fmt(s.amount)}</span><span class="tb" data-tip="${esc(`${s.hits} Treffer · ${w} % vom höchsten Wert bei ${k} (${fmt(spMax.get(k) || s.amount)})`)}"><i style="width:${w}%"></i></span></div>`; }).join('');
-      const vic = [...o.victims].map(([v, m]) => [v, m, [...m.values()].reduce((s, x) => s + x, 0)]).sort((x, y) => y[2] - x[2]);
-      const vmax = vic.length ? vic[0][2] : 1;
-      const vh = vic.slice(0, 3).map(([v, m, t]) => { const parts = [...m].sort((x, y) => y[1] - x[1]);
-        return `<div class="ta"><span class="tn" style="color:${clsOf(v) || 'inherit'}">${esc(v)}${(sel ? sel.size : tot.size) > 1 ? ' ' + parts.map(([k]) => { const ic = abInfo(k).ic; return ic ? `<img class="mi" src="https://wow.zamimg.com/images/wow/icons/small/${ic}.jpg" alt="${esc(k)}">` : ''; }).join('') : ''}</span><span class="tv">${fmt(t)}</span>` +
-          `<span class="tb seg" data-tip="${esc(v + ': ' + parts.map(([k, x]) => `${k} ${fmt(x)}`).join(', '))}" style="width:${Math.round(100 * t / vmax)}%">${parts.map(([k, x]) => `<i style="width:${100 * x / t}%;background:${col(k)}"></i>`).join('')}</span></div>`; }).join('');
-      return prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}</td><td class="n">${o.hits}</td><td class="n">${o.n}${o.n > 3 ? ` <span class="muted small" data-tip="${esc(vic.slice(3).map(([v, , t]) => v + ' ' + fmt(t)).join('\n'))}">+${o.n - 3}</span>` : ''}</td><td><div class="topab one">${mech}</div></td><td><div class="topab one">${vh}</div></td></tr>`; }).join('') || '<tr><td colspan="6" class="muted">Kein Friendly Fire.</td></tr>') + '</tbody>';
+      const cells = mcols.map(k => { const s = o.spells.get(k); if (!s) return '<td class="mcol muted">—</td>'; const w = Math.round(100 * s.amount / (spMax.get(k) || s.amount));
+        const vm = new Map(); for (const [v, m] of o.victims) if (m.has(k)) vm.set(v, new Map([[k, m.get(k)]]));
+        return `<td class="mcol hastip">${vtip(`${o.player}: ${k} · ${s.hits} Treffer auf ${vm.size} Spieler`, vm)}<div class="mc"><span class="tv">${fmt(s.amount)}</span><span class="tb"><i style="width:${w}%;background:${col(k)}"></i></span></div></td>`; }).join('');
+      return prow(o.player) + `<td>${esc(o.player)}</td><td class="n"><b>${fmt(o.amount)}</b></td><td class="n">${o.hits}</td><td class="n hastip">${vtip(`${o.player} hat ${o.n} Spieler getroffen`, o.victims)}<span class="dotted">${o.n}</span></td>${cells}</tr>`; }).join('') || `<tr><td colspan="${4 + mcols.length}" class="muted">Kein Friendly Fire.</td></tr>`) + '</tbody>';
 };
 const HIDE_DEBUFF = new Set(['Stormstrike']);
 const mmss = (s) => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -761,10 +762,10 @@ document.addEventListener('click', (e) => { const b = e.target.closest('[data-om
 (() => {
   const tip = document.createElement('div'); tip.id = 'rbtip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true; document.body.appendChild(tip);
   let cur = null;
-  const src = (el) => el.closest('[title],[data-tip],.flag');
+  const src = (el) => el.closest('[title],[data-tip],.flag,.hastip');
   const show = (el, x, y) => {
     if (el.hasAttribute('title')) { const t = el.getAttribute('title'); el.removeAttribute('title'); if (t) el.dataset.tip = t; }
-    const fl = el.classList.contains('flag') && el.querySelector('.tip');
+    const fl = (el.classList.contains('flag') || el.classList.contains('hastip')) && el.querySelector(':scope > .tip');
     const html = fl ? fl.innerHTML : esc(el.dataset.tip || '');
     if (!html.trim()) return hide();
     cur = el; tip.innerHTML = html; tip.hidden = false; place(x, y);
