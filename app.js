@@ -244,7 +244,13 @@ function strengths(me) {
     const up = Math.max(...rows.map(x => x.up)); if (main && main[0] === me && up >= 95) out.push({ area: 'debuff', go: 'debuffs', text: `${lab}: ${up} % Uptime auf Bossen als Haupt-Debuffer` }); }
   { const sun = S.D.debuffs.filter(x => x.pull === NIGHT && (x.debuff === 'Sunder Armor' || x.debuff === 'Sundered Armor')), full = Math.max(0, ...sun.map(x => x.full ?? 0));
     if (sun.length && full >= 95 && (r.cls === 'WARRIOR' || (r.cls === 'ROGUE' && sun.some(x => x.debuff === 'Sundered Armor')))) out.push({ area: 'debuff', go: 'debuffs', text: `Sunder Armor als Team: 5 Stacks ${full} % der Zeit` }); }
-  { const mx = Math.max(0, ...night.map(x => x.disp || 0)); if (r.disp >= 5 && r.disp === mx) out.push({ area: 'top', go: 'overview', text: `Meiste Dispels im Raid (${r.disp})` }); }
+  { const mx = Math.max(0, ...night.map(x => x.disp || 0)), md = Math.max(0, ...night.filter(x => x.role === 'DPS').map(x => x.disp || 0));
+    if (r.disp >= 5 && r.disp === mx) out.push({ area: 'top', go: 'overview', text: `Meiste Dispels im Raid (${r.disp})` });
+    else if (r.role === 'DPS' && r.disp >= 3 && r.disp === md) out.push({ area: 'top', go: 'overview', text: `Meiste Dispels unter den DPS (${r.disp})` }); }
+  // high activity regardless of the place
+  if (r.act >= 92 && !out.some(x => x.text.startsWith('Höchste Activity'))) out.push({ area: 'top', go: 'overview', text: `Sehr hohe Activity (${r.act} %)` });
+  // single cooldowns and trinkets used on at least 85 % of the possible uses (estimate), Luffa is situational (at least 3 possible)
+  for (const c of S.D.cdUse || []) if (c.player === me && c.possible >= 3 && c.n / c.possible >= 0.85 && c.spell !== 'Luffa') out.push({ area: 'cd', go: 'cooldowns', text: `${c.spell}: ${c.n} von möglichen ${c.possible} Nutzungen` });
   // healers: least overheal; tanks get the swaps above and deaths
   if (r.role === 'Healer') { const oh = (pl) => { let e = 0, o = 0; for (const h of (S.D.heal || []).filter(x => x.pull === NIGHT && x.player === pl)) for (const [, eff, over] of h.spells || []) { e += eff; o += over; } return e + o > 0 ? o / (e + o) : null; };
     const hs = same.map(x => [x.player, oh(x.player)]).filter(x => x[1] != null).sort((a, b) => a[1] - b[1]);

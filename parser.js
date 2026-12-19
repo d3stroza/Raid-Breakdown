@@ -633,6 +633,7 @@ function rowsOut(A, pulls) {
     const ws = bossPulls.filter(p => { const gl = p.gear.get(g); if (!gl) return true; return [gl[12], gl[13]].some(x => x && items.has(x[0])); }).map(p => [p.startT, p.endT]);
     let n = 0, ready = -1e18; for (const [s0, e0] of ws) while (ready <= e0) { const use = Math.max(ready, s0); n++; ready = use + cd[sp]; } return n; };
   for (const [k, n] of [...used].sort()) { const [pl, sp] = k.split('|'); if (!thr.has(sp)) continue; const ps = possibleFor(pl, sp);
+    if (ps) (out.cdUse = out.cdUse || []).push({ player: pl, spell: sp, n, possible: ps });
     if (ps && n / ps < 0.6) out.flags.push({ player: pl, area: 'cd', item: sp, text: `${sp}: ${n} von möglichen ${ps} Nutzungen auf Boss-Pulls` }); }
   const nboss = bossPulls.length;
   for (const r of out.perf) if (r.pull === NIGHT) {
