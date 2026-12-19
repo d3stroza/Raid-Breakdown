@@ -189,10 +189,6 @@ function playFlags() {
     const lim = OH_BIG.includes(sp) ? 40 : OH_FAST.includes(sp) ? 50 : 65, pct = Math.round(100 * over / (eff + over));
     if (pct >= lim) out.push({ player: h.player, area: 'heal', sub: pct < lim + 10, text: `Viel Overheal bei ${sp}: ${pct} % (Grenze für diese Art Spell ${lim} %)` });
   }
-  // no potion or rune on boss kills
-  const kills = new Set(S.D.pulls.filter(p => p.kind === 'boss' && p.kill).map(p => p.pull));
-  if (kills.size) for (const r of night) { const l = S.D.perf.filter(x => x.player === r.player && kills.has(x.pull)); const none = l.filter(x => !x.pots).length;
-    if (l.length && none * 2 >= l.length) out.push({ player: r.player, area: 'cd', sub: none < l.length, text: `Keine Potion/Rune auf ${none} von ${l.length} Boss-Kills` }); }
   return out;
 }
 function allFlags(player) { if (!S.elixFl) S.elixFl = elixirFlags(); if (!S.playFl) S.playFl = playFlags(); return [...S.D.flags.filter(f => f.player === player), ...S.elixFl.filter(f => f.player === player), ...S.playFl.filter(f => f.player === player)]; }
@@ -515,7 +511,7 @@ const TS_DEFAULT = [
   { name: 'Lunar Fire', boss: 'Anara Chillwind', type: 'swap', stacks: 1, on: true },
   { name: 'Umbral Fire', boss: 'Anara Chillwind', type: 'swap', stacks: 1, on: true },
   { name: 'Charged Shot', boss: 'Sylvestris Dusksong', type: 'retaunt', stacks: 1, on: true },
-  { name: 'Crystal Breaker', boss: 'Amethrax', type: 'swap', stacks: 1, on: true },
+  { name: 'Jagged Wounds', boss: 'Amethrax (Crystal Breaker)', type: 'swap', stacks: 1, on: true },
   { name: 'Arcane Orb', boss: "Del'lynar Songwood", type: 'swap', stacks: 1, on: true },
   { name: 'Shadow Strike', boss: 'Sonya Darkhallow', type: 'swap', stacks: 1, on: true }];
 const TS_KEY = 'rb-tankswap', TAUNT_CD = { 'Taunt': 8, 'Growl': 8, 'Judgement': 10, 'Swift Judgement': 60 };
@@ -529,7 +525,7 @@ function tankSwaps() {
     const died = new Map(S.D.deaths.filter(d => d.pull === x.pull).map(d => [d.player, d.t]));
     const stack = new Map(), fired = new Set();
     for (const [t, pl, name, st, kind] of x.ev) {
-      const c = cfg.get(name); if (!c || !tanks.has(pl) || kind === 'REFRESH') continue;
+      const c = cfg.get(name); if (!c || kind === 'START' || !tanks.has(pl) || kind === 'REFRESH') continue;
       const key = pl + '|' + name; let trig = false;
       if (c.type === 'retaunt') trig = kind === 'CAST';
       else if (kind === 'CAST') { const k2 = key + '#cast'; if (!stack.has(k2) || t - stack.get(k2) > 25) { stack.set(k2, t); trig = true; } }
@@ -539,10 +535,13 @@ function tankSwaps() {
       if (!who.length) continue;
       // taunt ready? look at each expected taunter's last taunt before the trigger
       const ready = who.filter(p => { let l = null; for (const [tt, q, sp] of x.taunts) if (q === p && tt < t - 1) l = [tt, TAUNT_CD[sp] || 8]; return !l || l[0] + l[1] <= t; });
-      const resp = x.taunts.filter(([tt, q]) => who.includes(q) && tt >= t - 1 && tt <= t + 30).sort((a, b) => a[0] - b[0])[0];
+      // a cast (Arcane Orb): taunts from the start of the cast count, as 0 s
+      const st0t = kind === 'CAST' ? Math.max(...x.ev.filter(e => e[4] === 'START' && e[2] === name && e[0] <= t && e[0] >= t - 6).map(e => e[0]), -Infinity) : -Infinity;
+      const from = Number.isFinite(st0t) ? st0t : t - 1;
+      const resp = x.taunts.filter(([tt, q]) => who.includes(q) && tt >= from && tt <= t + 30).sort((a, b) => a[0] - b[0])[0];
       const st0 = !ready.length ? 'cd' : !resp ? 'miss' : 'ok';
       // the same mechanic on both tanks at once (raid-wide debuff): no clear swap, not counted
-      const both = c.type === 'swap' && x.ev.some(([t2, p2, n2, s2, k2]) => n2 === name && p2 !== pl && tanks.has(p2) && Math.abs(t2 - t) <= 3 && k2 !== 'REMOVED' && k2 !== 'REFRESH' && s2 >= c.stacks);
+      const both = c.type === 'swap' && x.ev.some(([t2, p2, n2, s2, k2]) => n2 === name && p2 !== pl && tanks.has(p2) && Math.abs(t2 - t) <= 3 && (k2 === 'APPLIED' ? c.stacks <= 1 : k2 === 'APPLIED_DOSE' && s2 === c.stacks));
       if (both) { out.push({ pull: x.pull, t, from: pl, name, type: c.type, by: who.join(' / '), via: '', dt: null, st: 'both' }); continue; }
       out.push({ pull: x.pull, t, from: pl, name, type: c.type, by: resp ? resp[1] : (who.length === 1 ? who[0] : who.join(' / ')), via: resp ? resp[2] : '', dt: resp ? Math.max(0, Math.round((resp[0] - t) * 10) / 10) : null, st: st0 });
     }
@@ -858,7 +857,7 @@ document.addEventListener('change', (e) => {
 $('pick').onclick = () => $('file').click();
 $('saveraid').onclick = saveRaid;
 // feedback: opens a prefilled GitHub issue with what the person is looking at
-$('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '', '---', `Raid: ${S.raid || (S.own ? 'eigener Log' : '–')}`, `Tab: ${typeof tab !== 'undefined' ? tab : '–'}`, `Pull: ${S.D ? pullLabel(S.pull) : '–'}`, `Spieler: ${S.hl || '–'}`, `Seite: ${location.href}`, `Version: Beta 1.1`].join('\n');
+$('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '', '---', `Raid: ${S.raid || (S.own ? 'eigener Log' : '–')}`, `Tab: ${typeof tab !== 'undefined' ? tab : '–'}`, `Pull: ${S.D ? pullLabel(S.pull) : '–'}`, `Spieler: ${S.hl || '–'}`, `Seite: ${location.href}`, `Version: Beta 1.2`].join('\n');
   e.currentTarget.href = 'https://github.com/d3stroza/Raid-Breakdown/issues/new?labels=feedback&title=' + encodeURIComponent('Feedback: ') + '&body=' + encodeURIComponent(body); };
 $('back').onclick = () => { $('app').hidden = true; $('start').hidden = false; history.replaceState(null, '', location.pathname); };
 $('sharebtn').onclick = async () => { const b = $('sharebtn'); try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link kopiert ✓'; } catch (e) { prompt('Link zum Kopieren:', location.href); } setTimeout(() => { b.textContent = 'Link kopieren'; }, 1800); };

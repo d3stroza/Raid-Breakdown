@@ -283,6 +283,8 @@ function analyse(text, progress, CONS) {
     if (cur && cur.kind === 'boss') {
       if (TS_AURAS.has(p[10]) && isP(dst) && ev.startsWith('SPELL_AURA_') && p[12] === 'DEBUFF') cur.tsev.push([t - cur.start, dst, p[10], /^\d+$/.test(p[13] || '') ? +p[13] : (ev === 'SPELL_AURA_REMOVED' ? 0 : 1), ev.slice(11)]);
       if (ev === 'SPELL_CAST_SUCCESS' && TS_CASTS.has(p[10]) && isP(dst) && !isP(src)) cur.tsev.push([t - cur.start, dst, p[10], 1, 'CAST']);
+      // cast start: taunting during the cast is allowed (counts as 0 s)
+      if (ev === 'SPELL_CAST_START' && TS_CASTS.has(p[10]) && !isP(src)) cur.tsev.push([t - cur.start, '', p[10], 0, 'START']);
       if ((ev === 'SPELL_DAMAGE' || ev === 'SPELL_MISSED') && TS_HITS.has(p[10]) && isP(dst) && !isP(src)) cur.tsev.push([t - cur.start, dst, p[10], 1, 'CAST']);
       if (ev === 'SPELL_CAST_SUCCESS' && isP(src) && TAUNTS[p[10]] && (p[10] === 'Taunt' || p[10] === 'Growl' || sealFury.has(src))) cur.taunts.push([t - cur.start, src, p[10]]);
     }
@@ -304,8 +306,8 @@ function activity(times, start, end) {
   return tot;
 }
 // mechanics that can call for a tank swap (which ones count is set on the page) and taunts with cooldown in seconds
-const TS_AURAS = new Set(['Shadow Strike', 'Chilling Blade', 'Pierce Armor', 'Vicious Bite', 'Shrouding Bolt', 'Mycosis', 'Lunar Fire', 'Umbral Fire']);
-const TS_CASTS = new Set(['Charged Shot', 'Arcane Orb']), TS_HITS = new Set(['Crystal Breaker']);
+const TS_AURAS = new Set(['Jagged Wounds', 'Shadow Strike', 'Chilling Blade', 'Pierce Armor', 'Vicious Bite', 'Shrouding Bolt', 'Mycosis', 'Lunar Fire', 'Umbral Fire']);
+const TS_CASTS = new Set(['Charged Shot', 'Arcane Orb']), TS_HITS = new Set();
 const TAUNTS = { 'Taunt': 8, 'Growl': 8, 'Judgement': 10, 'Swift Judgement': 60 };
 // Elder Minderel can only be damaged once Ala'ro is healed to 100 %; Thorns Aura drops at that moment
 const BOSS_ACTIVE = { 'Elder Minderel': 'Thorns Aura' };
@@ -566,7 +568,7 @@ function rowsOut(A, pulls) {
   }
   // friendly fire
   // tank swap raw data per boss pull (evaluated on the page, so the settings there apply)
-  out.tankswap = bossPulls.map(p => ({ pull: String(p.id), ev: p.tsev.filter(e => P.has(e[1])).map(e => [Math.round(e[0] * 10) / 10, nm(e[1]), e[2], e[3], e[4]]), taunts: p.taunts.filter(e => P.has(e[1])).map(e => [Math.round(e[0] * 10) / 10, nm(e[1]), e[2]]) })).filter(x => x.ev.length || x.taunts.length);
+  out.tankswap = bossPulls.map(p => ({ pull: String(p.id), ev: p.tsev.filter(e => e[4] === 'START' || P.has(e[1])).map(e => [Math.round(e[0] * 10) / 10, e[4] === 'START' ? '' : nm(e[1]), e[2], e[3], e[4]]), taunts: p.taunts.filter(e => P.has(e[1])).map(e => [Math.round(e[0] * 10) / 10, nm(e[1]), e[2]]) })).filter(x => x.ev.length || x.taunts.length);
   out.ff = [];
   const ffAgg = (pull, list) => { const m = new Map(); for (const [g, v, ab, amt, at] of list) { if (!P.has(g) || !P.has(v)) continue; const k = nm(g) + '|' + nm(v) + '|' + ab; const o = m.get(k) || { pull, culprit: nm(g), victim: nm(v), spell: ab, amount: 0, hits: 0, ...(pull !== NIGHT ? { at: [] } : {}) }; o.amount += amt; o.hits++; if (o.at && at != null) o.at.push([Math.round(at), Math.round(amt)]); m.set(k, o); }
     for (const o of m.values()) out.ff.push({ ...o, amount: Math.round(o.amount) }); };
@@ -607,8 +609,12 @@ function rowsOut(A, pulls) {
     if (ps && n / ps < 0.6) out.flags.push({ player: pl, area: 'cd', item: sp, text: `${sp}: ${n} von möglichen ${ps} Nutzungen auf Boss-Pulls` }); }
   const nboss = bossPulls.length;
   for (const r of out.perf) if (r.pull === NIGHT) {
-    const pl = r.player, k = (potPulls.get(pl) || new Set()).size;
-    if (k < nboss * 0.6) out.flags.push({ player: pl, area: 'cd', item: 'Potion', text: `Potions nur auf ${k} von ${nboss} Boss-Pulls` });
+    // at least one potion per boss pull; a potion buff already up at the pull (pre-pull, e.g. Potion of Demon Slaying) counts too
+    const pl = r.player, ps = potPulls.get(pl) || new Set();
+    const pre = new Set(out.perf.filter(x => x.player === pl && bossIds.has(x.pull) && /Potion/.test(x.buffs || '')).map(x => x.pull));
+    // pulls shorter than 20 s (instant wipes) don't count
+    const longIds = new Set(bossPulls.filter(p => p.dur >= 20).map(p => String(p.id))), k = new Set([...ps, ...pre].map(String).filter(p => longIds.has(p))).size;
+    if (k < longIds.size) out.flags.push({ player: pl, area: 'cd', item: 'Potion', text: `Potion nur auf ${k} von ${longIds.size} Boss-Pulls (Pre-Pull mit Potion-Buff zählt)` });
     if (r.role === 'Healer') { const pr = possible(120); if ((runeUse.get(pl) || 0) / pr < 0.4) out.flags.push({ player: pl, area: 'cd', item: 'Rune', text: `Demonic/Dark Runes: ${runeUse.get(pl) || 0} von möglichen ${pr} Nutzungen auf Boss-Pulls` }); }
     for (const [f, label] of [['flaskpct', 'Flask'], ['wbpct', 'Weapon Buff'], ['foodpct', 'Food']])
       if (r[f] < 95) out.flags.push({ player: pl, area: 'cons', item: label, text: `${label} nur auf ${r[f]} % der Boss-Pulls` });
