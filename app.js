@@ -89,7 +89,8 @@ function bossIds() { return new Set(S.D.pulls.filter(r => r.kind === 'boss').map
 const inPullEv = (r) => S.pull === NIGHT ? bossIds().has(r.pull) : r.pull === S.pull;
 const pullLabel = (id) => (S.D.pulls.find(r => r.pull === id) || {}).label || id;
 function flags(player, area) { return S.D.flags.filter(f => f.player === player && f.area === area); }
-const flagMark = (l) => l.length ? `<span class="flag">⚠<span class="tip">${esc(l.map(f => f.text).join('\n'))}</span></span>` : '';
+const ftxt = (f) => f.text + (f.list && f.list.length ? `\n${f.listLabel || ''}:\n` + f.list.map(x => '• ' + x).join('\n') : '');
+const flagMark = (l) => l.length ? `<span class="flag">⚠<span class="tip">${esc(l.map(ftxt).join('\n'))}</span></span>` : '';
 const ex = (kind, text) => `<span class="ex ${kind}" title="${esc(text)}">!</span>`;
 function sorted(name, rows, dflt) {
   const st = S.sort[name]; if (!st) return dflt ? rows.sort(dflt) : rows;
@@ -198,7 +199,7 @@ function allFlags(player) { if (!S.elixFl) S.elixFl = elixirFlags(); if (!S.play
 function flagChips(player) {
   const fl = allFlags(player);
   return AREAS.map(([a, label]) => { const l = fl.filter(f => f.area === a); if (!l.length) return ''; const bad = l.some(f => !f.sub);
-    return `<button class="chip ${bad ? 'cbad' : 'csub'}" data-player="${esc(player)}" data-go="${AREA_GO[a]}" data-ccp="${a === 'cc' ? esc(player) : ''}" data-dp="${a === 'death' ? esc(player) : ''}" title="${esc(l.map(f => f.text).join('\n'))}">${label} ${l.length}</button>`; }).join('') +
+    return `<button class="chip ${bad ? 'cbad' : 'csub'}" data-player="${esc(player)}" data-go="${AREA_GO[a]}" data-ccp="${a === 'cc' ? esc(player) : ''}" data-dp="${a === 'death' ? esc(player) : ''}" title="${esc(l.map(ftxt).join('\n'))}">${label} ${l.length}</button>`; }).join('') +
     (a => a)(S.gear ? '' : '<span class="muted small">Gear lädt …</span>');
 }
 // interrupts and stuns as spell icons with count; tooltip lists them
@@ -280,9 +281,9 @@ function drawMe() {
   const lab = Object.fromEntries(AREAS);
   const fl = allFlags(me).slice().sort((a, b) => (!!a.sub - !!b.sub) || ME_ORDER.indexOf(a.area) - ME_ORDER.indexOf(b.area));
   const good = strengths(me), GL = { top: 'Top im Raid', prep: 'Vorbereitung', cd: 'Cooldowns', debuff: 'Debuffs' };
-  const li = (go, label, text, area) => `<li><button class="melink" data-go="${go}" data-player="${esc(me)}" data-ccp="${area === 'cc' ? esc(me) : ''}" data-dp="${area === 'death' ? esc(me) : ''}"><b>${esc(label)}</b> ${esc(text)}</button></li>`;
+  const li = (go, label, text, area, list, ll) => `<li><button class="melink" data-go="${go}" data-player="${esc(me)}" data-ccp="${area === 'cc' ? esc(me) : ''}" data-dp="${area === 'death' ? esc(me) : ''}"><b>${esc(label)}</b> ${esc(text)}</button>${list && list.length ? `<div class="mesub">${esc(ll || '')}:</div><ul class="mesub">${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</li>`;
   $('melist').innerHTML = '<div class="mecols"><div><h4 class="megood">Das lief gut</h4>' + (good.length ? '<ul class="melist">' + good.map(g => li(g.go, GL[g.area], g.text, g.area)).join('') + '</ul>' : '<span class="muted">Diesmal nichts Herausragendes.</span>') + '</div>' +
-    '<div><h4>Baustellen</h4>' + (fl.length ? '<ul class="melist">' + fl.map(f => li(AREA_GO[f.area], lab[f.area] || '', f.text, f.area)).join('') + '</ul>' : '<span class="muted">Nichts gefunden. Sauber gespielt!</span>') + '</div></div>' +
+    '<div><h4>Baustellen</h4>' + (fl.length ? '<ul class="melist">' + fl.map(f => li(AREA_GO[f.area], lab[f.area] || '', f.text, f.area, f.list, f.listLabel)).join('') + '</ul>' : '<span class="muted">Nichts gefunden. Sauber gespielt!</span>') + '</div></div>' +
     (S.gear ? '' : '<span class="muted small">Gear wird noch ausgewertet …</span>');
 }
 document.addEventListener('click', (e) => {
@@ -373,7 +374,7 @@ DRAW.consumables = () => {
   $('t_cons').innerHTML = head('cons', [['Spieler', 'player'], ['Flask', 'flaskpct', 1], ['Food', 'foodpct', 1], ['Alkohol', 'alcpct', 1], ['Weapon Buff', 'wbpct', 1], ['Scrolls', 'scroll'], ...(isOffi() ? [['<span class="coin"></span>Kosten', 'cost', 1]] : []), ...(isOffi() ? [['Auffällig (ganzer Abend)', null]] : [])]) + '<tbody>' +
     rows.map(r => { const fl = flags(r.player, 'cons'); return prow(r.player) + `<td>${esc(r.player)}${flagMark(fl)}</td>` + cell(r.flask, r.flaskpct, 'keine', 'bad') +
       cell(r.food, r.foodpct, 'keins', 'warn') + cell(r.alcohol, r.alcpct, 'keiner', 'muted') + cell(r.weapon, r.wbpct, 'keiner', 'bad') + `<td>${links(r.scroll)}</td>` +
-      (isOffi() ? goldCell(cost(r.player, 'cons')) : '') + (isOffi() ? `<td class="warn">${esc(fl.map(f => f.text).join(' · '))}</td>` : '') + '</tr>'; }).join('') + '</tbody>';
+      (isOffi() ? goldCell(cost(r.player, 'cons')) : '') + (isOffi() ? `<td class="warn">${esc(fl.map(f => f.text + (f.list && f.list.length ? ` (${f.listLabel}: ${f.list.join(', ')})` : '')).join(' · '))}</td>` : '') + '</tr>'; }).join('') + '</tbody>';
   // elixirs by role
   const st = elixirStats(); let html = '';
   for (const role of ROLES) {

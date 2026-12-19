@@ -200,3 +200,4 @@ body:not(.offi) .offionly{display:none}
 .offilogin{margin:18px 0 0;font-size:12px;color:var(--muted)}.offilogin summary{cursor:pointer;width:max-content;opacity:.6}.offilogin summary:hover{opacity:1}.offilogin form{margin-top:8px}
 button.ver{font-family:inherit;font-size:13px;cursor:pointer;background:none}
 #offibar .ver{border-color:var(--ok);color:var(--ok)}
+.mesub{color:var(--muted);font-size:12.5px;margin:2px 0 0}ul.mesub{padding-left:18px;margin:0 0 4px}ul.mesub li{margin:0;list-style:circle}

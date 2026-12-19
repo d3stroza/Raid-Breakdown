@@ -645,7 +645,7 @@ function rowsOut(A, pulls) {
     // pulls shorter than 20 s (instant wipes) don't count
     const longIds = new Set(bossPulls.filter(p => p.dur >= 20).map(p => String(p.id))), k = new Set([...ps, ...pre].map(String).filter(p => longIds.has(p))).size;
     if (k < longIds.size) { const got = new Set([...ps, ...pre].map(String)), miss = [...longIds].filter(id => !got.has(id)).map(id => (out.pulls.find(x => String(x.pull) === id) || {}).label || id);
-      out.flags.push({ player: pl, area: 'cd', item: 'Potion', text: `Potion nur auf ${k} von ${longIds.size} Boss-Pulls (Pre-Pull zählt mit), ohne Potion: ${miss.length > 5 ? miss.slice(0, 4).join(', ') + ` und ${miss.length - 4} weitere` : miss.join(', ')}` }); }
+      out.flags.push({ player: pl, area: 'cd', item: 'Potion', text: `Potion nur auf ${k} von ${longIds.size} Boss-Pulls (Pre-Pull zählt mit)`, list: miss, listLabel: 'Ohne Potion' }); }
     // healers: runes and mana potions only matter when mana is low; count the seconds under 50 % mana while one of them was ready
     if (r.role === 'Healer') { const g = gOf.get(pl), uses = out.events.filter(e => e.player === pl && (e.kind === 'Potion' || e.spell === 'Demonic Rune' || e.spell === 'Dark Rune')).map(e => [pullStart.get(String(e.pull)) + e.t, e.kind === 'Potion' && e.spell !== 'Demonic Rune' && e.spell !== 'Dark Rune' ? 'pot' : 'rune']);
       // walk the time under 50 % mana: every moment a rune or potion was off cooldown and not used within 10 s is one missed use (then it counts as used)
