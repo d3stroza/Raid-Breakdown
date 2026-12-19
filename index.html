@@ -31,11 +31,9 @@
         <div class="progress" id="progress" hidden><div class="bar" id="bar"></div><span id="ptext"></span></div>
       </div>
     </section>
-    <section class="card">
-      <h2>Offi-Ecke</h2>
-      <p class="note">Vergleich über alle Raid-Abende: Trends pro Spieler. Nur mit Passwort.</p>
-      <form id="offiform" class="bar-row"><input type="password" id="offipw" placeholder="Passwort" autocomplete="current-password" aria-label="Offi-Passwort"> <button class="btn" type="submit">Öffnen</button> <span class="bad" id="offierr"></span></form>
-    </section>
+    <details class="offilogin"><summary>Login</summary>
+      <form id="offiform" class="bar-row"><input type="password" id="offipw" placeholder="Passwort" autocomplete="current-password" aria-label="Passwort"> <button class="btn small" type="submit">Öffnen</button> <span class="bad" id="offierr"></span></form>
+    </details>
     <p class="bad" id="err" hidden></p>
   </div>
 
@@ -82,7 +80,7 @@
     <section id="overview" class="card">
       <h2>Leistung pro Spieler</h2>
       <p class="note">Klick auf eine Spaltenüberschrift sortiert. Klick auf Tode oder Interrupts &amp; Stuns springt zu den Details. Spec ist aus den benutzten Fähigkeiten geschätzt. Activity: Anteil der eigenen Lebenszeit, in dem der Spieler beschäftigt war – Casts mit Cast-Zeit vom Start bis zum Ende, sonst 1,5 s pro Aktion; eigene Auto-Attacks und Wand-Schüsse bis zum nächsten Schlag (max. 3,8 s), Ticks kanalisierter Spells, Pet-Angriffe je 1,5 s. HPS = effektive Heilung plus Absorbs.</p>
-      <div class="mebox"><label for="mesel"><b>Meine Baustellen</b></label> <select id="mesel"></select><div id="melist"></div></div>
+      <div class="mebox"><div class="mehead"><b>Mein Abend</b> <span id="mesel"></span></div><div id="melist"></div></div>
       <div class="wrap"><table id="t_overview"></table></div>
     </section>
 

@@ -187,3 +187,14 @@ body:not(.offi) .offionly{display:none}
 .melist{margin:8px 0 0;padding-left:22px}.melist li{margin:3px 0}
 .melink{background:none;border:0;color:var(--fg);text-align:left;cursor:pointer;padding:0;font:inherit}.melink:hover{text-decoration:underline}.melink b{color:var(--muted,#aaa);font-weight:600;margin-right:4px}
 #offirep .chip,#offiboss .chip{cursor:help}
+.mehead{display:flex;align-items:center;gap:10px}
+.mepick{position:relative;display:inline-block}
+.mebtn{background:var(--panel);border:1px solid var(--line);border-radius:6px;color:var(--fg);padding:4px 10px;font:inherit;cursor:pointer}
+.melistbox{position:absolute;z-index:30;top:calc(100% + 4px);left:0;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px;max-height:340px;overflow:auto;min-width:200px;box-shadow:0 6px 20px #0008}
+.melistbox button{display:block;width:100%;text-align:left;background:none;border:0;padding:4px 8px;border-radius:4px;cursor:pointer;font:inherit}
+.melistbox button:hover,.melistbox button[aria-selected=true]{background:#ffffff12}
+.pname{font-weight:600}.pname img{width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.mecols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:6px}
+.mecols h4{margin:4px 0;font-size:13px;color:var(--muted)}.mecols h4.megood{color:var(--ok)}
+@media (max-width:800px){.mecols{grid-template-columns:1fr}}
+.offilogin{margin:18px 0 0;font-size:12px;color:var(--muted)}.offilogin summary{cursor:pointer;width:max-content;opacity:.6}.offilogin summary:hover{opacity:1}.offilogin form{margin-top:8px}

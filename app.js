@@ -212,20 +212,58 @@ function ccIcons(r) {
 }
 // "Meine Baustellen": the three biggest points for one player, neutral wording, for everyone
 const ME_ORDER = ['cons', 'gear', 'elix', 'cd', 'death', 'dmg', 'act', 'cc', 'debuff', 'tank', 'heal'];
+// strengths for one player (whole night, boss pulls): top values in the raid, full preparation, cooldowns used
+function strengths(me) {
+  const night = S.D.perf.filter(r => r.pull === NIGHT), r = night.find(x => x.player === me); if (!r) return [];
+  const out = [], fl = allFlags(me), has = (a) => fl.some(f => f.area === a), same = night.filter(x => x.role === r.role);
+  const rank = (list, key, dir = -1) => list.slice().sort((a, b) => dir * (key(a) - key(b))).findIndex(x => x.player === me) + 1;
+  const RN = { DPS: 'DPS', Healer: 'Heilern', Tank: 'Tanks' };
+  if (r.role === 'DPS' && r.dps > 0) { const k = rank(same, x => x.dps); if (k && k <= 3) out.push({ area: 'top', go: 'overview', text: `Platz ${k} beim DPS im Raid (${fmt(r.dps)})` }); }
+  if (r.role === 'Healer' && r.hps > 0) { const k = rank(same, x => x.hps); if (k && k <= 2) out.push({ area: 'top', go: 'healers', text: `Platz ${k} bei der Heilung (${fmt(r.hps)} HPS)` }); }
+  { const k = rank(same, x => x.act); if (k === 1 && same.length > 1) out.push({ area: 'top', go: 'overview', text: `Höchste Activity unter den ${RN[r.role]} (${r.act} %)` }); }
+  // interrupts incl. late attempts that would still have landed
+  const bp = bossIds(), ccn = new Map(); for (const c of S.D.cc) if (bp.has(c.pull) && c.kind === 'Interrupt') { ccn.set(c.player, (ccn.get(c.player) || 0) + 1); for (const [pl] of c.late || []) ccn.set(pl, (ccn.get(pl) || 0) + 1); }
+  const best = Math.max(0, ...ccn.values()), mine = ccn.get(me) || 0;
+  if (mine >= 3 && mine === best) out.push({ area: 'top', go: 'cc', text: `Meiste Interrupts im Raid (${mine})` });
+  // least avoidable damage (not for tanks), among players with at least half the boss pulls
+  if (r.role !== 'Tank') { const av = new Map(), A = avList(); for (const t of S.D.taken) if (bp.has(t.pull)) { const p = night.find(x => x.player === t.player); if (p && p.role !== 'Tank') av.set(t.player, (av.get(t.player) || 0) + avAmount(t, A[t.ability], p.role)); }
+    const nb = bp.size, pool = night.filter(x => x.role !== 'Tank' && (x.npulls || nb) >= nb / 2);
+    const k = rank(pool, x => av.get(x.player) || 0, 1); if (k && k <= 3 && pool.length > 5) out.push({ area: 'top', go: 'damage', text: `Platz ${k} beim wenigsten vermeidbaren Schaden (${fmt(Math.round(av.get(me) || 0))})` }); }
+  if (r.role === 'Tank') { try { const sw = tankSwaps().filter(x => x.dt != null && x.st !== 'both'), med = (p) => { const l = sw.filter(x => x.by === p).map(x => x.dt).sort((a, b) => a - b); return l.length >= 3 ? l[l.length >> 1] : null; };
+    const tk = same.map(x => [x.player, med(x.player)]).filter(x => x[1] != null).sort((a, b) => a[1] - b[1]);
+    if (tk.length > 1 && tk[0][0] === me) out.push({ area: 'top', go: 'tanks', text: `Schnellste Tankswaps (Median ${fmt(tk[0][1])} s)` }); } catch (e) {} }
+  // preparation
+  if (r.flaskpct === 100 && r.foodpct === 100 && (r.wbpct === 100 || !has('cons')) && !has('cons') && !has('elix')) out.push({ area: 'prep', go: 'consumables', text: 'Consumables komplett: Flask, Food und alle wichtigen Elixiere auf jedem Boss-Pull' });
+  if (S.gear && !has('gear')) out.push({ area: 'prep', go: 'gear', text: 'Gear vorbereitet: alle Enchants drauf, Caps erreicht, keine nutzlosen Trinkets' });
+  if (!has('cd') && (r.pots > 0 || r.cds > 0)) out.push({ area: 'cd', go: 'cooldowns', text: `Potions und Cooldowns gut genutzt (${r.pots} Potions, ${r.cds} CDs)` });
+  return out;
+}
+// player picker in class colours with class icon, like the tables
+function mePicker(names, me) {
+  const it = (n) => { const c = clsOf(n), k = clsKey(n); return `<span class="pname" style="color:${c || 'inherit'}">${k ? `<img src="https://wow.zamimg.com/images/wow/icons/small/classicon_${k.toLowerCase()}.jpg" alt="">` : ''}${esc(n)}</span>`; };
+  return `<div class="mepick"><button class="mebtn" id="mebtn" aria-haspopup="listbox" aria-expanded="false">${me ? it(me) : '<span class="muted">Spieler wählen …</span>'} ▾</button>` +
+    `<div class="melistbox" id="melistbox" role="listbox" hidden>${names.map(n => `<button role="option" data-me="${esc(n)}" aria-selected="${n === me}">${it(n)}</button>`).join('')}</div></div>`;
+}
 function drawMe() {
   const names = S.D.perf.filter(r => r.pull === NIGHT).map(r => r.player).sort((a, b) => a.localeCompare(b));
   let me = S.me; if (me == null) { try { me = localStorage.getItem('rb-me') || ''; } catch (e) { me = ''; } }
   if (!names.includes(me)) me = ''; S.me = me;
-  $('mesel').innerHTML = '<option value="">Spieler wählen …</option>' + names.map(n => `<option${n === me ? ' selected' : ''}>${esc(n)}</option>`).join('');
-  if (!me) { $('melist').innerHTML = '<span class="muted">Wähl deinen Namen, dann stehen hier die drei Punkte mit dem meisten Potential an diesem Abend.</span>'; return; }
-  const fl = allFlags(me).slice().sort((a, b) => (!!a.sub - !!b.sub) || ME_ORDER.indexOf(a.area) - ME_ORDER.indexOf(b.area));
-  const pick = [], seen = new Set(); for (const f of fl) { if (seen.has(f.area)) continue; seen.add(f.area); pick.push(f); if (pick.length === 3) break; }
-  for (const f of fl) { if (pick.length === 3) break; if (!pick.includes(f)) pick.push(f); }
+  $('mesel').innerHTML = mePicker(names, me);
+  if (!me) { $('melist').innerHTML = '<span class="muted">Wähl deinen Namen, dann steht hier, was an diesem Abend gut lief und wo noch Potential liegt.</span>'; return; }
   const lab = Object.fromEntries(AREAS);
-  $('melist').innerHTML = pick.length ? '<ol class="melist">' + pick.map(f => `<li><button class="melink" data-go="${AREA_GO[f.area]}" data-player="${esc(me)}" data-ccp="${f.area === 'cc' ? esc(me) : ''}" data-dp="${f.area === 'death' ? esc(me) : ''}"><b>${esc(lab[f.area] || '')}</b> ${esc(f.text)}</button></li>`).join('') + '</ol>' + (S.gear ? '' : '<span class="muted small">Gear wird noch ausgewertet …</span>')
-    : '<span class="muted">Nichts gefunden. Sauber gespielt!</span>';
+  const fl = allFlags(me).slice().sort((a, b) => (!!a.sub - !!b.sub) || ME_ORDER.indexOf(a.area) - ME_ORDER.indexOf(b.area));
+  const good = strengths(me), GL = { top: 'Top im Raid', prep: 'Vorbereitung', cd: 'Cooldowns' };
+  const li = (go, label, text, area) => `<li><button class="melink" data-go="${go}" data-player="${esc(me)}" data-ccp="${area === 'cc' ? esc(me) : ''}" data-dp="${area === 'death' ? esc(me) : ''}"><b>${esc(label)}</b> ${esc(text)}</button></li>`;
+  $('melist').innerHTML = '<div class="mecols"><div><h4 class="megood">Das lief gut</h4>' + (good.length ? '<ul class="melist">' + good.map(g => li(g.go, GL[g.area], g.text, g.area)).join('') + '</ul>' : '<span class="muted">Diesmal nichts Herausragendes.</span>') + '</div>' +
+    '<div><h4>Baustellen</h4>' + (fl.length ? '<ul class="melist">' + fl.map(f => li(AREA_GO[f.area], lab[f.area] || '', f.text, f.area)).join('') + '</ul>' : '<span class="muted">Nichts gefunden. Sauber gespielt!</span>') + '</div></div>' +
+    (S.gear ? '' : '<span class="muted small">Gear wird noch ausgewertet …</span>');
 }
-$('mesel').onchange = (e) => { S.me = e.target.value; try { localStorage.setItem('rb-me', S.me); } catch (x) {} drawMe(); };
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('#mebtn'), o = e.target.closest('[data-me]'), box = $('melistbox');
+  if (b) { box.hidden = !box.hidden; b.setAttribute('aria-expanded', String(!box.hidden)); return; }
+  if (o) { S.me = o.dataset.me; try { localStorage.setItem('rb-me', S.me); } catch (x) {} drawMe(); return; }
+  if (box && !box.hidden && !e.target.closest('.mepick')) box.hidden = true;
+});
 DRAW.overview = () => {
   drawMe();
   const order = { Tank: 0, DPS: 1, Healer: 2 };
@@ -298,7 +336,7 @@ const weakOk = (o, c) => (c === 'sp' || c === 'fire') && (o.group === 'tank' || 
 function elixirFlags() {
   const keep = S.pull; S.pull = NIGHT; const st = elixirStats(); S.pull = keep; const fl = [];
   for (const o of st.values()) for (const c of o.rel) { const x = o.cols[c];
-    if (x.pct < 95) fl.push({ player: o.player, area: 'elix', item: ELIX[c].name, text: `${ELIX[c].name}-Elixier nur auf ${x.pct} % der Boss-Pulls` });
+    if (x.pct < 95) fl.push({ player: o.player, area: 'elix', item: ELIX[c].name, text: `${ELIX[c].name}${ELIX[c].name.endsWith('Elixier') ? '' : '-Elixier'} nur auf ${x.pct} % der Boss-Pulls` });
     if (x.low && !weakOk(o, c)) fl.push({ player: o.player, area: 'elix', item: ELIX[c].name, sub: true, text: `${ELIX[c].name}: schwächere Version (${x.used.filter(([n]) => ELIX[c].low.includes(n)).map(([n]) => n).join(', ')}) auf ${x.low} Boss-Pulls` }); }
   return fl;
 }
