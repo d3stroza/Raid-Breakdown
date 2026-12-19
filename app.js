@@ -214,11 +214,11 @@ DRAW.overview = () => {
   const rows = sorted('ov', S.D.perf.filter(inPull), (a, b) => order[a.role] - order[b.role] || (b.dps + b.hps) - (a.dps + a.hps));
   const maxd = Math.max(1, ...rows.map(r => r.dps)), maxh = Math.max(1, ...rows.map(r => r.hps));
   const bar = (v, m, c) => `<td class="n barcell"><div class="barfill" style="width:${100 * v / m}%;background:${c}"></div><span>${fmt(v)}</span></td>`;
-  $('t_overview').innerHTML = head('ov', [['Spieler', 'player'], ['Klasse', 'cls'], ['Spec', 'spec'], ['Rolle', 'role'], ['DPS', 'dps', 1], ['HPS', 'hps', 1], ['Taken', 'taken', 1], ['Activity', 'act', 1], ['Tode', 'deaths', 1], ['Potions', 'pots', 1], ['CDs', 'cds', 1], ['Interrupts & Stuns', 'cc', 1], ['Dispels', 'disp', 1], ['Auffälligkeiten', null]]) + '<tbody>' +
+  $('t_overview').innerHTML = head('ov', [['Spieler', 'player'], ['Klasse', 'cls'], ['Spec', 'spec'], ['Rolle', 'role'], ['DPS', 'dps', 1], ['HPS', 'hps', 1], ['Taken', 'taken', 1], ['Activity', 'act', 1], ['Tode', 'deaths', 1], ['Potions', 'pots', 1], ['CDs', 'cds', 1], ['Interrupts & Stuns', 'cc', 1], ['Dispels', 'disp', 1], ...(isOffi() ? [['Auffälligkeiten', null]] : [])]) + '<tbody>' +
     rows.map(r => prow(r.player) + `<td>${esc(r.player)}</td><td class="muted">${r.cls ? r.cls[0] + r.cls.slice(1).toLowerCase() : ''}</td><td class="muted">${esc(r.spec)}</td><td>${r.role}</td>` +
       bar(r.dps, maxd, '#c9a25d') + bar(r.hps, maxh, '#5fbf6a') + `<td class="n">${fmt(r.taken)}</td><td class="n ${r.act < 60 ? 'bad' : r.act < 75 ? 'warn' : ''}">${r.act} %</td>` +
       `<td class="n">${r.deaths ? `<button class="cnt bad" data-go="deaths" data-dp="${esc(r.player)}">${r.deaths}</button>` : '0'}</td><td class="n ${r.pots ? '' : 'muted'}">${r.pots}</td><td class="n ${r.cds ? '' : 'muted'}">${r.cds}</td>` +
-      `<td class="n">${r.cc ? ccIcons(r) : '<span class="muted">0</span>'}</td><td class="n">${r.disp}</td><td class="chips">${flagChips(r.player)}</td></tr>`).join('') + '</tbody>';
+      `<td class="n">${r.cc ? ccIcons(r) : '<span class="muted">0</span>'}</td><td class="n">${r.disp}</td>${isOffi() ? `<td class="chips">${flagChips(r.player)}</td>` : ''}</tr>`).join('') + '</tbody>';
 };
 // elixir columns: ok = no remark, low = weaker version (orange !)
 const ELIX = {
@@ -287,10 +287,10 @@ function elixirFlags() {
 DRAW.consumables = () => {
   const rows = sorted('cons', S.D.perf.filter(inPull).map(r => ({ ...r, cost: cost(r.player, 'cons').gold })), (a, b) => a.flaskpct - b.flaskpct || a.player.localeCompare(b.player));
   const cell = (text, pct, none, noneCls) => `<td><span class="pct ${pct < 95 ? (pct < 50 ? 'bad' : 'warn') : 'ok'}">${pct ?? 0} %</span>${text ? links(text) : `<span class="${noneCls}">${none}</span>`}</td>`;
-  $('t_cons').innerHTML = head('cons', [['Spieler', 'player'], ['Flask', 'flaskpct', 1], ['Food', 'foodpct', 1], ['Alkohol', 'alcpct', 1], ['Weapon Buff', 'wbpct', 1], ['Scrolls', 'scroll'], ['<span class="coin"></span>Kosten', 'cost', 1], ['Auffällig (ganzer Abend)', null]]) + '<tbody>' +
+  $('t_cons').innerHTML = head('cons', [['Spieler', 'player'], ['Flask', 'flaskpct', 1], ['Food', 'foodpct', 1], ['Alkohol', 'alcpct', 1], ['Weapon Buff', 'wbpct', 1], ['Scrolls', 'scroll'], ['<span class="coin"></span>Kosten', 'cost', 1], ...(isOffi() ? [['Auffällig (ganzer Abend)', null]] : [])]) + '<tbody>' +
     rows.map(r => { const fl = flags(r.player, 'cons'); return prow(r.player) + `<td>${esc(r.player)}${flagMark(fl)}</td>` + cell(r.flask, r.flaskpct, 'keine', 'bad') +
       cell(r.food, r.foodpct, 'keins', 'warn') + cell(r.alcohol, r.alcpct, 'keiner', 'muted') + cell(r.weapon, r.wbpct, 'keiner', 'bad') + `<td>${links(r.scroll)}</td>` +
-      goldCell(cost(r.player, 'cons')) + `<td class="warn">${esc(fl.map(f => f.text).join(' · '))}</td></tr>`; }).join('') + '</tbody>';
+      goldCell(cost(r.player, 'cons')) + (isOffi() ? `<td class="warn">${esc(fl.map(f => f.text).join(' · '))}</td>` : '') + '</tr>'; }).join('') + '</tbody>';
   // elixirs by role
   const st = elixirStats(); let html = '';
   for (const role of ROLES) {
@@ -907,7 +907,12 @@ const OFFI_M = [
   ['pots', 'Potions', '', 1], ['cds', 'Cooldowns', '', 1], ['int', 'Interrupts', '', 1], ['dps', 'DPS', '', 1], ['hps', 'HPS', '', 1], ['act', 'Aktivität', '%', 1],
   ['gold', 'Consumable-Gold', '', 1], ['att', 'Anwesenheit (Pulls)', '', 1]];
 const O = { data: null, m: 'flask' };
+const isOffi = () => !!O.data;
 async function offiOpen(pw) {
+  await offiDecrypt(pw);
+  $('start').hidden = true; $('app').hidden = true; $('offi').hidden = false; offiDraw();
+}
+async function offiDecrypt(pw) {
   const f = await fetchJson('offi/trends.enc.json?x=' + Date.now());
   const u = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0)), sub = crypto.subtle;
   const base = await sub.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
@@ -915,8 +920,10 @@ async function offiOpen(pw) {
   const plain = await sub.decrypt({ name: 'AES-GCM', iv: u(f.iv) }, key, u(f.data));
   O.data = JSON.parse(new TextDecoder().decode(plain));
   try { sessionStorage.setItem('rb-offi', pw); } catch (e) {}
-  $('start').hidden = true; $('app').hidden = true; $('offi').hidden = false; offiDraw();
 }
+// officers who unlocked the Offi-Ecke in this browser tab also see the remarks columns
+(() => { let pw = null; try { pw = sessionStorage.getItem('rb-offi'); } catch (e) {}
+  if (pw) offiDecrypt(pw).then(() => { if (S.D && !$('app').hidden) draw(); }).catch(() => { try { sessionStorage.removeItem('rb-offi'); } catch (e) {} }); })();
 function offiDraw() {
   const D = O.data, R = D.raids, [mk, ml, unit, dir] = OFFI_M.find(x => x[0] === O.m);
   $('offiinfo').textContent = `${R.length} Raid-Abend${R.length === 1 ? '' : 'e'} · Stand ${new Date(D.built).toLocaleString('de-DE')}`;
@@ -941,7 +948,7 @@ function offiDraw() {
 $('offiform').onsubmit = (e) => { e.preventDefault(); $('offierr').textContent = '';
   offiOpen($('offipw').value).catch((err) => { $('offierr').textContent = err && err.name === 'OperationError' ? 'Falsches Passwort.' : 'Die Offi-Daten gibt es noch nicht oder sie konnten nicht geladen werden.'; }); };
 $('offiback').onclick = () => { $('offi').hidden = true; $('start').hidden = false; };
-$('offilock').onclick = () => { try { sessionStorage.removeItem('rb-offi'); } catch (e) {} O.data = null; $('offipw').value = ''; $('offi').hidden = true; $('start').hidden = false; };
+$('offilock').onclick = () => { try { sessionStorage.removeItem('rb-offi'); } catch (e) {} O.data = null; $('offipw').value = ''; $('offi').hidden = true; $('start').hidden = false; if (S.D && !$('app').hidden) draw(); };
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-om],[data-os]'); if (!b || !O.data) return;
   if (b.dataset.om) { O.m = b.dataset.om; O.sort = null; O.dir = null; }
   else { const k = b.dataset.os; O.dir = O.sort === k ? (O.dir === 'asc' ? 'desc' : 'asc') : (k === 'n' ? 'asc' : 'desc'); O.sort = k; }
