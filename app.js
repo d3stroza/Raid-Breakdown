@@ -970,7 +970,7 @@ const O = { data: null, m: 'flask' };
 const isOffi = () => !!O.data;
 // without the Offi unlock the ⚠ / ! marks disappear; their text stays readable on mouse-over of the cell
 function hideMarks() {
-  document.body.classList.toggle('offi', isOffi()); if (isOffi()) return;
+  document.body.classList.toggle('offi', isOffi()); $('offibar').hidden = !isOffi(); if (isOffi()) return;
   for (const m of document.querySelectorAll('#app .flag, #app .ex')) {
     const t = (m.querySelector('.tip') ? m.querySelector('.tip').textContent : m.getAttribute('title') || m.dataset.tip || '').trim();
     const host = m.parentElement.closest('td,th,li,p,div') || m.parentElement; m.remove(); if (!t) continue;
@@ -990,7 +990,10 @@ async function offiDecrypt(pw) {
   const plain = await sub.decrypt({ name: 'AES-GCM', iv: u(f.iv) }, key, u(f.data));
   O.data = JSON.parse(new TextDecoder().decode(plain));
   try { sessionStorage.setItem('rb-offi', pw); } catch (e) {}
+  hideMarks();
 }
+$('offigo').onclick = () => { $('start').hidden = true; $('app').hidden = true; $('offi').hidden = false; offiDraw(); };
+$('offiout').onclick = () => { $('offilock').click(); };
 // officers who unlocked the Offi-Ecke in this browser tab also see the remarks columns
 (() => { let pw = null; try { pw = sessionStorage.getItem('rb-offi'); } catch (e) {}
   if (pw) offiDecrypt(pw).then(() => { if (S.D && !$('app').hidden) draw(); }).catch(() => { try { sessionStorage.removeItem('rb-offi'); } catch (e) {} }); })();
@@ -1062,7 +1065,7 @@ function offiDraw() {
 $('offiform').onsubmit = (e) => { e.preventDefault(); $('offierr').textContent = '';
   offiOpen($('offipw').value).catch((err) => { $('offierr').textContent = err && err.name === 'OperationError' ? 'Falsches Passwort.' : 'Die Offi-Daten gibt es noch nicht oder sie konnten nicht geladen werden.'; }); };
 $('offiback').onclick = () => { $('offi').hidden = true; $('start').hidden = false; };
-$('offilock').onclick = () => { try { sessionStorage.removeItem('rb-offi'); } catch (e) {} O.data = null; $('offipw').value = ''; $('offi').hidden = true; $('start').hidden = false; if (S.D && !$('app').hidden) draw(); };
+$('offilock').onclick = () => { try { sessionStorage.removeItem('rb-offi'); } catch (e) {} const wasApp = !$('app').hidden; O.data = null; $('offipw').value = ''; $('offi').hidden = true; if (!wasApp) $('start').hidden = false; $('offibar').hidden = true; document.body.classList.remove('offi'); if (S.D && wasApp) draw(); };
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-om],[data-os]'); if (!b || !O.data) return;
   if (b.dataset.om) { O.m = b.dataset.om; O.sort = null; O.dir = null; }
   else { const k = b.dataset.os; O.dir = O.sort === k ? (O.dir === 'asc' ? 'desc' : 'asc') : (k === 'n' ? 'asc' : 'desc'); O.sort = k; }

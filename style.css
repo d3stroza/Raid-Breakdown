@@ -198,3 +198,5 @@ body:not(.offi) .offionly{display:none}
 .mecols h4{margin:4px 0;font-size:13px;color:var(--muted)}.mecols h4.megood{color:var(--ok)}
 @media (max-width:800px){.mecols{grid-template-columns:1fr}}
 .offilogin{margin:18px 0 0;font-size:12px;color:var(--muted)}.offilogin summary{cursor:pointer;width:max-content;opacity:.6}.offilogin summary:hover{opacity:1}.offilogin form{margin-top:8px}
+button.ver{font-family:inherit;font-size:13px;cursor:pointer;background:none}
+#offibar .ver{border-color:var(--ok);color:var(--ok)}
