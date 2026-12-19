@@ -131,8 +131,8 @@ function iconHead(name, label) {
 }
 // ---------- tabs ----------
 const DRAW = {};
-const AREAS = [['cons', 'Consumables'], ['elix', 'Elixiere'], ['cd', 'Potions & CDs'], ['gear', 'Gear'], ['cc', 'Interrupts'], ['dmg', 'Schaden']];
-const AREA_GO = { cons: 'consumables', elix: 'consumables', cd: 'cooldowns', gear: 'gear', cc: 'cc', dmg: 'damage' };
+const AREAS = [['cons', 'Consumables'], ['elix', 'Elixiere'], ['cd', 'Potions & CDs'], ['gear', 'Gear'], ['cc', 'Interrupts'], ['dmg', 'Schaden'], ['death', 'Tode'], ['act', 'Activity']];
+const AREA_GO = { cons: 'consumables', elix: 'consumables', cd: 'cooldowns', gear: 'gear', cc: 'cc', dmg: 'damage', death: 'deaths', act: 'overview' };
 const median = (l) => { const s = [...l].sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0; };
 // remarks compared with the rest of the raid, over all boss pulls of the night
 function playFlags() {
@@ -150,13 +150,29 @@ function playFlags() {
   for (const r of nt) { const v = avd.get(r.player); if (ma > 0 && v >= ma * 1.6 && v - ma >= 15000) out.push({ player: r.player, area: 'dmg', sub: v < ma * 2.2, text: `Viel vermeidbarer Schaden: ${fmt(v)} (Median ${fmt(Math.round(ma))})` }); }
   const mt = median(nt.map(r => r.taken));
   for (const r of nt) if (mt > 0 && r.taken >= mt * 1.4) out.push({ player: r.player, area: 'dmg', sub: true, text: `Viel Schaden genommen: ${fmt(r.taken)} (Median ohne Tanks ${fmt(Math.round(mt))})` });
+  // friendly fire caused
+  const ffd = new Map(); for (const r of (S.D.ff || [])) if (r.pull === NIGHT) ffd.set(r.culprit, (ffd.get(r.culprit) || 0) + r.amount);
+  const mf = median([...ffd.values()]);
+  for (const [p, v] of ffd) if (v >= 5000 && v >= mf * 2) out.push({ player: p, area: 'dmg', sub: true, text: `Viel Friendly Fire verursacht: ${fmt(v)} (Median der Verursacher ${fmt(Math.round(mf))})` });
+  // early deaths on wipes: among the first three
+  const wipes = S.D.pulls.filter(p => p.kind === 'boss' && !p.kill), early = new Map();
+  for (const p of wipes) for (const d of S.D.deaths.filter(x => x.pull === p.pull).sort((x, y) => x.t - y.t).slice(0, 3)) early.set(d.player, (early.get(d.player) || 0) + 1);
+  const et = Math.max(3, Math.ceil(wipes.length * 0.25));
+  for (const [p, n] of early) if (n >= et) out.push({ player: p, area: 'death', sub: n < et * 1.5, text: `Oft früh gestorben: ${n} von ${wipes.length} Wipes unter den ersten 3 Toten` });
+  // activity: compared with the same role
+  for (const role of ['DPS', 'Healer']) { const l = night.filter(r => r.role === role), m = median(l.map(r => r.act));
+    for (const r of l) if (r.act <= m - 15) out.push({ player: r.player, area: 'act', sub: r.act > m - 25, text: `Niedrige Activity: ${r.act} % (Median ${role === 'DPS' ? 'DPS' : 'Heiler'} ${Math.round(m)} %)` }); }
+  // no potion or rune on boss kills
+  const kills = new Set(S.D.pulls.filter(p => p.kind === 'boss' && p.kill).map(p => p.pull));
+  if (kills.size) for (const r of night) { const l = S.D.perf.filter(x => x.player === r.player && kills.has(x.pull)); const none = l.filter(x => !x.pots).length;
+    if (l.length && none * 2 >= l.length) out.push({ player: r.player, area: 'cd', sub: none < l.length, text: `Keine Potion/Rune auf ${none} von ${l.length} Boss-Kills` }); }
   return out;
 }
 function allFlags(player) { if (!S.elixFl) S.elixFl = elixirFlags(); if (!S.playFl) S.playFl = playFlags(); return [...S.D.flags.filter(f => f.player === player), ...S.elixFl.filter(f => f.player === player), ...S.playFl.filter(f => f.player === player)]; }
 function flagChips(player) {
   const fl = allFlags(player);
   return AREAS.map(([a, label]) => { const l = fl.filter(f => f.area === a); if (!l.length) return ''; const bad = l.some(f => !f.sub);
-    return `<button class="chip ${bad ? 'cbad' : 'csub'}" data-player="${esc(player)}" data-go="${AREA_GO[a]}" data-ccp="${a === 'cc' ? esc(player) : ''}" title="${esc(l.map(f => f.text).join('\n'))}">${label} ${l.length}</button>`; }).join('') +
+    return `<button class="chip ${bad ? 'cbad' : 'csub'}" data-player="${esc(player)}" data-go="${AREA_GO[a]}" data-ccp="${a === 'cc' ? esc(player) : ''}" data-dp="${a === 'death' ? esc(player) : ''}" title="${esc(l.map(f => f.text).join('\n'))}">${label} ${l.length}</button>`; }).join('') +
     (a => a)(S.gear ? '' : '<span class="muted small">Gear lädt …</span>');
 }
 DRAW.overview = () => {
