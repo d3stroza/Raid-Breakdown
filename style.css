@@ -168,3 +168,14 @@ tr.prow>td:first-child::before{content:"";display:inline-block;width:14px;height
 #t_ff .mc .tb{height:4px;background:color-mix(in srgb,var(--fg) 8%,transparent);border-radius:2px;overflow:hidden}
 #t_ff .mc .tb i{display:block;height:100%}
 #rbtip .whl{grid-column:1/-1;color:var(--muted);font-size:11px;margin:-1px 0 3px 8px;white-space:normal}#rbtip .whl .wh{display:block}
+
+.card.tswap{grid-column:1/-1}
+.tsdet{margin-top:.8rem}.tsdet summary{cursor:pointer;color:var(--acc);font-weight:600;padding:4px 0}
+input.num{width:4rem;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:2px 4px;text-align:right}
+
+.cnt.ccb{display:inline-flex;gap:6px;align-items:center;background:none;border:0;padding:0;cursor:pointer}
+.cci{display:inline-flex;align-items:center;gap:2px}.cci img{width:18px;height:18px;border-radius:3px}.cci b{font-weight:600;font-variant-numeric:tabular-nums}
+
+header{display:flex;align-items:baseline;justify-content:space-between;gap:1rem}
+.ver{font-size:13px;color:var(--acc);text-decoration:none;border:1px solid color-mix(in srgb,var(--acc) 50%,var(--line));border-radius:999px;padding:3px 10px;white-space:nowrap}
+.ver:hover{background:color-mix(in srgb,var(--acc) 15%,transparent)}

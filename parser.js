@@ -97,7 +97,7 @@ const clock = (t) => { const d = new Date(t * 1000); return d.toISOString().slic
 function newSeg(kind, name, start) {
   return { kind, name, start, end: start, lastev: start, kill: null, dmg: new Map(), heal: new Map(), taken: new Map(), takenAb: new Map(), abSrc: new Map(),
     npcTaken: new Map(), npcNames: new Map(), deaths: [], casts: new Map(), active: new Map(), swing: new Map(), blocked: new Map(), meleeTaken: new Map(),
-    interrupts: new Map(), dispels: new Map(), cc: [], auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map() };
+    interrupts: new Map(), dispels: new Map(), cc: [], auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tsev: [], taunts: [] };
 }
 const inc = (m, k, v = 1) => m.set(k, (m.get(k) || 0) + v);
 const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } return l; };
@@ -115,7 +115,7 @@ function analyse(text, progress, CONS) {
   let pos = 0; const len = text.length; let lineNo = 0; let zone = '';
   // Chaotic Attack (Vaelorian) hits a target and everyone around it with the same damage; the target is the hit player
   // closest to all others (smallest largest distance), and only the others count as splash
-  const chaos = [];
+  const chaos = [], sealFury = new Set();
   function flushChaos() {
     const l = chaos.splice(0); if (!l.length) return;
     const far = (a) => Math.max(...l.map(b => Math.hypot(a.x - b.x, a.y - b.y)));
@@ -277,6 +277,13 @@ function analyse(text, progress, CONS) {
     // Dragonbreath Chili has no aura in the log; a proc (15851) on the pull counts as having it
     // encounters with several bosses that come and go: note when each of them is around
     if (cur && BOSS_GROUP[cur.name]) { const g = BOSS_GROUP[cur.name]; if (g.includes(dname)) listOf(cur.pres, dst).push(t); if (g.includes(sname)) listOf(cur.pres, src).push(t); }
+    // tank swaps: debuffs on players that call for a swap, boss casts at a player, and taunts
+    if (cur && cur.kind === 'boss') {
+      if (TS_AURAS.has(p[10]) && isP(dst) && ev.startsWith('SPELL_AURA_') && p[12] === 'DEBUFF') cur.tsev.push([t - cur.start, dst, p[10], /^\d+$/.test(p[13] || '') ? +p[13] : (ev === 'SPELL_AURA_REMOVED' ? 0 : 1), ev.slice(11)]);
+      if (ev === 'SPELL_CAST_SUCCESS' && TS_CASTS.has(p[10]) && isP(dst) && !isP(src)) cur.tsev.push([t - cur.start, dst, p[10], 1, 'CAST']);
+      if (ev === 'SPELL_CAST_SUCCESS' && isP(src) && TAUNTS[p[10]] && (p[10] === 'Taunt' || p[10] === 'Growl' || sealFury.has(src))) cur.taunts.push([t - cur.start, src, p[10]]);
+    }
+    if (p[10] === 'Seal of Fury' && isP(dst)) { if (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') sealFury.add(dst); else if (ev === 'SPELL_AURA_REMOVED') sealFury.delete(dst); }
     if (p[9] === '15851' && isP(src) && (ev === 'SPELL_DAMAGE' || ev === 'SPELL_MISSED')) s.chili.add(src);
   }
   if (cur) { cur.end = t; segs.push(cur); }
@@ -293,10 +300,14 @@ function activity(times, start, end) {
   for (const x of l) { let a = x; const b = Math.min(x + 1.5, end); if (last !== null && a < last) a = last; if (b > a) tot += b - a; last = Math.max(last ?? 0, b); }
   return tot;
 }
+// mechanics that can call for a tank swap (which ones count is set on the page) and taunts with cooldown in seconds
+const TS_AURAS = new Set(['Chilling Blade', 'Pierce Armor', 'Vicious Bite', 'Shrouding Bolt', 'Mycosis', 'Lunar Fire', 'Umbral Fire']);
+const TS_CASTS = new Set(['Charged Shot']);
+const TAUNTS = { 'Taunt': 8, 'Growl': 8, 'Judgement': 10, 'Swift Judgement': 60 };
 // Elder Minderel can only be damaged once Ala'ro is healed to 100 %; Thorns Aura drops at that moment
 const BOSS_ACTIVE = { 'Elder Minderel': 'Thorns Aura' };
 // Time-Lost Battalion: Vaelorian, Basaltus and Astraea each come twice; debuffs count only while the boss is there
-const BOSS_GROUP = { 'Time-Lost Battalion': ['Vaelorian', 'Basaltus', 'Astraea'] };
+const BOSS_GROUP = { 'Time-Lost Battalion': ['Vaelorian', 'Basaltus', 'Astraea'], 'Sylvestris and Stormwraith': ['Sylvestris Dusksong', 'Stormwraith'] };
 function presence(times, end) {
   const w = []; for (const x of times) { const l = w[w.length - 1]; if (l && x - l[1] <= 8) l[1] = x; else w.push([x, x]); }
   return w.filter(([a, b]) => b - a >= 3).map(([a, b]) => [a, Math.min(b + 1, end)]);
@@ -385,7 +396,7 @@ function build(A) {
       ...(BOSS_GROUP[s.name] ? (() => { const wins = new Map(); for (const [g, ts] of s.pres) { const w = presence(ts, s.end); if (w.length) wins.set(g, w); }
         const act = [...wins.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0);
         return { debuffs: wins.size ? uptimeW(s.debuffs, wins, s.start) : {}, actDur: Math.round(act * 10) / 10, boss: s.name }; })() : {}),
-      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff });
+      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, tsev: s.tsev, taunts: s.taunts });
   }
   // specs
   for (const [g, v] of players) {
@@ -539,6 +550,8 @@ function rowsOut(A, pulls) {
     const x = risk(g, lists, 200000); if (x) out.tankrisk.push({ pull: NIGHT, tank: r.player, deaths: bossPulls.reduce((a, p) => a + p.deaths.filter(d => d.p === g).length, 0), ...x });
   }
   // friendly fire
+  // tank swap raw data per boss pull (evaluated on the page, so the settings there apply)
+  out.tankswap = bossPulls.map(p => ({ pull: String(p.id), ev: p.tsev.filter(e => P.has(e[1])).map(e => [Math.round(e[0] * 10) / 10, nm(e[1]), e[2], e[3], e[4]]), taunts: p.taunts.filter(e => P.has(e[1])).map(e => [Math.round(e[0] * 10) / 10, nm(e[1]), e[2]]) })).filter(x => x.ev.length || x.taunts.length);
   out.ff = [];
   const ffAgg = (pull, list) => { const m = new Map(); for (const [g, v, ab, amt, at] of list) { if (!P.has(g) || !P.has(v)) continue; const k = nm(g) + '|' + nm(v) + '|' + ab; const o = m.get(k) || { pull, culprit: nm(g), victim: nm(v), spell: ab, amount: 0, hits: 0, ...(pull !== NIGHT ? { at: [] } : {}) }; o.amount += amt; o.hits++; if (o.at && at != null) o.at.push([Math.round(at), Math.round(amt)]); m.set(k, o); }
     for (const o of m.values()) out.ff.push({ ...o, amount: Math.round(o.amount) }); };

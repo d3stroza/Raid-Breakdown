@@ -131,8 +131,8 @@ function iconHead(name, label) {
 }
 // ---------- tabs ----------
 const DRAW = {};
-const AREAS = [['cons', 'Consumables'], ['elix', 'Elixiere'], ['cd', 'Potions & CDs'], ['gear', 'Gear'], ['cc', 'Interrupts'], ['dmg', 'Schaden'], ['death', 'Tode'], ['act', 'Activity']];
-const AREA_GO = { cons: 'consumables', elix: 'consumables', cd: 'cooldowns', gear: 'gear', cc: 'cc', dmg: 'damage', death: 'deaths', act: 'overview' };
+const AREAS = [['cons', 'Consumables'], ['elix', 'Elixiere'], ['cd', 'Potions & CDs'], ['gear', 'Gear'], ['cc', 'Interrupts'], ['dmg', 'Schaden'], ['death', 'Tode'], ['act', 'Activity'], ['tank', 'Tanking']];
+const AREA_GO = { cons: 'consumables', elix: 'consumables', cd: 'cooldowns', gear: 'gear', cc: 'cc', dmg: 'damage', death: 'deaths', act: 'overview', tank: 'debuffs' };
 const median = (l) => { const s = [...l].sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0; };
 // remarks compared with the rest of the raid, over all boss pulls of the night
 function playFlags() {
@@ -162,6 +162,11 @@ function playFlags() {
   // activity: compared with the same role
   for (const role of ['DPS', 'Healer']) { const l = night.filter(r => r.role === role), m = median(l.map(r => r.act));
     for (const r of l) if (r.act <= m - 15) out.push({ player: r.player, area: 'act', sub: r.act > m - 25, text: `Niedrige Activity: ${r.act} % (Median ${role === 'DPS' ? 'DPS' : 'Heiler'} ${Math.round(m)} %)` }); }
+  // Sunder Armor slower than 6 s to 5 stacks: counted for the main sunderer of that pull
+  const slow = new Map();
+  for (const p of S.D.pulls.filter(p => p.kind === 'boss' && p.act !== 0)) { const r = S.D.debuffs.find(x => x.pull === p.pull && x.debuff === 'Sunder Armor'); if (!r || !r.by || !r.by[0]) continue;
+    const o = slow.get(r.by[0][0]) || { n: 0, slow: [] }; o.n++; if (r.five == null || r.five > 6) o.slow.push(r.five == null ? 'nie' : fmt(r.five) + ' s'); slow.set(r.by[0][0], o); }
+  for (const [p, o] of slow) if (o.slow.length) out.push({ player: p, area: 'tank', sub: o.slow.length * 3 < o.n, text: `Sunder Armor langsamer als 6 s auf 5 Stacks: ${o.slow.length} von ${o.n} Boss-Pulls (${o.slow.slice(0, 6).join(', ')}${o.slow.length > 6 ? ', …' : ''})` });
   // no potion or rune on boss kills
   const kills = new Set(S.D.pulls.filter(p => p.kind === 'boss' && p.kill).map(p => p.pull));
   if (kills.size) for (const r of night) { const l = S.D.perf.filter(x => x.player === r.player && kills.has(x.pull)); const none = l.filter(x => !x.pots).length;
@@ -175,6 +180,14 @@ function flagChips(player) {
     return `<button class="chip ${bad ? 'cbad' : 'csub'}" data-player="${esc(player)}" data-go="${AREA_GO[a]}" data-ccp="${a === 'cc' ? esc(player) : ''}" data-dp="${a === 'death' ? esc(player) : ''}" title="${esc(l.map(f => f.text).join('\n'))}">${label} ${l.length}</button>`; }).join('') +
     (a => a)(S.gear ? '' : '<span class="muted small">Gear lädt …</span>');
 }
+// interrupts and stuns as spell icons with count; tooltip lists them
+function ccIcons(r) {
+  const bp = bossIds(), l = S.D.cc.filter(c => c.player === r.player && (S.pull === NIGHT ? bp.has(c.pull) : c.pull === S.pull)), m = new Map();
+  for (const c of l) { const o = m.get(c.spell) || { n: 0, kind: c.kind }; o.n++; m.set(c.spell, o); }
+  const tip = [...m].map(([s, o]) => `${s}: ${o.n}× (${o.kind === 'Interrupt' ? 'Interrupt' : 'Stun'})`).join('\n') + `\nKlick: Details unter Interrupts & Stuns`;
+  return `<button class="cnt ccb" data-go="cc" data-ccp="${esc(r.player)}" data-tip="${esc(tip)}">` + [...m].sort((x, y) => y[1].n - x[1].n).map(([s, o]) => { const ic = abInfo(s).ic;
+    return `<span class="cci">${ic ? `<img src="https://wow.zamimg.com/images/wow/icons/small/${ic}.jpg" alt="${esc(s)}">` : esc(s)}<b>${o.n}</b></span>`; }).join('') + '</button>';
+}
 DRAW.overview = () => {
   const order = { Tank: 0, DPS: 1, Healer: 2 };
   const rows = sorted('ov', S.D.perf.filter(inPull), (a, b) => order[a.role] - order[b.role] || (b.dps + b.hps) - (a.dps + a.hps));
@@ -184,7 +197,7 @@ DRAW.overview = () => {
     rows.map(r => prow(r.player) + `<td>${esc(r.player)}</td><td class="muted">${r.cls ? r.cls[0] + r.cls.slice(1).toLowerCase() : ''}</td><td class="muted">${esc(r.spec)}</td><td>${r.role}</td>` +
       bar(r.dps, maxd, '#c9a25d') + bar(r.hps, maxh, '#5fbf6a') + `<td class="n">${fmt(r.taken)}</td><td class="n ${r.act < 60 ? 'bad' : r.act < 75 ? 'warn' : ''}">${r.act} %</td>` +
       `<td class="n">${r.deaths ? `<button class="cnt bad" data-go="deaths" data-dp="${esc(r.player)}">${r.deaths}</button>` : '0'}</td><td class="n ${r.pots ? '' : 'muted'}">${r.pots}</td><td class="n ${r.cds ? '' : 'muted'}">${r.cds}</td>` +
-      `<td class="n">${r.cc ? `<button class="cnt" data-go="cc" data-ccp="${esc(r.player)}">${r.cc}</button>` : '<span class="muted">0</span>'}</td><td class="n">${r.disp}</td><td class="chips">${flagChips(r.player)}</td></tr>`).join('') + '</tbody>';
+      `<td class="n">${r.cc ? ccIcons(r) : '<span class="muted">0</span>'}</td><td class="n">${r.disp}</td><td class="chips">${flagChips(r.player)}</td></tr>`).join('') + '</tbody>';
 };
 // elixir columns: ok = no remark, low = weaker version (orange !)
 const ELIX = {
@@ -452,7 +465,7 @@ DRAW.debuffs = () => {
   // Sunder Armor: time to 5 stacks per boss pull
   const sp = bp.filter(p => S.pull === NIGHT || p.pull === S.pull).map(p => { const r = S.D.debuffs.find(x => x.pull === p.pull && x.debuff === 'Sunder Armor') || {};
     return { pull: p.pull, label: p.label, dur: p.grp ? p.dur : (p.act ?? p.dur), inact: p.act === 0, first: r.first ?? null, five: r.five ?? null, full: r.full ?? null, main: (r.by && r.by[0]) ? r.by[0][0] : '', by: r.by || [] }; });
-  const fc = (v) => v == null ? 'bad' : v > 30 ? 'bad' : v > 15 ? 'warn' : 'ok';
+  const fc = (v) => v == null ? 'bad' : v > 15 ? 'bad' : v > 6 ? 'warn' : 'ok';
   $('t_sunder').innerHTML = head('sun', [['Pull', 'pull'], ['Dauer', 'dur', 1], ['Erster Sunder (s)', 'first', 1], ['5 Stacks nach (s)', 'five', 1], ['Uptime mit 5 Stacks', 'full', 1], ['Haupt-Sunderer', 'main']]) + '<tbody>' +
     sorted('sun', sp, (x, y) => +x.pull - +y.pull).map(r => { const tot = r.by.reduce((s, x) => s + x[1], 0) || 1;
       return `<tr title="${esc(r.by.map(([p, c]) => `${p}: ${c}×`).join('\n'))}"><td>${esc(r.label)}</td><td class="n muted">${mmss(r.dur)}</td><td class="n">${r.inact ? '<span class="muted">nie angreifbar</span>' : r.first != null ? fmt(r.first) : '<span class="bad">nie</span>'}</td>` +
@@ -468,7 +481,62 @@ DRAW.debuffs = () => {
         `<td>${by[0] ? `<span style="color:${clsOf(by[0][0]) || 'inherit'}">${esc(by[0][0])}</span> <span class="muted">${Math.round(100 * by[0][1] / tot)} %</span>` : '<span class="muted">—</span>'}</td>` +
         `<td class="muted">${by.slice(1).filter(([, c]) => 100 * c / tot >= 1).slice(0, 3).map(([p, c]) => `<span style="color:${clsOf(p) || 'inherit'}">${esc(p)}</span> ${Math.round(100 * c / tot)} %`).join(', ')}</td></tr>`; }).join('') + '</tbody>';
 };
+// ---------- tank swaps ----------
+const TS_DEFAULT = [
+  { name: 'Chilling Blade', boss: 'Tracker Stillwind', type: 'swap', stacks: 2, on: true },
+  { name: 'Pierce Armor', boss: 'Tracker Stillwind', type: 'swap', stacks: 1, on: true },
+  { name: 'Vicious Bite', boss: 'Gharalis the Abyssal', type: 'swap', stacks: 1, on: true },
+  { name: 'Shrouding Bolt', boss: 'Kathris', type: 'swap', stacks: 1, on: true },
+  { name: 'Mycosis', boss: 'Ancient of Decay', type: 'swap', stacks: 1, on: true },
+  { name: 'Lunar Fire', boss: 'Anara Chillwind', type: 'swap', stacks: 1, on: true },
+  { name: 'Umbral Fire', boss: 'Anara Chillwind', type: 'swap', stacks: 1, on: true },
+  { name: 'Charged Shot', boss: 'Sylvestris Dusksong', type: 'retaunt', stacks: 1, on: true }];
+const TS_KEY = 'rb-tankswap', TAUNT_CD = { 'Taunt': 8, 'Growl': 8, 'Judgement': 10, 'Swift Judgement': 60 };
+function tsCfg() { let o = {}; try { o = JSON.parse(localStorage.getItem(TS_KEY) || '{}'); } catch (e) {} return TS_DEFAULT.map(d => ({ ...d, ...(o[d.name] || {}) })); }
+function tsSet(name, patch) { let o = {}; try { o = JSON.parse(localStorage.getItem(TS_KEY) || '{}'); } catch (e) {} o[name] = { ...(o[name] || {}), ...patch }; try { localStorage.setItem(TS_KEY, JSON.stringify(o)); } catch (e) {} }
+function tankSwaps() {
+  const cfg = new Map(tsCfg().filter(c => c.on).map(c => [c.name, c]));
+  const tanks = new Set(S.D.perf.filter(r => r.pull === NIGHT && r.role === 'Tank').map(r => r.player));
+  const out = [];
+  for (const x of (S.D.tankswap || [])) {
+    const died = new Map(S.D.deaths.filter(d => d.pull === x.pull).map(d => [d.player, d.t]));
+    const stack = new Map(), fired = new Set();
+    for (const [t, pl, name, st, kind] of x.ev) {
+      const c = cfg.get(name); if (!c || !tanks.has(pl) || kind === 'REFRESH') continue;
+      const key = pl + '|' + name; let trig = false;
+      if (c.type === 'retaunt') trig = kind === 'CAST';
+      else { if (kind === 'REMOVED') { stack.set(key, 0); fired.delete(key); continue; } stack.set(key, st); if (st >= c.stacks && !fired.has(key)) { fired.add(key); trig = true; } }
+      if (!trig) continue;
+      const who = c.type === 'retaunt' ? [pl] : [...tanks].filter(p => p !== pl && !(died.has(p) && died.get(p) <= t));
+      if (!who.length) continue;
+      // taunt ready? look at each expected taunter's last taunt before the trigger
+      const ready = who.filter(p => { let l = null; for (const [tt, q, sp] of x.taunts) if (q === p && tt < t - 1) l = [tt, TAUNT_CD[sp] || 8]; return !l || l[0] + l[1] <= t; });
+      const resp = x.taunts.filter(([tt, q]) => who.includes(q) && tt >= t - 1 && tt <= t + 30).sort((a, b) => a[0] - b[0])[0];
+      const st0 = !ready.length ? 'cd' : !resp ? 'miss' : 'ok';
+      // the same mechanic on both tanks at once (raid-wide debuff): no clear swap, not counted
+      const both = c.type === 'swap' && x.ev.some(([t2, p2, n2, s2, k2]) => n2 === name && p2 !== pl && tanks.has(p2) && Math.abs(t2 - t) <= 3 && k2 !== 'REMOVED' && k2 !== 'REFRESH' && s2 >= c.stacks);
+      if (both) { out.push({ pull: x.pull, t, from: pl, name, type: c.type, by: who.join(' / '), via: '', dt: null, st: 'both' }); continue; }
+      out.push({ pull: x.pull, t, from: pl, name, type: c.type, by: resp ? resp[1] : (who.length === 1 ? who[0] : who.join(' / ')), via: resp ? resp[2] : '', dt: resp ? Math.max(0, Math.round((resp[0] - t) * 10) / 10) : null, st: st0 });
+    }
+  }
+  return out;
+}
+function drawTankSwaps() {
+  const all = tankSwaps().filter(e => S.pull === NIGHT ? bossIds().has(e.pull) : e.pull === S.pull);
+  const per = new Map(); for (const e of all) { const o = per.get(e.by) || { player: e.by, n: 0, ok: [], miss: 0, cd: 0 }; if (e.st === 'both') continue; o.n++; if (e.st === 'ok') o.ok.push(e.dt); else if (e.st === 'miss') o.miss++; else o.cd++; per.set(e.by, o); }
+  const cls = (v) => v == null ? 'muted' : v <= 2 ? 'ok' : v <= 4 ? 'warn' : 'bad';
+  const rows = [...per.values()].filter(o => o.ok.length || o.miss).map(o => ({ ...o, avg: o.ok.length ? Math.round(10 * o.ok.reduce((s, x) => s + x, 0) / o.ok.length) / 10 : null, med: o.ok.length ? median(o.ok) : null, max: o.ok.length ? Math.max(...o.ok) : null }));
+  $('ts_sum').textContent = all.length ? `${all.filter(e => e.st === 'ok').length} Tankswaps gemessen, ${all.filter(e => e.st === 'miss').length} verpasst, ${all.filter(e => e.st === 'cd').length} nicht gewertet, weil der Taunt auf CD war${all.some(e => e.st === 'both') ? `, ${all.filter(e => e.st === 'both').length} nicht gewertet, weil beide Tanks den Debuff gleichzeitig bekamen` : ''}.` : 'Keine Tankswap-Mechanik in der Auswahl.';
+  $('t_tswap').innerHTML = head('ts', [['Taunt von', 'player'], ['Gemessen', 'n', 1], ['Ø Reaktion', 'avg', 1], ['Median', 'med', 1], ['Langsamste', 'max', 1], ['Verpasst', 'miss', 1], ['Taunt auf CD', 'cd', 1]]) + '<tbody>' +
+    sorted('ts', rows, (a, b) => (a.avg ?? 99) - (b.avg ?? 99)).map(o => prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${o.ok.length}</td><td class="n ${cls(o.avg)}"><b>${o.avg != null ? fmt(o.avg) + ' s' : '—'}</b></td><td class="n ${cls(o.med)}">${o.med != null ? fmt(o.med) + ' s' : '—'}</td><td class="n ${cls(o.max)}">${o.max != null ? fmt(o.max) + ' s' : '—'}</td><td class="n ${o.miss ? 'bad' : 'muted'}">${o.miss}</td><td class="n muted">${o.cd}</td></tr>`).join('') + '</tbody>';
+  $('t_tsev').innerHTML = '<thead><tr><th class="nosort">Pull</th><th class="n nosort">Zeit</th><th class="nosort">Mechanik</th><th class="nosort">Auf</th><th class="nosort">Taunt von</th><th class="n nosort">Reaktion</th></tr></thead><tbody>' +
+    all.sort((a, b) => +a.pull - +b.pull || a.t - b.t).map(e => `<tr><td>${esc(pullLabel(e.pull))}</td><td class="n">${mmss(e.t)}</td><td>${abLink(e.name)}${e.type === 'retaunt' ? ' <span class="muted small">(Nachtaunten)</span>' : ''}</td><td style="color:${clsOf(e.from) || 'inherit'}">${esc(e.from)}</td><td style="color:${clsOf(e.by) || 'inherit'}">${esc(e.by)}${e.via ? ` <span class="muted small">${esc(e.via)}</span>` : ''}</td>` +
+      `<td class="n ${e.st === 'ok' ? cls(e.dt) : e.st === 'miss' ? 'bad' : 'muted'}">${e.st === 'ok' ? fmt(e.dt) + ' s' : e.st === 'miss' ? 'verpasst' : e.st === 'both' ? 'beide Tanks' : 'Taunt auf CD'}</td></tr>`).join('') + '</tbody>';
+  $('t_tsset').innerHTML = '<thead><tr><th class="nosort">Mechanik</th><th class="nosort">Boss</th><th class="nosort">Art</th><th class="n nosort">Ab Stacks</th><th class="nosort">Zählt</th></tr></thead><tbody>' +
+    tsCfg().map(c => `<tr><td>${abLink(c.name)}</td><td class="muted">${esc(c.boss)}</td><td>${c.type === 'retaunt' ? 'Nachtaunten (Threat-Reset)' : 'Tankswap'}</td><td class="n">${c.type === 'retaunt' ? '—' : `<input type="number" min="1" max="20" value="${c.stacks}" data-tss="${esc(c.name)}" class="num" aria-label="Stacks für ${esc(c.name)}">`}</td><td><input type="checkbox" ${c.on ? 'checked' : ''} data-tso="${esc(c.name)}" aria-label="${esc(c.name)} zählt"></td></tr>`).join('') + '</tbody>';
+}
 DRAW.tanks = () => {
+  drawTankSwaps();
   const rows = sorted('tk', S.D.tank.filter(r => inPull(r) && (S.pull !== NIGHT || r.role === 'Tank')), (a, b) => b.swings - a.swings);
   $('t_tank').innerHTML = head('tk', [['Tank', 'player'], ['Schläge', 'swings', 1], ['Avoid %', 'avoid', 1], ['Avoid+Block %', 'mitig', 1], ['Dodge', 'dodge', 1], ['Parry', 'parry', 1], ['Miss', 'miss', 1], ['Blocks', 'block', 1], ['Crushing', 'crush', 1], ['Melee Taken', 'melee', 1], ['Total Taken', 'taken', 1]]) + '<tbody>' +
     rows.map(r => prow(r.player) + `<td>${esc(r.player)}</td><td class="n">${fmt(r.swings)}</td><td class="n">${r.avoid} %</td><td class="n">${r.mitig} %</td><td class="n">${fmt(r.dodge)}</td><td class="n">${fmt(r.parry)}</td><td class="n">${fmt(r.miss)}</td><td class="n">${fmt(r.block)}</td><td class="n ${r.crush ? 'bad' : ''}">${fmt(r.crush)}</td><td class="n">${fmt(r.melee)}</td><td class="n">${fmt(r.taken)}</td></tr>`).join('') + '</tbody>';
@@ -753,6 +821,8 @@ document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key ==
 document.addEventListener('change', (e) => {
   if (e.target.id === 'pullsel') { S.pull = e.target.value; S.open.clear(); draw(); }
   if (e.target.id === 'deathplayer') { S.dp = e.target.value; S.open.clear(); draw(); }
+  if (e.target.dataset.tss != null) { tsSet(e.target.dataset.tss, { stacks: Math.max(1, +e.target.value || 1) }); S.playFl = null; return draw(); }
+  if (e.target.dataset.tso != null) { tsSet(e.target.dataset.tso, { on: e.target.checked }); S.playFl = null; return draw(); }
   if (e.target.dataset.av != null) { const o = avList(); if (e.target.value) o[e.target.dataset.av] = e.target.value; else delete o[e.target.dataset.av]; avSet(o); S.playFl = null; draw(); }
   if (e.target.id === 'file' && e.target.files[0]) run(e.target.files[0]);
   if (e.target.id === 'avfile' && e.target.files[0]) e.target.files[0].text().then(t => { try { avSet(JSON.parse(t)); draw(); } catch (err) { alert('Die Datei ist keine gültige Auswahl.'); } });
