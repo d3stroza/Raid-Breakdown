@@ -293,6 +293,8 @@ function analyse(text, progress, CONS) {
       if (ev === 'SPELL_CAST_SUCCESS' && isP(src) && TAUNTS[p[10]] && (p[10] === 'Taunt' || p[10] === 'Growl' || sealFury.has(src))) cur.taunts.push([t - cur.start, src, p[10]]);
     }
     if (p[10] === 'Seal of Fury' && isP(dst)) { if (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') sealFury.add(dst); else if (ev === 'SPELL_AURA_REMOVED') sealFury.delete(dst); }
+    // channeled spells: every tick counts as activity (the log only has the cast start otherwise)
+    if (cur && isP(src) && CHANNELS.has(p[10]) && /DAMAGE|HEAL|ENERGIZE|DRAIN|LEECH/.test(ev)) listOf(cur.active, src).push(t);
     if (p[9] === '15851' && isP(src) && (ev === 'SPELL_DAMAGE' || ev === 'SPELL_MISSED')) s.chili.add(src);
   }
   if (cur) { cur.end = t; segs.push(cur); }
@@ -310,6 +312,7 @@ function activity(times, start, end) {
   return tot;
 }
 // mechanics that can call for a tank swap (which ones count is set on the page) and taunts with cooldown in seconds
+const CHANNELS = new Set(['Blizzard', 'Arcane Missiles', 'Drain Life', 'Drain Soul', 'Drain Mana', 'Health Funnel', 'Mind Flay', 'Hurricane', 'Tranquility', 'Rain of Fire', 'Hellfire Effect', 'Volley', 'Starfall', 'Penance']);
 const TS_AURAS = new Set(['Jagged Wounds', 'Shadow Strike', 'Chilling Blade', 'Pierce Armor', 'Vicious Bite', 'Shrouding Bolt', 'Mycosis', 'Lunar Fire', 'Umbral Fire']);
 const TS_CASTS = new Set(['Charged Shot', 'Arcane Orb']), TS_HITS = new Set();
 const TAUNTS = { 'Taunt': 8, 'Growl': 8, 'Judgement': 10, 'Swift Judgement': 60 };
