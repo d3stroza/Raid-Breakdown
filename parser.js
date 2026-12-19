@@ -589,6 +589,8 @@ function rowsOut(A, pulls) {
     for (const p of bossPulls) { const r = p.rows.get(g); if (!r) continue; all.push(r.healAb); out.heal.push(healRow(String(p.id), g, [r.healAb], p.dur)); }
     out.heal.push(healRow(NIGHT, g, all, bossPulls.reduce((a, p) => a + p.dur, 0))); }
   // gear worn on boss pulls (swaps included)
+  // trinkets per boss pull (to check type-specific trinkets against the creatures of that pull)
+  out.trinketPulls = bossPulls.map(p => { const w = {}; for (const [g, gl] of p.gear) { if (!P.has(g)) continue; const t = [gl[12], gl[13]].filter(x => x && x[0] !== '0').map(x => x[0]); if (t.length) w[nm(g)] = t; } return { pull: String(p.id), w }; });
   out.gearPulls = {};
   for (const p of bossPulls) for (const [g, gl] of p.gear) { if (!P.has(g)) continue; const o = out.gearPulls[g] = out.gearPulls[g] || {};
     gl.forEach(([iid, , ench], idx) => { if (iid === '0') return; const k = idx + '|' + iid + '|' + String(ench).split(',')[0]; o[k] = (o[k] || 0) + 1; }); }

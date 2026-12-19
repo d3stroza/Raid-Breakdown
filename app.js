@@ -780,16 +780,28 @@ async function buildGear() {
     sum.push({ player: pl.name, cls: r.cls, spec: r.spec, role: r.role, group: g2, missing: miss.length, slots: miss.join(', '), stats: [headTxt, stext(missSt)].filter(Boolean).join(', '), gold: Math.round(missGold * 10) / 10, extra,
       subopt: slots.filter(x => x.player === pl.name && x.note).length, ...tot, warn });
   }
-  // trinkets without any use in this raid: mount speed, or bonus only against a creature type that wasn't there
-  const npcIds = [...new Set(S.D.pulls.filter(p => p.kind === 'boss').flatMap(p => p.npcs || []))], types = new Set();
-  await pool(npcIds, 8, async (id) => { const d = await wh('npc', id); const m = (d.tooltip || '').match(/<td>([A-Za-z]+)(?: \([^)]*\))?<\/td>/); if (m) types.add(m[1]); });
-  const TYPES = { Undead: 'Undead', Demon: 'Demon', Demons: 'Demon', Beast: 'Beast', Beasts: 'Beast', Dragonkin: 'Dragonkin', Elemental: 'Elemental', Elementals: 'Elemental', Giant: 'Giant', Giants: 'Giant', Humanoid: 'Humanoid', Humanoids: 'Humanoid', Mechanical: 'Mechanical' };
-  if (npcIds.length && types.size) for (const [g, o] of Object.entries(worn)) { const pl = players[g]; if (!pl || !night.has(pl.name)) continue;
-    for (const idx of ['12', '13']) for (const [iid, , n] of o[idx] || []) { const it = infos.get(iid); if (!it) continue;
-      let why = null;
-      if (/mount speed|speed while mounted|mounted movement/i.test(it.tt)) why = 'erhöht nur die Mount-Geschwindigkeit';
-      else { const m = it.tt.match(/(?:against|versus|vs\.?|to) (Undead|Demons?|Beasts?|Dragonkin|Elementals?|Giants?|Humanoids?|Mechanical)\b/i); if (m) { const ty = TYPES[m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()]; if (ty && !types.has(ty)) why = `wirkt nur gegen ${ty}, in den Boss-Kämpfen war kein ${ty}`; } }
-      if (why) gflags.push({ player: pl.name, area: 'gear', item: 'Trinket', text: `Trinket ohne Nutzen: ${it.nm || iid} (${why}), getragen auf ${n} Boss-Pull${n > 1 ? 's' : ''}` }); } }
+  // trinkets without use in a boss fight: only mount speed, or every effect only against a creature type that wasn't in that fight.
+  // Trinkets with stats or an effect that always works (also "x times as much against …") are fine; trash pulls don't count.
+  const bp = S.D.pulls.filter(p => p.kind === 'boss'), npcIds = [...new Set(bp.flatMap(p => p.npcs || []))], ntype = new Map();
+  await pool(npcIds, 8, async (id) => { const d = await wh('npc', id); const m = (d.tooltip || '').match(/<td>([A-Za-z]+)(?: \([^)]*\))?<\/td>/); if (m) ntype.set(id, m[1]); });
+  const TY = (w) => { const k = w[0].toUpperCase() + w.slice(1).toLowerCase(); return { Demons: 'Demon', Beasts: 'Beast', Elementals: 'Elemental', Giants: 'Giant', Humanoids: 'Humanoid' }[k] || k; };
+  const TYPE_RE = /(?:against|versus|vs\.?|to|from) (Undead|Demons?|Beasts?|Dragonkin|Elementals?|Giants?|Humanoids?|Mechanical)\b/i;
+  const useless = (it) => { // null = useful; otherwise {mount} or {type}
+    if (/\+\d+ (Stamina|Strength|Agility|Intellect|Spirit|Armor)|Armor\b/.test(it.tt.split(/Equip:|Use:|Chance on hit:/)[0].replace(/^[^+]*Trinket/, ''))) return null;
+    const segs = it.tt.split(/(?=Equip:|Use:|Chance on hit:)/).slice(1).map(x => x.replace(/(Sell Price|Requires|Durability|Item Level|Max Stack).*$/, ''));
+    if (!segs.length) return null;
+    let mount = false, type = null;
+    for (const sg of segs) { if (/mount speed|speed while mounted|mounted movement/i.test(sg)) { mount = true; continue; }
+      const m = sg.match(TYPE_RE); if (!m || /(double|triple|twice|three times|increased by \d+%|additional|\d+% more)/i.test(sg)) return null; type = TY(m[1]); }
+    return mount && !type ? { mount: true } : type ? { type } : null; };
+  const pullTypes = new Map(bp.map(p => [p.pull, new Set((p.npcs || []).map(id => ntype.get(id)).filter(Boolean))]));
+  const bad = new Map(); // player|iid -> {n, bosses, why}
+  for (const tp of (S.D.trinketPulls || [])) for (const [plName, ids] of Object.entries(tp.w)) { if (!night.has(plName)) continue;
+    for (const iid of ids) { const it = infos.get(iid) || (await (async () => { const d = await wh('item', iid); const v = { ...iteminfo(d), st: gearStats(d.tooltip), tt: (d.tooltip || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), nm: d.name || '' }; infos.set(iid, v); return v; })());
+      const u = useless(it); if (!u) continue;
+      if (u.type && pullTypes.get(tp.pull) && pullTypes.get(tp.pull).has(u.type)) continue;
+      const k = plName + '|' + iid, o = bad.get(k) || { pl: plName, nm: it.nm || iid, n: 0, bosses: new Set(), why: u.mount ? 'erhöht nur die Mount-Geschwindigkeit' : `wirkt nur gegen ${u.type}` }; o.n++; o.bosses.add((bp.find(p => p.pull === tp.pull) || {}).boss || ''); bad.set(k, o); } }
+  for (const o of bad.values()) gflags.push({ player: o.pl, area: 'gear', item: 'Trinket', text: `Trinket ohne Nutzen: ${o.nm} (${o.why}) auf ${o.n} Boss-Pull${o.n > 1 ? 's' : ''} ohne passenden Gegner: ${[...o.bosses].filter(Boolean).join(', ')}` });
   S.D.flags = S.D.flags.filter(f => f.area !== 'gear').concat(gflags);
   S.gear = { slots, sum };
 }
@@ -874,7 +886,7 @@ document.addEventListener('change', (e) => {
 $('pick').onclick = () => $('file').click();
 $('saveraid').onclick = saveRaid;
 // feedback: opens a prefilled GitHub issue with what the person is looking at
-$('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '', '---', `Raid: ${S.raid || (S.own ? 'eigener Log' : '–')}`, `Tab: ${typeof tab !== 'undefined' ? tab : '–'}`, `Pull: ${S.D ? pullLabel(S.pull) : '–'}`, `Spieler: ${S.hl || '–'}`, `Seite: ${location.href}`, `Version: Beta 1.4`].join('\n');
+$('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '', '---', `Raid: ${S.raid || (S.own ? 'eigener Log' : '–')}`, `Tab: ${typeof tab !== 'undefined' ? tab : '–'}`, `Pull: ${S.D ? pullLabel(S.pull) : '–'}`, `Spieler: ${S.hl || '–'}`, `Seite: ${location.href}`, `Version: Beta 1.5`].join('\n');
   e.currentTarget.href = 'https://github.com/d3stroza/Raid-Breakdown/issues/new?labels=feedback&title=' + encodeURIComponent('Feedback: ') + '&body=' + encodeURIComponent(body); };
 $('back').onclick = () => { $('app').hidden = true; $('start').hidden = false; history.replaceState(null, '', location.pathname); };
 $('sharebtn').onclick = async () => { const b = $('sharebtn'); try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link kopiert ✓'; } catch (e) { prompt('Link zum Kopieren:', location.href); } setTimeout(() => { b.textContent = 'Link kopieren'; }, 1800); };
