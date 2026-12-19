@@ -269,7 +269,7 @@ function analyse(text, progress, CONS) {
     } else if (ev === 'SPELL_RESURRECT' && isP(dst)) { s.diedAt.delete(dst);
     } else if (ev === 'SPELL_INTERRUPT' && (isP(src) || owner.has(src))) {
       const who = isP(src) ? src : owner.get(src); inc(s.interrupts, who); const tup = [who, 'Interrupt', p[10], dname, p[13], Math.round((t - s.start) * 10) / 10, []]; s.cc.push(tup);
-      const nc = npcCast.get(dst); s.kicks.push({ tup, t, dst, who, spell: p[13], start: nc && nc[1] === p[13] ? nc[0] : null }); npcCast.delete(dst);
+      const nc = npcCast.get(dst); s.kicks.push({ tup, t, dst, who, spell: p[13], id: p[12], start: nc && nc[1] === p[13] ? nc[0] : null }); npcCast.delete(dst);
     } else if (ev === 'SPELL_DISPEL' && isP(src)) { inc(s.dispels, src);
     } else if (ev.startsWith('SPELL_AURA_')) {
       if ((ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') && STUNS.has(p[10]) && p[12] === 'DEBUFF' && !isP(dst) && (isP(src) || owner.has(src))) {
@@ -312,7 +312,7 @@ function analyse(text, progress, CONS) {
   progress(1);
   const maxhp = new Map(); for (const [g, l] of hpSamples) { l.sort((a, b) => a - b); maxhp.set(g, l[l.length >> 1]); }
   flushChaos();
-  return { segs, players, names, nameId, specCount, npcLast, uses, lastGear, maxhp, CONS, castDur };
+  return { segs, players, names, nameId, specCount, npcLast, uses, lastGear, maxhp, CONS, castDur, castTimes: (CONS && CONS.castTimes) || {} };
 }
 
 function activity(times, start, end) {
@@ -322,7 +322,7 @@ function activity(times, start, end) {
   return tot;
 }
 // mechanics that can call for a tank swap (which ones count is set on the page) and taunts with cooldown in seconds
-const CHANNELS = new Set(['Blizzard', 'Arcane Missiles', 'Drain Life', 'Drain Soul', 'Drain Mana', 'Health Funnel', 'Mind Flay', 'Hurricane', 'Tranquility', 'Rain of Fire', 'Hellfire Effect', 'Volley', 'Starfall', 'Penance']);
+const CHANNELS = new Set(['Blizzard', 'Arcane Missiles', 'Drain Life', 'Drain Soul', 'Drain Mana', 'Health Funnel', 'Mind Flay', 'Hurricane', 'Tranquility', 'Rain of Fire', 'Hellfire Effect', 'Volley', 'Starfall', 'Penance', 'Wrack']);
 const TS_AURAS = new Set(['Jagged Wounds', 'Shadow Strike', 'Chilling Blade', 'Pierce Armor', 'Vicious Bite', 'Shrouding Bolt', 'Mycosis', 'Lunar Fire', 'Umbral Fire']);
 const TS_CASTS = new Set(['Charged Shot', 'Arcane Orb']), TS_HITS = new Set();
 const KICKS = new Set(['Kick', 'Pummel', 'Shield Bash', 'Earth Shock', 'Counterspell', 'Spell Lock', 'Feral Charge', 'Silence', 'Wind Shear']);
@@ -445,7 +445,7 @@ function emitTk(out, pull, agg) {
     for (const [tank, [a, h, d]] of per) out.push({ pull, ability, source, tank, attempts: a, hits: h, dmg: d, peratt: a ? Math.round(d / a) : 0, perhit: h ? Math.round(d / h) : 0, avoid: a ? Math.round(100 * (a - h) / a) : 0 }); }
 }
 function rowsOut(A, pulls) {
-  const { players, castDur } = A; const P = players; const nm = (g) => P.get(g).name;
+  const { players, castDur, castTimes } = A; const P = players; const nm = (g) => P.get(g).name;
   const out = { pulls: [], perf: [], deaths: [], deathhits: [], taken: [], tank: [], debuffs: [], events: [], cc: [], flags: [] };
   const NIGHT = 'night';
   for (const p of pulls) out.pulls.push({ pull: String(p.id), label: p.label + (p.kind === 'trash' ? '' : (p.kill ? ' – Kill' : ' – Wipe')), kind: p.kind, kill: p.kill,
@@ -501,9 +501,10 @@ function rowsOut(A, pulls) {
     }
     for (const [n, v] of Object.entries(p.debuffs)) out.debuffs.push({ pull: pid, debuff: n, up: v.up, full: v.full ?? null, first: v.first, five: v.five ?? null,
       by: Object.entries(v.by || {}).filter(([g]) => P.has(g)).map(([g, c]) => [nm(g), c]).sort((a, b) => b[1] - a[1]) });
-    // late kicks: other interrupts on the same target after a successful one, until the interrupted cast would have ended (at least 1 s)
-    for (const k of p.kicks || []) { const d = castDur.get(k.spell), med = d && d.length ? d.slice().sort((a, b) => a - b)[d.length >> 1] : null;
-      const end = Math.max(k.t + 1, k.start != null && med != null ? k.start + med : 0);
+    // late kicks: other interrupts on the same target after a successful one, while the interrupted cast would still have been running
+    // cast time from data/casttimes.json (Wowhead Forever), else from finished casts in this log, else 1 s
+    for (const k of p.kicks || []) { const d = castDur.get(k.spell), med = castTimes[k.id] > 0 ? castTimes[k.id] : d && d.length ? d.slice().sort((a, b) => a - b)[d.length >> 1] : null;
+      const end = k.start != null && med != null ? k.start + med : k.t + 1;
       const hits = new Set((p.kicks || []).filter(o => o !== k && o.dst === k.dst).map(o => o.who + '|' + Math.round(o.t * 2)));
       for (const c of p.kickCasts || []) if (c[3] === k.dst && c[1] !== k.who && c[0] >= k.t - 0.05 && c[0] <= end && !hits.has(c[1] + '|' + Math.round(c[0] * 2)) && P.has(c[1]))
         k.tup[6].push([nm(c[1]), c[2], Math.round((c[0] - k.t) * 10) / 10]); }

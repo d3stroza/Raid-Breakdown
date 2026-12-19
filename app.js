@@ -12,8 +12,8 @@ const fetchJson = (u) => fetch(u).then(r => r.json());
 
 // ---------- loading ----------
 async function loadData() {
-  const [ench, pawn, cons, avoid, items] = await Promise.all(['data/enchants.json', 'data/pawn.json', 'data/consumables.json', 'data/avoidable.json', 'data/itemids.json'].map(fetchJson));
-  S.data = { ench, pawn, cons, avoid, items };
+  const [ench, pawn, cons, avoid, items, cast] = await Promise.all(['data/enchants.json', 'data/pawn.json', 'data/consumables.json', 'data/avoidable.json', 'data/itemids.json', 'data/casttimes.json'].map(fetchJson));
+  S.data = { ench, pawn, cons, avoid, items, cast };
 }
 const tipCache = new Map();
 async function wh(kind, id) {
@@ -38,7 +38,7 @@ function run(file) {
       w.postMessage({ type: 'trinkets', spellIds, pairs });
     } else if (d.type === 'done') { w.terminate(); S.D = d.out; S.D.meta = { file: file.name, built: new Date().toISOString() }; S.own = true; $('progress').hidden = true; start(); }
   };
-  w.postMessage({ type: 'file', file, cons: S.data.cons });
+  w.postMessage({ type: 'file', file, cons: { ...S.data.cons, castTimes: S.data.cast } });
 }
 
 // ---------- saved raids (from the repo's raids/ folder) ----------
@@ -142,7 +142,7 @@ function playFlags() {
   const out = [], bp = bossIds(), night = S.D.perf.filter(r => r.pull === NIGHT);
   // interrupts and stuns: only classes that have them (no ferals)
   const able = night.filter(r => ['WARRIOR', 'ROGUE', 'MAGE', 'SHAMAN', 'PALADIN'].includes(r.cls) || (r.cls === 'HUNTER' && r.spec === 'Beast Mastery'));
-  const cc = new Map(able.filter(r => r.role !== 'Healer').map(r => [r.player, 0])); for (const c of S.D.cc) if (bp.has(c.pull) && cc.has(c.player)) cc.set(c.player, cc.get(c.player) + 1);
+  const cc = new Map(able.filter(r => r.role !== 'Healer').map(r => [r.player, 0])); for (const c of S.D.cc) if (bp.has(c.pull)) { if (cc.has(c.player)) cc.set(c.player, cc.get(c.player) + 1); for (const [pl] of c.late || []) if (cc.has(pl)) cc.set(pl, cc.get(pl) + 1); }
   // healers are left out; threshold: a quarter of the best value, at least 2
   const best = [...cc].sort((x, y) => y[1] - x[1])[0], thr = best ? Math.max(2, best[1] * 0.25) : 0;
   if (best && best[1] >= 6) for (const [p, n] of cc) if (n <= thr) out.push({ player: p, area: 'cc', sub: n > 0, text: `${n ? 'Wenig' : 'Keine'} Interrupts/Stuns auf Boss-Pulls: ${n} (am meisten: ${best[0]} mit ${best[1]})` });
@@ -202,12 +202,13 @@ function flagChips(player) {
     (a => a)(S.gear ? '' : '<span class="muted small">Gear lädt …</span>');
 }
 // interrupts and stuns as spell icons with count; tooltip lists them
+function ccLate(player) { const bp = bossIds(); let n = 0; for (const c of S.D.cc) if ((S.pull === NIGHT ? bp.has(c.pull) : c.pull === S.pull)) for (const [pl] of c.late || []) if (pl === player) n++; return n; }
 function ccIcons(r) {
-  const bp = bossIds(), l = S.D.cc.filter(c => c.player === r.player && (S.pull === NIGHT ? bp.has(c.pull) : c.pull === S.pull)), m = new Map();
+  const bp = bossIds(), l = S.D.cc.filter(c => c.player === r.player && (S.pull === NIGHT ? bp.has(c.pull) : c.pull === S.pull)), m = new Map(), late = ccLate(r.player);
   for (const c of l) { const o = m.get(c.spell) || { n: 0, kind: c.kind }; o.n++; m.set(c.spell, o); }
-  const tip = [...m].map(([s, o]) => `${s}: ${o.n}× (${o.kind === 'Interrupt' ? 'Interrupt' : 'Stun'})`).join('\n') + `\nKlick: Details unter Interrupts & Stuns`;
+  const tip = [...m].map(([s, o]) => `${s}: ${o.n}× (${o.kind === 'Interrupt' ? 'Interrupt' : 'Stun'})`).join('\n') + (late ? `${m.size ? '\n' : ''}(+${late}) Interrupts, die noch gesessen hätten, aber jemand anderes war schneller` : '') + `\nKlick: Details unter Interrupts & Stuns`;
   return `<button class="cnt ccb" data-go="cc" data-ccp="${esc(r.player)}" data-tip="${esc(tip)}">` + [...m].sort((x, y) => y[1].n - x[1].n).map(([s, o]) => { const ic = abInfo(s).ic;
-    return `<span class="cci">${ic ? `<img src="https://wow.zamimg.com/images/wow/icons/small/${ic}.jpg" alt="${esc(s)}">` : esc(s)}<b>${o.n}</b></span>`; }).join('') + '</button>';
+    return `<span class="cci">${ic ? `<img src="https://wow.zamimg.com/images/wow/icons/small/${ic}.jpg" alt="${esc(s)}">` : esc(s)}<b>${o.n}</b></span>`; }).join('') + (late ? `<span class="muted">(+${late})</span>` : '') + '</button>';
 }
 // "Meine Baustellen": the three biggest points for one player, neutral wording, for everyone
 const ME_ORDER = ['cons', 'gear', 'elix', 'cd', 'death', 'dmg', 'act', 'cc', 'debuff', 'tank', 'heal'];
@@ -235,7 +236,7 @@ DRAW.overview = () => {
     rows.map(r => prow(r.player) + `<td>${esc(r.player)}</td><td class="muted">${r.cls ? r.cls[0] + r.cls.slice(1).toLowerCase() : ''}</td><td class="muted">${esc(r.spec)}</td><td>${r.role}</td>` +
       bar(r.dps, maxd, '#c9a25d') + bar(r.hps, maxh, '#5fbf6a') + `<td class="n">${fmt(r.taken)}</td><td class="n ${r.act < 60 ? 'bad' : r.act < 75 ? 'warn' : ''}">${r.act} %</td>` +
       `<td class="n">${r.deaths ? `<button class="cnt bad" data-go="deaths" data-dp="${esc(r.player)}">${r.deaths}</button>` : '0'}</td><td class="n ${r.pots ? '' : 'muted'}">${r.pots}</td><td class="n ${r.cds ? '' : 'muted'}">${r.cds}</td>` +
-      `<td class="n">${r.cc ? ccIcons(r) : '<span class="muted">0</span>'}</td><td class="n">${r.disp}</td>${isOffi() ? `<td class="chips">${flagChips(r.player)}</td>` : ''}</tr>`).join('') + '</tbody>';
+      `<td class="n">${r.cc || ccLate(r.player) ? ccIcons(r) : '<span class="muted">0</span>'}</td><td class="n">${r.disp}</td>${isOffi() ? `<td class="chips">${flagChips(r.player)}</td>` : ''}</tr>`).join('') + '</tbody>';
 };
 // elixir columns: ok = no remark, low = weaker version (orange !)
 const ELIX = {
@@ -366,12 +367,13 @@ DRAW.cc = () => {
   for (const c of S.D.cc.filter(inPullEv)) { const r = by.get(c.player) || { player: c.player, interrupts: 0, stuns: 0, late: 0, t: new Set() }; if (c.kind === 'Interrupt') r.interrupts++; else r.stuns++; r.t.add(c.target); by.set(c.player, r);
     for (const [pl] of c.late || []) { const q = by.get(pl) || { player: pl, interrupts: 0, stuns: 0, late: 0, t: new Set() }; q.late++; by.set(pl, q); } }
   const rows = [...by.values()].sort((a, b) => b.interrupts + b.stuns - a.interrupts - a.stuns);
-  $('t_ccsum').innerHTML = '<thead><tr><th class="nosort">Spieler</th><th class="n nosort">Interrupts</th><th class="n nosort">Stuns</th><th class="n nosort" title="Eigener Interrupt kam, nachdem jemand anderes den Cast schon unterbrochen hatte">Zu spät</th><th class="nosort">Ziele</th></tr></thead><tbody>' +
-    (rows.map(r => prow(r.player, 'click' + (S.ccp === r.player ? ' sel' : ''), `data-ccp="${esc(r.player)}" tabindex="0"`) + `<td>${esc(r.player)}</td><td class="n ${r.interrupts ? '' : 'muted'}">${r.interrupts}</td><td class="n ${r.stuns ? '' : 'muted'}">${r.stuns}</td><td class="n ${r.late ? '' : 'muted'}">${r.late}</td><td class="muted">${esc([...r.t].slice(0, 6).join(', '))}</td></tr>`).join('') || '<tr><td class="muted" colspan="4">Keine Interrupts oder Stuns.</td></tr>') + '</tbody>';
+  $('t_ccsum').innerHTML = '<thead><tr><th class="nosort">Spieler</th><th class="n nosort">Interrupts</th><th class="n nosort">Stuns</th><th class="nosort">Ziele</th></tr></thead><tbody>' +
+    (rows.map(r => prow(r.player, 'click' + (S.ccp === r.player ? ' sel' : ''), `data-ccp="${esc(r.player)}" tabindex="0"`) + `<td>${esc(r.player)}</td><td class="n ${r.interrupts || r.late ? '' : 'muted'}">${r.interrupts}${r.late ? ` <span class="muted" data-tip="${esc(r.late + '× hätte der Interrupt auch noch gesessen, aber jemand anderes war schneller')}">(+${r.late})</span>` : ''}</td><td class="n ${r.stuns ? '' : 'muted'}">${r.stuns}</td><td class="muted">${esc([...r.t].slice(0, 6).join(', '))}</td></tr>`).join('') || '<tr><td class="muted" colspan="4">Keine Interrupts oder Stuns.</td></tr>') + '</tbody>';
   $('cc_title').textContent = S.ccp ? 'Einzeln: ' + S.ccp : 'Einzeln: alle Spieler';
-  const det = S.D.cc.filter(c => inPullEv(c) && (!S.ccp || c.player === S.ccp || (c.late || []).some(x => x[0] === S.ccp))).sort((a, b) => +a.pull - +b.pull || a.t - b.t);
-  $('t_ccdetail').innerHTML = '<thead><tr><th class="n nosort">Sekunde</th><th class="nosort">Spieler</th><th class="nosort">Art</th><th class="nosort">Spell</th><th class="nosort">Ziel</th><th class="nosort">Unterbrochen</th><th class="nosort">Zu spät</th><th class="nosort">Pull</th></tr></thead><tbody>' +
-    det.map(c => prow(c.player) + `<td class="n">${fmt(c.t)}</td><td>${esc(c.player)}</td><td class="muted">${c.kind}</td><td>${link(c.spell)}</td><td>${esc(c.target)}</td><td class="muted">${c.interrupted ? link(c.interrupted) : ''}</td><td>${(c.late || []).map(([pl, sp, dt]) => `<span class="late" data-tip="${esc(`${pl}: ${sp} ${fmt(dt)} s nach dem erfolgreichen Interrupt`)}">${esc(pl)} <span class="muted small">+${fmt(dt)} s</span></span>`).join(', ')}</td><td class="muted">${esc(pullLabel(c.pull))}</td></tr>`).join('') + '</tbody>';
+  const det = S.D.cc.filter(inPullEv).flatMap(c => [c, ...(c.late || []).map(([pl, sp, dt]) => ({ pull: c.pull, player: pl, kind: 'Interrupt', spell: sp, target: c.target, interrupted: c.interrupted, t: Math.round((c.t + dt) * 10) / 10, by: c.player, dt }))])
+    .filter(c => !S.ccp || c.player === S.ccp).sort((a, b) => +a.pull - +b.pull || a.t - b.t);
+  $('t_ccdetail').innerHTML = '<thead><tr><th class="n nosort">Sekunde</th><th class="nosort">Spieler</th><th class="nosort">Art</th><th class="nosort">Spell</th><th class="nosort">Ziel</th><th class="nosort">Unterbrochen</th><th class="nosort">Pull</th></tr></thead><tbody>' +
+    det.map(c => prow(c.player) + `<td class="n">${fmt(c.t)}</td><td>${esc(c.player)}</td><td class="muted">${c.kind}${c.by ? ` <span class="small" data-tip="${esc(`${c.by} war ${fmt(c.dt)} s schneller. Der Interrupt hätte noch während der Cast-Zeit gesessen, also trotzdem gut.`)}">(eigentlich zu spät, ${esc(c.by)} war schneller)</span>` : ''}</td><td>${link(c.spell)}</td><td>${esc(c.target)}</td><td class="muted">${c.interrupted ? link(c.interrupted) : ''}</td><td class="muted">${esc(pullLabel(c.pull))}</td></tr>`).join('') + '</tbody>';
 };
 // avoidable part of a damage-taken row: all, not for tanks, or not for the primary target (whoever the source was hitting)
 function avAmount(t, a, role) { if (!a) return 0; if (a === 'all') return t.amount; if (a === 'nontank') return role === 'Tank' ? 0 : t.amount; if (a === 'nonprimary') return Math.max(0, t.amount - (t.prim || 0)); return 0; }
