@@ -255,6 +255,8 @@ function strengths(me) {
   if (r.role === 'Healer') { const oh = (pl) => { let e = 0, o = 0; for (const h of (S.D.heal || []).filter(x => x.pull === NIGHT && x.player === pl)) for (const [, eff, over] of h.spells || []) { e += eff; o += over; } return e + o > 0 ? o / (e + o) : null; };
     const hs = same.map(x => [x.player, oh(x.player)]).filter(x => x[1] != null).sort((a, b) => a[1] - b[1]);
     if (hs.length > 1 && hs[0][0] === me) out.push({ area: 'top', go: 'healers', text: `Wenigster Overheal unter den Heilern (${Math.round(100 * hs[0][1])} %)` }); }
+  // healers: kept mana up with runes and potions when it was low
+  { const m = (S.D.mana || []).find(x => x.player === me); if (m && m.used >= 5 && m.missed <= m.used * 0.25) out.push({ area: 'cd', go: 'cooldowns', text: `Bei wenig Mana konsequent nachgelegt (${m.used} Runes/Mana Potions unter 50 % Mana)` }); }
   // preparation
   if (r.flaskpct === 100 && r.foodpct === 100 && (r.wbpct === 100 || !has('cons')) && !has('cons') && !has('elix')) out.push({ area: 'prep', go: 'consumables', text: 'Consumables komplett: Flask, Food und alle wichtigen Elixiere auf jedem Boss-Pull' });
   else if (r.flaskpct === 100) out.push({ area: 'prep', go: 'consumables', text: 'Flask auf jedem Boss-Pull' });

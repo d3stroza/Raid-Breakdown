@@ -97,7 +97,7 @@ const clock = (t) => { const d = new Date(t * 1000); return d.toISOString().slic
 function newSeg(kind, name, start) {
   return { kind, name, start, end: start, lastev: start, kill: null, dmg: new Map(), heal: new Map(), taken: new Map(), takenAb: new Map(), takenPrim: new Map(), abSrc: new Map(),
     npcTaken: new Map(), npcNames: new Map(), deaths: [], casts: new Map(), active: new Map(), swing: new Map(), blocked: new Map(), meleeTaken: new Map(),
-    interrupts: new Map(), dispels: new Map(), cc: [], kicks: [], kickCasts: [], auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [], npcs: new Set() };
+    interrupts: new Map(), dispels: new Map(), cc: [], kicks: [], kickCasts: [], mana: new Map(), auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [], npcs: new Set() };
 }
 const inc = (m, k, v = 1) => m.set(k, (m.get(k) || 0) + v);
 const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } return l; };
@@ -257,6 +257,8 @@ function analyse(text, progress, CONS) {
       const caster = p[p.length - 10], a = +p[p.length - 3]; if (isP(caster) && !isNaN(a)) { inc(s.heal, caster, a);
         let m = s.healAb.get(caster); if (!m) { m = new Map(); s.healAb.set(caster, m); } const sp = p[p.length - 5]; const v = m.get(sp) || [0, 0, 0, 0]; v[2] += a; m.set(sp, v); }
     } else if (ev === 'SPELL_CAST_SUCCESS' && isP(src)) {
+      // advanced logging: power type, current and max power of the caster (0 = mana)
+      if (p[22] === '0' && +p[24] > 0) listOf(s.mana, src).push([t, Math.round(100 * (+p[23]) / (+p[24]))]);
       listOf(s.casts, src).push([Math.round((t - s.start) * 10) / 10, p[10]]); listOf(s.active, src).push(t);
       // a cast with cast time keeps you busy from its start to its end
       const cs = castStart.get(src); if (cs && cs[1] === p[10] && t - cs[0] <= 10) listOf(s.active, src).push([cs[0], t - cs[0]]); castStart.delete(src);
@@ -430,7 +432,7 @@ function build(A) {
         const act = [...wins.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0);
         const sum = (m) => [...m.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0); const tw = new Map(); for (const [g, ts] of s.tankSw) { const w = presence(ts, s.end).map(([a, b]) => [Math.max(a - 2, s.start), b]); if (w.length) tw.set(g, w); }
         return { tankTime: sum(tw), debuffs: wins.size ? uptimeW(s.debuffs, wins, s.start, tw) : {}, actDur: Math.round(act * 10) / 10, boss: s.name }; })() : {}),
-      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), kicks: s.kicks, kickCasts: s.kickCasts, gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
+      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), kicks: s.kicks, kickCasts: s.kickCasts, mana: s.mana, gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
   }
   // specs
   for (const [g, v] of players) {
@@ -644,7 +646,18 @@ function rowsOut(A, pulls) {
     const longIds = new Set(bossPulls.filter(p => p.dur >= 20).map(p => String(p.id))), k = new Set([...ps, ...pre].map(String).filter(p => longIds.has(p))).size;
     if (k < longIds.size) { const got = new Set([...ps, ...pre].map(String)), miss = [...longIds].filter(id => !got.has(id)).map(id => (out.pulls.find(x => String(x.pull) === id) || {}).label || id);
       out.flags.push({ player: pl, area: 'cd', item: 'Potion', text: `Potion nur auf ${k} von ${longIds.size} Boss-Pulls (Pre-Pull zählt mit), ohne Potion: ${miss.length > 5 ? miss.slice(0, 4).join(', ') + ` und ${miss.length - 4} weitere` : miss.join(', ')}` }); }
-    if (r.role === 'Healer') { const pr = possible(120); if ((runeUse.get(pl) || 0) / pr < 0.4) out.flags.push({ player: pl, area: 'cd', item: 'Rune', text: `Demonic/Dark Runes: ${runeUse.get(pl) || 0} von möglichen ${pr} Nutzungen auf Boss-Pulls` }); }
+    // healers: runes and mana potions only matter when mana is low; count the seconds under 50 % mana while one of them was ready
+    if (r.role === 'Healer') { const g = gOf.get(pl), uses = out.events.filter(e => e.player === pl && (e.kind === 'Potion' || e.spell === 'Demonic Rune' || e.spell === 'Dark Rune')).map(e => [pullStart.get(String(e.pull)) + e.t, e.kind === 'Potion' && e.spell !== 'Demonic Rune' && e.spell !== 'Dark Rune' ? 'pot' : 'rune']);
+      // walk the time under 50 % mana: every moment a rune or potion was off cooldown and not used within 10 s is one missed use (then it counts as used)
+      let missed = 0, low = 0; const used = new Set(), mp = new Set();
+      const virt = { rune: -1e18, pot: -1e18 };
+      for (const bp of bossPulls) { if (bp.dur < 20) continue; const sm = ((bp.mana && bp.mana.get(g)) || []).filter(x => x[0] >= bp.startT && x[0] <= bp.endT).sort((a, b) => a[0] - b[0]);
+        for (const [t, pct] of sm) { if (pct >= 50) continue; low++;
+          for (const kk of ['rune', 'pot']) { const real = uses.filter(([u, x]) => x === kk && u <= t + 10 && u > t - 120);
+            if (real.length) { for (const u of real) used.add(kk + u[0]); continue; }
+            if (virt[kk] > t - 120) continue; virt[kk] = t; missed++; mp.add(bp.id); } } }
+      (out.mana = out.mana || []).push({ player: pl, missed, used: used.size, low });
+      if (missed >= 3 && missed > used.size) out.flags.push({ player: pl, area: 'cd', item: 'Rune', sub: missed < 6, text: `Wenig Mana nicht nachgelegt: unter 50 % Mana hätten ${missed}× Rune oder Mana Potion bereitgestanden, benutzt wurden ${used.size} (auf ${mp.size} Boss-Pull${mp.size === 1 ? '' : 's'})` }); }
     for (const [f, label] of [['flaskpct', 'Flask'], ['wbpct', 'Weapon Buff'], ['foodpct', 'Food']])
       if (r[f] < 95) out.flags.push({ player: pl, area: 'cons', item: label, text: `${label} nur auf ${r[f]} % der Boss-Pulls` });
     if (r.alcpct < 95) out.flags.push({ player: pl, area: 'cons', item: 'Alkohol', sub: true, text: `Alkohol nur auf ${r.alcpct} % der Boss-Pulls` });
