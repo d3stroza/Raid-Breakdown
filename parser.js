@@ -97,7 +97,7 @@ const clock = (t) => { const d = new Date(t * 1000); return d.toISOString().slic
 function newSeg(kind, name, start) {
   return { kind, name, start, end: start, lastev: start, kill: null, dmg: new Map(), heal: new Map(), taken: new Map(), takenAb: new Map(), takenPrim: new Map(), abSrc: new Map(),
     npcTaken: new Map(), npcNames: new Map(), deaths: [], casts: new Map(), active: new Map(), swing: new Map(), blocked: new Map(), meleeTaken: new Map(),
-    interrupts: new Map(), dispels: new Map(), cc: [], auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [] };
+    interrupts: new Map(), dispels: new Map(), cc: [], auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [], npcs: new Set() };
 }
 const inc = (m, k, v = 1) => m.set(k, (m.get(k) || 0) + v);
 const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } return l; };
@@ -281,6 +281,8 @@ function analyse(text, progress, CONS) {
     if (cur && BOSS_GROUP[cur.name]) { const g = BOSS_GROUP[cur.name]; if (g.includes(dname)) listOf(cur.pres, dst).push(t); if (g.includes(sname)) listOf(cur.pres, src).push(t);
       // who the boss is hitting in melee: tank windows for Thunder Clap / Demoralizing Shout
       if (g.includes(sname) && (ev === 'SWING_DAMAGE' || ev === 'SWING_MISSED') && isP(dst)) { const c = (players.get(dst) || {}).cls; if (c === 'WARRIOR' || c === 'DRUID') listOf(cur.tankSw, src).push(t); } }
+    // which creatures fought in a boss pull (for trinkets that only work against one creature type)
+    if (cur && cur.kind === 'boss' && dmgEv) { const c = !isP(src) && src.startsWith('Creature-') ? src : (!isP(dst) && dst.startsWith('Creature-') ? dst : null); if (c) cur.npcs.add(c.split('-')[5]); }
     // tank swaps: debuffs on players that call for a swap, boss casts at a player, and taunts
     if (cur && cur.kind === 'boss') {
       if (TS_AURAS.has(p[10]) && isP(dst) && ev.startsWith('SPELL_AURA_') && p[12] === 'DEBUFF') cur.tsev.push([t - cur.start, dst, p[10], /^\d+$/.test(p[13] || '') ? +p[13] : (ev === 'SPELL_AURA_REMOVED' ? 0 : 1), ev.slice(11)]);
@@ -414,7 +416,7 @@ function build(A) {
         const act = [...wins.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0);
         const sum = (m) => [...m.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0); const tw = new Map(); for (const [g, ts] of s.tankSw) { const w = presence(ts, s.end).map(([a, b]) => [Math.max(a - 2, s.start), b]); if (w.length) tw.set(g, w); }
         return { tankTime: sum(tw), debuffs: wins.size ? uptimeW(s.debuffs, wins, s.start, tw) : {}, actDur: Math.round(act * 10) / 10, boss: s.name }; })() : {}),
-      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, tsev: s.tsev, taunts: s.taunts });
+      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
   }
   // specs
   for (const [g, v] of players) {
@@ -433,7 +435,7 @@ function rowsOut(A, pulls) {
   const out = { pulls: [], perf: [], deaths: [], deathhits: [], taken: [], tank: [], debuffs: [], events: [], cc: [], flags: [] };
   const NIGHT = 'night';
   for (const p of pulls) out.pulls.push({ pull: String(p.id), label: p.label + (p.kind === 'trash' ? '' : (p.kill ? ' – Kill' : ' – Wipe')), kind: p.kind, kill: p.kill,
-    start: p.start, dur: p.dur, boss: p.boss || '', deaths: p.deaths.length, zone: p.zone, act: p.actDur ?? null, grp: !!BOSS_GROUP[p.boss], tt: p.tankTime != null ? Math.round(p.tankTime) : null });
+    start: p.start, dur: p.dur, boss: p.boss || '', deaths: p.deaths.length, zone: p.zone, act: p.actDur ?? null, grp: !!BOSS_GROUP[p.boss], tt: p.tankTime != null ? Math.round(p.tankTime) : null, npcs: p.npcs ? [...p.npcs] : [] });
   const bossPulls = pulls.filter(p => p.kind === 'boss');
   out.pulls.unshift({ pull: NIGHT, label: 'Ganzer Abend – alle Boss-Pulls', kind: 'night', kill: null, start: pulls[0] ? pulls[0].start : '',
     dur: Math.round(bossPulls.reduce((a, p) => a + p.dur, 0) * 10) / 10, boss: '', deaths: bossPulls.reduce((a, p) => a + p.deaths.length, 0) });

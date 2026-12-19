@@ -705,7 +705,7 @@ async function buildGear() {
   else for (const [g, gl] of Object.entries(S.D.gearRaw)) gl.forEach(([iid, , ench], idx) => { if (iid !== '0') worn[g][idx] = [[iid, ench, nBoss]]; });
   const ids = [...new Set(Object.values(worn).flatMap(o => Object.values(o).flatMap(l => l.map(x => x[0]))))];
   $('gearnote2').textContent = 'Lade Item-Daten von Wowhead …';
-  const infos = new Map(); await pool(ids, 8, async (id) => { const d = await wh('item', id); infos.set(id, { ...iteminfo(d), st: gearStats(d.tooltip) }); });
+  const infos = new Map(); await pool(ids, 8, async (id) => { const d = await wh('item', id); infos.set(id, { ...iteminfo(d), st: gearStats(d.tooltip), tt: (d.tooltip || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), nm: d.name || '' }); });
   $('gearnote2').textContent = '';
   const W = (p, k) => +(p[k + 'Level60'] ?? p[k] ?? 0) || 0;
   const value = (p, st, two) => { let v = 0; for (const [k, x] of Object.entries(st)) { if (k === 'dmg') v += (W(p, 'MeleeDps') + W(p, two ? 'TwoHandDps' : 'MainHandDps')) * x / (two ? 3.3 : 2.4); else if (STATKEY[k]) v += W(p, STATKEY[k]) * x; } return v; };
@@ -780,6 +780,16 @@ async function buildGear() {
     sum.push({ player: pl.name, cls: r.cls, spec: r.spec, role: r.role, group: g2, missing: miss.length, slots: miss.join(', '), stats: [headTxt, stext(missSt)].filter(Boolean).join(', '), gold: Math.round(missGold * 10) / 10, extra,
       subopt: slots.filter(x => x.player === pl.name && x.note).length, ...tot, warn });
   }
+  // trinkets without any use in this raid: mount speed, or bonus only against a creature type that wasn't there
+  const npcIds = [...new Set(S.D.pulls.filter(p => p.kind === 'boss').flatMap(p => p.npcs || []))], types = new Set();
+  await pool(npcIds, 8, async (id) => { const d = await wh('npc', id); const m = (d.tooltip || '').match(/<td>([A-Za-z]+)(?: \([^)]*\))?<\/td>/); if (m) types.add(m[1]); });
+  const TYPES = { Undead: 'Undead', Demon: 'Demon', Demons: 'Demon', Beast: 'Beast', Beasts: 'Beast', Dragonkin: 'Dragonkin', Elemental: 'Elemental', Elementals: 'Elemental', Giant: 'Giant', Giants: 'Giant', Humanoid: 'Humanoid', Humanoids: 'Humanoid', Mechanical: 'Mechanical' };
+  if (npcIds.length && types.size) for (const [g, o] of Object.entries(worn)) { const pl = players[g]; if (!pl || !night.has(pl.name)) continue;
+    for (const idx of ['12', '13']) for (const [iid, , n] of o[idx] || []) { const it = infos.get(iid); if (!it) continue;
+      let why = null;
+      if (/mount speed|speed while mounted|mounted movement/i.test(it.tt)) why = 'erhöht nur die Mount-Geschwindigkeit';
+      else { const m = it.tt.match(/(?:against|versus|vs\.?|to) (Undead|Demons?|Beasts?|Dragonkin|Elementals?|Giants?|Humanoids?|Mechanical)\b/i); if (m) { const ty = TYPES[m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()]; if (ty && !types.has(ty)) why = `wirkt nur gegen ${ty}, in den Boss-Kämpfen war kein ${ty}`; } }
+      if (why) gflags.push({ player: pl.name, area: 'gear', item: 'Trinket', text: `Trinket ohne Nutzen: ${it.nm || iid} (${why}), getragen auf ${n} Boss-Pull${n > 1 ? 's' : ''}` }); } }
   S.D.flags = S.D.flags.filter(f => f.area !== 'gear').concat(gflags);
   S.gear = { slots, sum };
 }
@@ -864,7 +874,7 @@ document.addEventListener('change', (e) => {
 $('pick').onclick = () => $('file').click();
 $('saveraid').onclick = saveRaid;
 // feedback: opens a prefilled GitHub issue with what the person is looking at
-$('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '', '---', `Raid: ${S.raid || (S.own ? 'eigener Log' : '–')}`, `Tab: ${typeof tab !== 'undefined' ? tab : '–'}`, `Pull: ${S.D ? pullLabel(S.pull) : '–'}`, `Spieler: ${S.hl || '–'}`, `Seite: ${location.href}`, `Version: Beta 1.3`].join('\n');
+$('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '', '---', `Raid: ${S.raid || (S.own ? 'eigener Log' : '–')}`, `Tab: ${typeof tab !== 'undefined' ? tab : '–'}`, `Pull: ${S.D ? pullLabel(S.pull) : '–'}`, `Spieler: ${S.hl || '–'}`, `Seite: ${location.href}`, `Version: Beta 1.4`].join('\n');
   e.currentTarget.href = 'https://github.com/d3stroza/Raid-Breakdown/issues/new?labels=feedback&title=' + encodeURIComponent('Feedback: ') + '&body=' + encodeURIComponent(body); };
 $('back').onclick = () => { $('app').hidden = true; $('start').hidden = false; history.replaceState(null, '', location.pathname); };
 $('sharebtn').onclick = async () => { const b = $('sharebtn'); try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link kopiert ✓'; } catch (e) { prompt('Link zum Kopieren:', location.href); } setTimeout(() => { b.textContent = 'Link kopieren'; }, 1800); };
