@@ -179,3 +179,4 @@ input.num{width:4rem;background:var(--panel);color:var(--fg);border:1px solid va
 header{display:flex;align-items:baseline;justify-content:space-between;gap:1rem}
 .ver{font-size:13px;color:var(--acc);text-decoration:none;border:1px solid color-mix(in srgb,var(--acc) 50%,var(--line));border-radius:999px;padding:3px 10px;white-space:nowrap}
 .ver:hover{background:color-mix(in srgb,var(--acc) 15%,transparent)}
+.hdr-r{display:flex;gap:8px}.ver.fbk{color:var(--fg);border-color:var(--line)}

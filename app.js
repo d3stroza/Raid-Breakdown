@@ -162,13 +162,17 @@ function playFlags() {
   // activity: compared with the same role
   for (const role of ['DPS', 'Healer']) { const l = night.filter(r => r.role === role), m = median(l.map(r => r.act));
     for (const r of l) if (r.act <= m - 15) out.push({ player: r.player, area: 'act', sub: r.act > m - 25, text: `Niedrige Activity: ${r.act} % (Median ${role === 'DPS' ? 'DPS' : 'Heiler'} ${Math.round(m)} %)` }); }
-  // Sunder Armor slower than 6 s to 5 stacks: counted for the main sunderer of that pull
-  const slow = new Map();
-  for (const p of S.D.pulls.filter(p => p.kind === 'boss' && p.act !== 0)) { const r = S.D.debuffs.find(x => x.pull === p.pull && x.debuff === 'Sunder Armor'); if (!r || !r.by || !r.by[0]) continue;
-    const o = slow.get(r.by[0][0]) || { n: 0, slow: [] }; o.n++; if (r.five == null || r.five > 6) o.slow.push(r.five == null ? 'nie' : fmt(r.five) + ' s'); slow.set(r.by[0][0], o); }
-  for (const [p, o] of slow) if (o.slow.length) out.push({ player: p, area: 'tank', sub: o.slow.length * 3 < o.n, text: `Sunder Armor langsamer als 6 s auf 5 Stacks: ${o.slow.length} von ${o.n} Boss-Pulls (${o.slow.slice(0, 6).join(', ')}${o.slow.length > 6 ? ', …' : ''})` });
+  // Sunder Armor is a group effort: if it regularly takes longer than 10 s to 5 stacks, or the 5 stacks are up less than 85 %,
+  // every warrior gets a small note (rogues too once Expose Armor applies "Sundered Armor")
+  const sp = S.D.pulls.filter(p => p.kind === 'boss' && p.act !== 0), sundRows = sp.map(p => S.D.debuffs.find(x => x.pull === p.pull && (x.debuff === 'Sunder Armor' || x.debuff === 'Sundered Armor'))).filter(Boolean);
+  if (sundRows.length) {
+    const slowL = sundRows.filter(r => r.five == null || r.five > 10), night5 = Math.max(0, ...S.D.debuffs.filter(r => r.pull === NIGHT && (r.debuff === 'Sunder Armor' || r.debuff === 'Sundered Armor')).map(r => r.full ?? 0));
+    const rogues = S.D.debuffs.some(r => r.debuff === 'Sundered Armor'), cls = rogues ? ['WARRIOR', 'ROGUE'] : ['WARRIOR'], who = night.filter(r => cls.includes(r.cls)).map(r => r.player);
+    const parts = []; if (slowL.length * 3 >= sundRows.length) parts.push(`auf ${slowL.length} von ${sundRows.length} Boss-Pulls länger als 10 s bis 5 Stacks`); if (night5 < 85) parts.push(`5 Stacks nur ${night5} % der Zeit`);
+    if (parts.length) for (const p of who) out.push({ player: p, area: 'debuff', sub: true, text: `Sunder Armor (Gruppenaufgabe): ${parts.join(', ')}` });
+  }
   // required debuffs below 85 % uptime: on the main debuffer of the night (groups count together)
-  const REQ = [['Sunder Armor (5 Stacks)', ['Sunder Armor', 'Sundered Armor'], true], ['Curse of the Elements', ['Curse of the Elements']], ['Faerie Fire', ['Faerie Fire', 'Faerie Fire (Feral)']],
+  const REQ = [['Curse of the Elements', ['Curse of the Elements']], ['Minor Armor Reduction (Faerie Fire / Curse of Recklessness)', ['Minor Armor Reduction']], ["Hunter's Mark", ["Hunter's Mark"]],
     ['Demoralizing Shout', ['Demoralizing Shout', 'Demoralizing Roar']], ['Thunder Clap', ['Thunder Clap']], ['Judgement of Wisdom', ['Judgement of Wisdom']], ['Judgement of Light', ['Judgement of Light']], ['Judgement of the Crusader', ['Judgement of the Crusader']]];
   for (const [lab, names, five] of REQ) {
     const rows = S.D.debuffs.filter(r => r.pull === NIGHT && names.includes(r.debuff)); if (!rows.length) continue;
@@ -470,7 +474,8 @@ DRAW.ff = () => {
         return `<td class="mcol hastip">${vtip(`${o.player}: ${k} · ${s.hits} Treffer auf ${vm.size} Spieler`, vm, o.player, k)}<div class="mc"><span class="tv">${fmt(s.amount)}</span><span class="tb"><i style="width:${w}%;background:${col(k)}"></i></span></div></td>`; }).join('');
       return prow(o.player) + `<td>${esc(o.player)}</td><td class="n"><b>${fmt(o.amount)}</b></td><td class="n">${o.hits}</td><td class="n hastip">${vtip(`${o.player} hat ${o.n} Spieler getroffen`, o.victims, o.player)}<span class="dotted">${o.n}</span></td>${cells}</tr>`; }).join('') || `<tr><td colspan="${4 + mcols.length}" class="muted">Kein Friendly Fire.</td></tr>`) + '</tbody>';
 };
-const HIDE_DEBUFF = new Set(['Stormstrike']);
+const dbLink = (n) => n === 'Minor Armor Reduction' ? `<span data-tip="Faerie Fire, Faerie Fire (Feral) oder Curse of Recklessness – zählt zusammen">${link('Faerie Fire')} / ${link('Curse of Recklessness')} <span class="muted small">Minor Armor Reduction</span></span>` : link(n);
+const HIDE_DEBUFF = new Set(['Stormstrike', 'Faerie Fire', 'Faerie Fire (Feral)', 'Curse of Recklessness']); // the last three are shown together as Minor Armor Reduction
 const mmss = (s) => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 DRAW.debuffs = () => {
   const bp = S.D.pulls.filter(r => r.kind === 'boss'), bosses = [];
@@ -478,24 +483,25 @@ DRAW.debuffs = () => {
   const dur = new Map(bp.map(p => [p.pull, p.act ?? p.dur])), sel = (bp.find(p => p.pull === S.pull) || {}).boss;
   const names = [...new Set(S.D.debuffs.filter(r => r.pull === NIGHT && !HIDE_DEBUFF.has(r.debuff)).sort((x, y) => y.up - x.up).map(r => r.debuff))];
   const cell = (n, b) => { const l = S.D.debuffs.filter(r => r.debuff === n && b.ids.includes(r.pull)); if (!l.length) return '<td class="n muted">—</td>';
-    const on = l.reduce((s, r) => s + r.up / 100 * dur.get(r.pull), 0), up = Math.round(100 * on / b.dur);
-    return `<td class="n${b.boss === sel ? ' selc' : ''}" title="${esc(n + ' auf ' + b.boss + ': ' + mmss(on) + ' von ' + mmss(b.dur) + ' aktiv')}"><span class="${up < 50 ? 'bad' : up < 80 ? 'warn' : 'ok'}">${up} %</span><br><span class="muted small">${mmss(on)}</span></td>`; };
+    const TO = ['Thunder Clap', 'Demoralizing Shout', 'Demoralizing Roar'].includes(n), dd = (pl) => { const p = bp.find(q => q.pull === pl); return TO && p && p.tt != null ? p.tt : dur.get(pl); };
+    const base = b.ids.reduce((s, id) => s + (dd(id) || 0), 0) || 1, on = l.reduce((s, r) => s + r.up / 100 * dd(r.pull), 0), up = Math.round(100 * on / base);
+    return `<td class="n${b.boss === sel ? ' selc' : ''}" title="${esc(n + ' auf ' + b.boss + ': ' + mmss(on) + ' von ' + mmss(base) + ' aktiv' + (TO && base !== b.dur ? ' (nur Zeit, in der ein Warrior oder Druid den Boss tankt)' : ''))}"><span class="${up < 50 ? 'bad' : up < 80 ? 'warn' : 'ok'}">${up} %</span><br><span class="muted small">${mmss(on)}</span></td>`; };
   // Sunder Armor: time to 5 stacks per boss pull
   const sp = bp.filter(p => S.pull === NIGHT || p.pull === S.pull).map(p => { const r = S.D.debuffs.find(x => x.pull === p.pull && x.debuff === 'Sunder Armor') || {};
     return { pull: p.pull, label: p.label, dur: p.grp ? p.dur : (p.act ?? p.dur), inact: p.act === 0, first: r.first ?? null, five: r.five ?? null, full: r.full ?? null, main: (r.by && r.by[0]) ? r.by[0][0] : '', by: r.by || [] }; });
-  const fc = (v) => v == null ? 'bad' : v > 15 ? 'bad' : v > 6 ? 'warn' : 'ok';
+  const fc = (v) => v == null ? 'bad' : v > 20 ? 'bad' : v > 10 ? 'warn' : 'ok';
   $('t_sunder').innerHTML = head('sun', [['Pull', 'pull'], ['Dauer', 'dur', 1], ['Erster Sunder (s)', 'first', 1], ['5 Stacks nach (s)', 'five', 1], ['Uptime mit 5 Stacks', 'full', 1], ['Haupt-Sunderer', 'main']]) + '<tbody>' +
     sorted('sun', sp, (x, y) => +x.pull - +y.pull).map(r => { const tot = r.by.reduce((s, x) => s + x[1], 0) || 1;
       return `<tr title="${esc(r.by.map(([p, c]) => `${p}: ${c}×`).join('\n'))}"><td>${esc(r.label)}</td><td class="n muted">${mmss(r.dur)}</td><td class="n">${r.inact ? '<span class="muted">nie angreifbar</span>' : r.first != null ? fmt(r.first) : '<span class="bad">nie</span>'}</td>` +
         `<td class="n ${r.inact ? 'muted' : fc(r.five)}">${r.inact ? '—' : r.five != null ? fmt(r.five) : 'nie'}</td><td class="n ${r.full == null ? 'muted' : r.full < 50 ? 'bad' : r.full < 80 ? 'warn' : 'ok'}">${r.full != null ? r.full + ' %' : '—'}</td>` +
         `<td>${r.main ? `<span style="color:${clsOf(r.main) || 'inherit'}">${esc(r.main)}</span> <span class="muted">${Math.round(100 * r.by[0][1] / tot)} %</span>` : ''}</td></tr>`; }).join('') + '</tbody>';
   $('t_debuffboss').innerHTML = '<thead><tr><th>Debuff</th>' + bosses.map(b => `<th class="n${b.boss === sel ? ' selc' : ''}" title="${esc(b.boss + ': ' + b.ids.length + ' Pulls, ' + b.kill + ' Kill, Kampfzeit ' + mmss(b.dur))}">${esc(b.boss)}<br><span class="muted small">${mmss(b.dur)}${b.act === 'grp' ? ' Boss-Zeit' : b.act ? ' angreifbar' : ''} · ${b.ids.length} Pull${b.ids.length > 1 ? 's' : ''}</span></th>`).join('') + '</tr></thead><tbody>' +
-    names.map(n => `<tr><td>${link(n)}</td>${bosses.map(b => cell(n, b)).join('')}</tr>`).join('') + '</tbody>';
+    names.map(n => `<tr><td>${dbLink(n)}</td>${bosses.map(b => cell(n, b)).join('')}</tr>`).join('') + '</tbody>';
 
   const rows = sorted('db', S.D.debuffs.filter(r => inPull(r) && !HIDE_DEBUFF.has(r.debuff)).map(r => ({ ...r, main: (r.by && r.by[0]) ? r.by[0][0] : '' })), (x, y) => y.up - x.up);
   $('t_debuffs').innerHTML = head('db', [['Debuff', 'debuff'], ['Uptime', 'up', 1], ['5 Stacks', 'full', 1], ['Erstes Mal (s)', 'first', 1], ['Haupt-Debuffer', 'main'], ['Weitere', null]]) + '<tbody>' +
     rows.map(r => { const by = r.by || [], tot = by.reduce((s, x) => s + x[1], 0) || 1, tip = by.map(([p, c]) => `${p}: ${c}× (${Math.round(100 * c / tot)} %)`).join('\n');
-      return `<tr title="${esc(tip ? 'Aufgetragen von:\n' + tip : '')}"><td>${link(r.debuff)}</td><td class="n ${r.up < 50 ? 'bad' : r.up < 80 ? 'warn' : 'ok'}">${r.up} %</td><td class="n">${r.full != null ? r.full + ' %' : ''}</td><td class="n">${r.first != null ? fmt(r.first) : ''}</td>` +
+      return `<tr title="${esc(tip ? 'Aufgetragen von:\n' + tip : '')}"><td>${dbLink(r.debuff)}</td><td class="n ${r.up < 50 ? 'bad' : r.up < 80 ? 'warn' : 'ok'}">${r.up} %</td><td class="n">${r.full != null ? r.full + ' %' : ''}</td><td class="n">${r.first != null ? fmt(r.first) : ''}</td>` +
         `<td>${by[0] ? `<span style="color:${clsOf(by[0][0]) || 'inherit'}">${esc(by[0][0])}</span> <span class="muted">${Math.round(100 * by[0][1] / tot)} %</span>` : '<span class="muted">—</span>'}</td>` +
         `<td class="muted">${by.slice(1).filter(([, c]) => 100 * c / tot >= 1).slice(0, 3).map(([p, c]) => `<span style="color:${clsOf(p) || 'inherit'}">${esc(p)}</span> ${Math.round(100 * c / tot)} %`).join(', ')}</td></tr>`; }).join('') + '</tbody>';
 };
@@ -508,7 +514,10 @@ const TS_DEFAULT = [
   { name: 'Mycosis', boss: 'Ancient of Decay', type: 'swap', stacks: 1, on: true },
   { name: 'Lunar Fire', boss: 'Anara Chillwind', type: 'swap', stacks: 1, on: true },
   { name: 'Umbral Fire', boss: 'Anara Chillwind', type: 'swap', stacks: 1, on: true },
-  { name: 'Charged Shot', boss: 'Sylvestris Dusksong', type: 'retaunt', stacks: 1, on: true }];
+  { name: 'Charged Shot', boss: 'Sylvestris Dusksong', type: 'retaunt', stacks: 1, on: true },
+  { name: 'Crystal Breaker', boss: 'Amethrax', type: 'swap', stacks: 1, on: true },
+  { name: 'Arcane Orb', boss: "Del'lynar Songwood", type: 'swap', stacks: 1, on: true },
+  { name: 'Shadow Strike', boss: 'Sonya Darkhallow', type: 'swap', stacks: 1, on: true }];
 const TS_KEY = 'rb-tankswap', TAUNT_CD = { 'Taunt': 8, 'Growl': 8, 'Judgement': 10, 'Swift Judgement': 60 };
 function tsCfg() { let o = {}; try { o = JSON.parse(localStorage.getItem(TS_KEY) || '{}'); } catch (e) {} return TS_DEFAULT.map(d => ({ ...d, ...(o[d.name] || {}) })); }
 function tsSet(name, patch) { let o = {}; try { o = JSON.parse(localStorage.getItem(TS_KEY) || '{}'); } catch (e) {} o[name] = { ...(o[name] || {}), ...patch }; try { localStorage.setItem(TS_KEY, JSON.stringify(o)); } catch (e) {} }
@@ -523,6 +532,7 @@ function tankSwaps() {
       const c = cfg.get(name); if (!c || !tanks.has(pl) || kind === 'REFRESH') continue;
       const key = pl + '|' + name; let trig = false;
       if (c.type === 'retaunt') trig = kind === 'CAST';
+      else if (kind === 'CAST') { const k2 = key + '#cast'; if (!stack.has(k2) || t - stack.get(k2) > 25) { stack.set(k2, t); trig = true; } }
       else { if (kind === 'REMOVED') { stack.set(key, 0); fired.delete(key); continue; } stack.set(key, st); if (st >= c.stacks && !fired.has(key)) { fired.add(key); trig = true; } }
       if (!trig) continue;
       const who = c.type === 'retaunt' ? [pl] : [...tanks].filter(p => p !== pl && !(died.has(p) && died.get(p) <= t));
@@ -847,6 +857,9 @@ document.addEventListener('change', (e) => {
 });
 $('pick').onclick = () => $('file').click();
 $('saveraid').onclick = saveRaid;
+// feedback: opens a prefilled GitHub issue with what the person is looking at
+$('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '', '---', `Raid: ${S.raid || (S.own ? 'eigener Log' : '–')}`, `Tab: ${typeof tab !== 'undefined' ? tab : '–'}`, `Pull: ${S.D ? pullLabel(S.pull) : '–'}`, `Spieler: ${S.hl || '–'}`, `Seite: ${location.href}`, `Version: Beta 1.1`].join('\n');
+  e.currentTarget.href = 'https://github.com/d3stroza/Raid-Breakdown/issues/new?labels=feedback&title=' + encodeURIComponent('Feedback: ') + '&body=' + encodeURIComponent(body); };
 $('back').onclick = () => { $('app').hidden = true; $('start').hidden = false; history.replaceState(null, '', location.pathname); };
 $('sharebtn').onclick = async () => { const b = $('sharebtn'); try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link kopiert ✓'; } catch (e) { prompt('Link zum Kopieren:', location.href); } setTimeout(() => { b.textContent = 'Link kopieren'; }, 1800); };
 function openFromHash() { const q = new URLSearchParams(location.hash.slice(1)); const r = q.get('raid'); if (r && /^[\w.-]+\.json$/.test(r)) openRaid(r, { tab: q.get('tab'), pull: q.get('pull'), p: q.get('p') }); }

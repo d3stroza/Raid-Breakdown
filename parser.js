@@ -97,7 +97,7 @@ const clock = (t) => { const d = new Date(t * 1000); return d.toISOString().slic
 function newSeg(kind, name, start) {
   return { kind, name, start, end: start, lastev: start, kill: null, dmg: new Map(), heal: new Map(), taken: new Map(), takenAb: new Map(), abSrc: new Map(),
     npcTaken: new Map(), npcNames: new Map(), deaths: [], casts: new Map(), active: new Map(), swing: new Map(), blocked: new Map(), meleeTaken: new Map(),
-    interrupts: new Map(), dispels: new Map(), cc: [], auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tsev: [], taunts: [] };
+    interrupts: new Map(), dispels: new Map(), cc: [], auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [] };
 }
 const inc = (m, k, v = 1) => m.set(k, (m.get(k) || 0) + v);
 const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } return l; };
@@ -276,11 +276,14 @@ function analyse(text, progress, CONS) {
     if (ev === 'SPELL_AURA_REMOVED' && BOSS_ACTIVE[dname] === p[10] && !s.actAt.has(dst)) s.actAt.set(dst, t);
     // Dragonbreath Chili has no aura in the log; a proc (15851) on the pull counts as having it
     // encounters with several bosses that come and go: note when each of them is around
-    if (cur && BOSS_GROUP[cur.name]) { const g = BOSS_GROUP[cur.name]; if (g.includes(dname)) listOf(cur.pres, dst).push(t); if (g.includes(sname)) listOf(cur.pres, src).push(t); }
+    if (cur && BOSS_GROUP[cur.name]) { const g = BOSS_GROUP[cur.name]; if (g.includes(dname)) listOf(cur.pres, dst).push(t); if (g.includes(sname)) listOf(cur.pres, src).push(t);
+      // who the boss is hitting in melee: tank windows for Thunder Clap / Demoralizing Shout
+      if (g.includes(sname) && (ev === 'SWING_DAMAGE' || ev === 'SWING_MISSED') && isP(dst)) { const c = (players.get(dst) || {}).cls; if (c === 'WARRIOR' || c === 'DRUID') listOf(cur.tankSw, src).push(t); } }
     // tank swaps: debuffs on players that call for a swap, boss casts at a player, and taunts
     if (cur && cur.kind === 'boss') {
       if (TS_AURAS.has(p[10]) && isP(dst) && ev.startsWith('SPELL_AURA_') && p[12] === 'DEBUFF') cur.tsev.push([t - cur.start, dst, p[10], /^\d+$/.test(p[13] || '') ? +p[13] : (ev === 'SPELL_AURA_REMOVED' ? 0 : 1), ev.slice(11)]);
       if (ev === 'SPELL_CAST_SUCCESS' && TS_CASTS.has(p[10]) && isP(dst) && !isP(src)) cur.tsev.push([t - cur.start, dst, p[10], 1, 'CAST']);
+      if ((ev === 'SPELL_DAMAGE' || ev === 'SPELL_MISSED') && TS_HITS.has(p[10]) && isP(dst) && !isP(src)) cur.tsev.push([t - cur.start, dst, p[10], 1, 'CAST']);
       if (ev === 'SPELL_CAST_SUCCESS' && isP(src) && TAUNTS[p[10]] && (p[10] === 'Taunt' || p[10] === 'Growl' || sealFury.has(src))) cur.taunts.push([t - cur.start, src, p[10]]);
     }
     if (p[10] === 'Seal of Fury' && isP(dst)) { if (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') sealFury.add(dst); else if (ev === 'SPELL_AURA_REMOVED') sealFury.delete(dst); }
@@ -301,8 +304,8 @@ function activity(times, start, end) {
   return tot;
 }
 // mechanics that can call for a tank swap (which ones count is set on the page) and taunts with cooldown in seconds
-const TS_AURAS = new Set(['Chilling Blade', 'Pierce Armor', 'Vicious Bite', 'Shrouding Bolt', 'Mycosis', 'Lunar Fire', 'Umbral Fire']);
-const TS_CASTS = new Set(['Charged Shot']);
+const TS_AURAS = new Set(['Shadow Strike', 'Chilling Blade', 'Pierce Armor', 'Vicious Bite', 'Shrouding Bolt', 'Mycosis', 'Lunar Fire', 'Umbral Fire']);
+const TS_CASTS = new Set(['Charged Shot', 'Arcane Orb']), TS_HITS = new Set(['Crystal Breaker']);
 const TAUNTS = { 'Taunt': 8, 'Growl': 8, 'Judgement': 10, 'Swift Judgement': 60 };
 // Elder Minderel can only be damaged once Ala'ro is healed to 100 %; Thorns Aura drops at that moment
 const BOSS_ACTIVE = { 'Elder Minderel': 'Thorns Aura' };
@@ -316,28 +319,36 @@ const overlap = (iv, win) => { let t = 0; for (const [a, b] of iv) for (const [c
 // debuff uptime on one or more targets, each only inside its own time windows
 // Sunder Armor; in future Sunder and Expose Armor may both apply "Sundered Armor"
 const SUNDER = new Set(['Sunder Armor', 'Sundered Armor']);
-function uptimeW(debuffs, wins, ref) {
-  const per = new Map(); for (const d of debuffs) if (wins.has(d[1])) listOf(per, d[2]).push(d);
-  const total = [...wins.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0);
+// debuffs that do the same job count together (time with any of them on the boss)
+const DEBUFF_GROUP = { 'Curse of Recklessness': 'Minor Armor Reduction', 'Faerie Fire': 'Minor Armor Reduction', 'Faerie Fire (Feral)': 'Minor Armor Reduction' };
+// debuffs only a tank puts on the boss he is tanking: on multi-boss fights they count only while a tank has that boss
+const TANK_ONLY = new Set(['Thunder Clap', 'Demoralizing Shout', 'Demoralizing Roar']);
+function uptimeW(debuffs, wins, ref, tankWins = null) {
+  const per = new Map();
+  for (const d of debuffs) { if (!wins.has(d[1])) continue; listOf(per, d[2]).push([...d.slice(0, 6), d[2]]); const g = DEBUFF_GROUP[d[2]]; if (g) listOf(per, g).push([d[0], d[1], g, d[3], d[4], d[5], d[2]]); }
+  const sum = (m) => [...m.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0);
   const res = {};
   for (const [n, all] of per) {
+    const W = tankWins && TANK_ONLY.has(n) ? tankWins : wins, total = sum(W);
+    if (total <= 0) continue;
     let tot = 0, full = 0, first = null, five = null; const by = {};
     const tg = new Map(); for (const d of all) listOf(tg, d[1]).push(d);
     for (const [g, l] of tg) {
-      const win = wins.get(g), end = win[win.length - 1][1]; let on = null, fullOn = null, stacks = 0; const ion = [], ifull = [];
-      for (const [tt, , , e, st, who] of l) {
+      const win = W.get(g); if (!win || !win.length) continue;
+      const end = win[win.length - 1][1]; let on = null, fullOn = null, stacks = 0; const ion = [], ifull = [], act = new Set();
+      for (const [tt, , , e, st, who, orig] of l) {
         if (who && e !== 'SPELL_AURA_REMOVED' && e !== 'SPELL_AURA_REMOVED_DOSE') by[who] = (by[who] || 0) + 1;
-        if (e === 'SPELL_AURA_APPLIED') { if (on === null) on = tt; stacks = 1; }
+        if (e === 'SPELL_AURA_APPLIED') { act.add(orig); if (on === null) on = tt; stacks = 1; }
         else if ((e === 'SPELL_AURA_APPLIED_DOSE' || e === 'SPELL_AURA_REMOVED_DOSE') && st) stacks = st;
-        else if (e === 'SPELL_AURA_REMOVED') { if (on !== null) { ion.push([on, tt]); on = null; } stacks = 0; }
+        else if (e === 'SPELL_AURA_REMOVED') { act.delete(orig); if (!act.size && on !== null) { ion.push([on, tt]); on = null; } stacks = 0; }
         if (SUNDER.has(n)) { if (stacks >= 5 && fullOn === null) { fullOn = tt; const r = Math.max(tt - ref, 0); if (five === null || r < five) five = r; } if (stacks < 5 && fullOn !== null) { ifull.push([fullOn, tt]); fullOn = null; } }
       }
       if (on !== null) ion.push([on, end]); if (fullOn !== null) ifull.push([fullOn, end]);
       tot += overlap(ion, win); full += overlap(ifull, win);
       const f = Math.max(l[0][0] - ref, 0); if (first === null || f < first) first = f;
     }
-    const d = Math.max(total, 1);
-    res[n] = { up: Math.round(100 * tot / d), first: Math.round(first * 10) / 10, by }; if (SUNDER.has(n)) { res[n].full = Math.round(100 * full / d); res[n].five = five == null ? null : Math.round(five * 10) / 10; }
+    res[n] = { up: Math.round(100 * tot / total), first: first == null ? null : Math.round(first * 10) / 10, by, ...(W !== wins ? { tw: Math.round(total) } : {}) };
+    if (SUNDER.has(n)) { res[n].full = Math.round(100 * full / total); res[n].five = five == null ? null : Math.round(five * 10) / 10; }
   }
   return res;
 }
@@ -397,7 +408,8 @@ function build(A) {
       actDur: boss && BOSS_ACTIVE[s.npcNames.get(boss)] ? (s.actAt.has(boss) ? Math.round((Math.min(s.end, npcLast.get(boss) ?? s.end) - s.actAt.get(boss)) * 10) / 10 : 0) : null,
       ...(BOSS_GROUP[s.name] ? (() => { const wins = new Map(); for (const [g, ts] of s.pres) { const w = presence(ts, s.end); if (w.length) wins.set(g, w); }
         const act = [...wins.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0);
-        return { debuffs: wins.size ? uptimeW(s.debuffs, wins, s.start) : {}, actDur: Math.round(act * 10) / 10, boss: s.name }; })() : {}),
+        const sum = (m) => [...m.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0); const tw = new Map(); for (const [g, ts] of s.tankSw) { const w = presence(ts, s.end).map(([a, b]) => [Math.max(a - 2, s.start), b]); if (w.length) tw.set(g, w); }
+        return { tankTime: sum(tw), debuffs: wins.size ? uptimeW(s.debuffs, wins, s.start, tw) : {}, actDur: Math.round(act * 10) / 10, boss: s.name }; })() : {}),
       deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, tsev: s.tsev, taunts: s.taunts });
   }
   // specs
@@ -417,7 +429,7 @@ function rowsOut(A, pulls) {
   const out = { pulls: [], perf: [], deaths: [], deathhits: [], taken: [], tank: [], debuffs: [], events: [], cc: [], flags: [] };
   const NIGHT = 'night';
   for (const p of pulls) out.pulls.push({ pull: String(p.id), label: p.label + (p.kind === 'trash' ? '' : (p.kill ? ' – Kill' : ' – Wipe')), kind: p.kind, kill: p.kill,
-    start: p.start, dur: p.dur, boss: p.boss || '', deaths: p.deaths.length, zone: p.zone, act: p.actDur ?? null, grp: !!BOSS_GROUP[p.boss] });
+    start: p.start, dur: p.dur, boss: p.boss || '', deaths: p.deaths.length, zone: p.zone, act: p.actDur ?? null, grp: !!BOSS_GROUP[p.boss], tt: p.tankTime != null ? Math.round(p.tankTime) : null });
   const bossPulls = pulls.filter(p => p.kind === 'boss');
   out.pulls.unshift({ pull: NIGHT, label: 'Ganzer Abend – alle Boss-Pulls', kind: 'night', kill: null, start: pulls[0] ? pulls[0].start : '',
     dur: Math.round(bossPulls.reduce((a, p) => a + p.dur, 0) * 10) / 10, boss: '', deaths: bossPulls.reduce((a, p) => a + p.deaths.length, 0) });
@@ -497,8 +509,9 @@ function rowsOut(A, pulls) {
   // night debuffs and tanks
   const durs = new Map(pulls.map(p => [String(p.id), p.actDur ?? p.dur])); const bt = bossPulls.reduce((a, p) => a + (p.actDur ?? p.dur), 0) || 1;
   const acc = new Map();
-  for (const r of out.debuffs) if (bossIds.has(r.pull)) { const a = acc.get(r.debuff) || [0, 0, {}]; a[0] += r.up * durs.get(r.pull); a[1] += (r.full || 0) * durs.get(r.pull); for (const [pl, c] of r.by || []) a[2][pl] = (a[2][pl] || 0) + c; acc.set(r.debuff, a); }
-  for (const [n, a] of acc) out.debuffs.push({ pull: NIGHT, debuff: n, up: Math.round(a[0] / bt), full: SUNDER.has(n) ? Math.round(a[1] / bt) : null, first: null, by: Object.entries(a[2]).sort((x, y) => y[1] - x[1]) });
+  const tdur = new Map(pulls.map(p => [String(p.id), p.tankTime ?? p.actDur ?? p.dur])), btT = bossPulls.reduce((a, p) => a + (p.tankTime ?? p.actDur ?? p.dur), 0) || 1;
+  for (const r of out.debuffs) if (bossIds.has(r.pull)) { const a = acc.get(r.debuff) || [0, 0, {}]; a[0] += r.up * (TANK_ONLY.has(r.debuff) ? tdur : durs).get(r.pull); a[1] += (r.full || 0) * durs.get(r.pull); for (const [pl, c] of r.by || []) a[2][pl] = (a[2][pl] || 0) + c; acc.set(r.debuff, a); }
+  for (const [n, a] of acc) out.debuffs.push({ pull: NIGHT, debuff: n, up: Math.round(a[0] / (TANK_ONLY.has(n) ? btT : bt)), full: SUNDER.has(n) ? Math.round(a[1] / bt) : null, first: null, by: Object.entries(a[2]).sort((x, y) => y[1] - x[1]) });
   const tk = new Map();
   for (const r of out.tank) if (bossIds.has(r.pull) && r.role === 'Tank') { const c = tk.get(r.player) || {}; for (const k of ['swings', 'hits', 'dodge', 'parry', 'miss', 'block', 'crush', 'melee', 'blocked', 'taken']) c[k] = (c[k] || 0) + r[k]; tk.set(r.player, c); }
   for (const [pl, c] of tk) out.tank.push({ pull: NIGHT, player: pl, role: 'Tank', ...c, avoid: c.swings ? Math.round(100 * (c.dodge + c.parry + c.miss) / c.swings) : 0, mitig: c.swings ? Math.round(100 * (c.dodge + c.parry + c.miss + c.block) / c.swings) : 0 });

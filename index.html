@@ -12,7 +12,7 @@
 <div class="rb">
   <header>
     <h1>Raid Breakdown <span class="muted">· WoW Forever</span></h1>
-    <a class="ver" href="changelog.html" title="Was ist neu?">Beta 1.0</a>
+    <span class="hdr-r"><a class="ver fbk" id="fb" href="https://github.com/d3stroza/Raid-Breakdown/issues/new" target="_blank" rel="noopener" title="Fehler oder Idee melden (öffnet GitHub, kostenloses Konto nötig)">Feedback</a> <a class="ver" href="changelog.html" title="Was ist neu?">Beta 1.1</a></span>
   </header>
 
   <div id="start" class="startgrid">
@@ -167,10 +167,10 @@
 
     <section id="debuffs" class="card" hidden>
       <h2>Debuff-Uptime auf dem Boss</h2>
-      <p class="note">Uptime über die Lebenszeit des Haupt-Gegners, beim ganzen Abend nach Dauer gewichtet. Haupt-Debuffer = wer den Debuff am häufigsten aufgetragen oder erneuert hat; Mouse-over auf die Zeile zeigt alle mit Anteil.</p>
+      <p class="note">Uptime über die Lebenszeit des Haupt-Gegners, beim ganzen Abend nach Dauer gewichtet. Haupt-Debuffer = wer den Debuff am häufigsten aufgetragen oder erneuert hat; Mouse-over auf die Zeile zeigt alle mit Anteil. Faerie Fire und Curse of Recklessness zählen zusammen als Minor Armor Reduction. Thunder Clap und Demoralizing Shout zählen bei Time-Lost Battalion und Sylvestris and Stormwraith nur auf dem Boss, den gerade ein Warrior oder Druid tankt.</p>
       <div class="wrap"><table id="t_debuffs"></table></div>
       <h3>Sunder Armor: Zeit bis 5 Stacks</h3>
-      <p class="note">Pro Boss-Pull: wann der erste Sunder Armor kam und nach wie vielen Sekunden 5 Stacks drauf waren. Grün bis 6 s, gelb bis 15 s, rot darüber oder nie. Langsamer als 6 s steht auch in der Übersicht beim Haupt-Sunderer des Pulls. Mouse-over zeigt, wer wie oft gesundert hat.</p>
+      <p class="note">Pro Boss-Pull: wann der erste Sunder Armor kam und nach wie vielen Sekunden 5 Stacks drauf waren. Grün bis 10 s, gelb bis 20 s, rot darüber oder nie. Sunder ist Gruppenaufgabe: dauert es auf mindestens einem Drittel der Boss-Pulls länger als 10 s (oder sind 5 Stacks unter 85 % der Zeit drauf), bekommen alle Warrior einen kleinen Hinweis in der Übersicht. Mouse-over zeigt, wer wie oft gesundert hat.</p>
       <div class="wrap"><table id="t_sunder"></table></div>
       <h3>Uptime pro Boss</h3>
       <p class="note">Uptime über alle Pulls des Bosses, nach Dauer gewichtet. Bei Elder Minderel zählt nur die Zeit, in der er angreifbar ist (ab Ala'ro auf 100 % geheilt, erkennbar am Ende seiner Thorns Aura); Pulls, auf denen er nie angreifbar wurde, zählen nicht. Time-Lost Battalion zählt als ein Encounter: Vaelorian, Basaltus und Astraea kommen je zweimal, und jeder zählt nur, solange er da ist (aus dem Log erkannt). Boss-Zeit = Summe dieser Zeiten; stehen zwei gleichzeitig, zählt die Zeit für beide. Kopfzeile: gesamte Kampfzeit am Boss und Anzahl Pulls. In der Zelle: Uptime in % und wie lange der Debuff insgesamt drauf war (Mouse-over für Details). Der oben gewählte Boss ist markiert.</p>
