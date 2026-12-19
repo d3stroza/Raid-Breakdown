@@ -115,7 +115,7 @@ function analyse(text, progress, CONS) {
   let pos = 0; const len = text.length; let lineNo = 0; let zone = '';
   // Chaotic Attack (Vaelorian) hits a target and everyone around it with the same damage; the target is the hit player
   // closest to all others (smallest largest distance), and only the others count as splash
-  const chaos = [], sealFury = new Set();
+  const chaos = [], sealFury = new Set(), castStart = new Map();
   function flushChaos() {
     const l = chaos.splice(0); if (!l.length) return;
     const far = (a) => Math.max(...l.map(b => Math.hypot(a.x - b.x, a.y - b.y)));
@@ -213,7 +213,8 @@ function analyse(text, progress, CONS) {
       const who = isP(src) ? src : owner.get(src);
       if (who && hostile(dflags) && !isP(dst)) {
         inc(s.dmg, who, amt);
-        if (ev === 'SWING_DAMAGE' || ev === 'RANGE_DAMAGE') listOf(s.active, who).push(t);
+        // own auto attacks keep you busy until the next swing (slow two-handers up to ~3.8 s); pet swings count 1.5 s
+        if (ev === 'SWING_DAMAGE' || ev === 'RANGE_DAMAGE') listOf(s.active, who).push(who === src ? [t, 3.8] : t);
         inc(s.npcTaken, dst, amt); s.npcNames.set(dst, dname); npcLast.set(dst, t);
       }
       if (cur && isP(src) && isP(dst) && src !== dst && FF_DIRECT.has(ab)) cur.ff.push([src, dst, ab, amt, t - cur.start]);
@@ -248,7 +249,7 @@ function analyse(text, progress, CONS) {
       }
     } else if (ev === 'SWING_MISSED') {
       if (isP(dst) && hostile(sflags)) { let sw = s.swing.get(dst); if (!sw) { sw = {}; s.swing.set(dst, sw); } const k = p[9].toLowerCase(); sw[k] = (sw[k] || 0) + 1; }
-      else { const who = isP(src) ? src : owner.get(src); if (who) listOf(s.active, who).push(t); }
+      else { const who = isP(src) ? src : owner.get(src); if (who) listOf(s.active, who).push(who === src ? [t, 3.8] : t); }
     } else if (ev === 'SPELL_HEAL' || ev === 'SPELL_PERIODIC_HEAL') {
       const who = isP(src) ? src : owner.get(src); if (who) { inc(s.heal, who, (+p[31]) - (+p[33]));
         let m = s.healAb.get(who); if (!m) { m = new Map(); s.healAb.set(who, m); } const v = m.get(p[10]) || [0, 0, 0, 0]; v[0] += (+p[31]) - (+p[33]); v[1] += +p[33]; v[3]++; m.set(p[10], v); }
@@ -257,8 +258,10 @@ function analyse(text, progress, CONS) {
         let m = s.healAb.get(caster); if (!m) { m = new Map(); s.healAb.set(caster, m); } const sp = p[p.length - 5]; const v = m.get(sp) || [0, 0, 0, 0]; v[2] += a; m.set(sp, v); }
     } else if (ev === 'SPELL_CAST_SUCCESS' && isP(src)) {
       listOf(s.casts, src).push([Math.round((t - s.start) * 10) / 10, p[10]]); listOf(s.active, src).push(t);
+      // a cast with cast time keeps you busy from its start to its end
+      const cs = castStart.get(src); if (cs && cs[1] === p[10] && t - cs[0] <= 10) listOf(s.active, src).push([cs[0], t - cs[0]]); castStart.delete(src);
     } else if (ev === 'SPELL_CAST_START' && isP(src)) {
-      listOf(s.active, src).push(t);
+      listOf(s.active, src).push(t); castStart.set(src, [t, p[10]]);
     } else if (ev === 'UNIT_DIED' && isP(dst)) {
       if (p[p.length - 1] === '1' || t - (feign.get(dst) ?? -99) < 2) continue;
       const tt = Math.round((t - s.start) * 10) / 10;
@@ -295,6 +298,8 @@ function analyse(text, progress, CONS) {
     if (p[10] === 'Seal of Fury' && isP(dst)) { if (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') sealFury.add(dst); else if (ev === 'SPELL_AURA_REMOVED') sealFury.delete(dst); }
     // channeled spells: every tick counts as activity (the log only has the cast start otherwise)
     if (cur && isP(src) && CHANNELS.has(p[10]) && /DAMAGE|HEAL|ENERGIZE|DRAIN|LEECH/.test(ev)) listOf(cur.active, src).push(t);
+    // wands (auto-repeat Shoot) keep you busy until the next shot
+    if (cur && isP(src) && p[10] === 'Shoot' && (ev === 'SPELL_DAMAGE' || ev === 'SPELL_MISSED')) listOf(cur.active, src).push([t, 2]);
     if (p[9] === '15851' && isP(src) && (ev === 'SPELL_DAMAGE' || ev === 'SPELL_MISSED')) s.chili.add(src);
   }
   if (cur) { cur.end = t; segs.push(cur); }
@@ -306,9 +311,9 @@ function analyse(text, progress, CONS) {
 }
 
 function activity(times, start, end) {
-  const l = times.filter(x => x >= start && x <= end).sort((a, b) => a - b);
+  const l = times.map(x => Array.isArray(x) ? x : [x, 1.5]).filter(([x]) => x >= start && x <= end).sort((a, b) => a[0] - b[0]);
   let tot = 0, last = null;
-  for (const x of l) { let a = x; const b = Math.min(x + 1.5, end); if (last !== null && a < last) a = last; if (b > a) tot += b - a; last = Math.max(last ?? 0, b); }
+  for (const [x, d] of l) { let a = x; const b = Math.min(x + d, end); if (last !== null && a < last) a = last; if (b > a) tot += b - a; last = Math.max(last ?? 0, b); }
   return tot;
 }
 // mechanics that can call for a tank swap (which ones count is set on the page) and taunts with cooldown in seconds

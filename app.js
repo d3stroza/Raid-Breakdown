@@ -886,7 +886,7 @@ document.addEventListener('change', (e) => {
 $('pick').onclick = () => $('file').click();
 $('saveraid').onclick = saveRaid;
 // feedback: opens a prefilled GitHub issue with what the person is looking at
-$('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '', '---', `Raid: ${S.raid || (S.own ? 'eigener Log' : '–')}`, `Tab: ${typeof tab !== 'undefined' ? tab : '–'}`, `Pull: ${S.D ? pullLabel(S.pull) : '–'}`, `Spieler: ${S.hl || '–'}`, `Seite: ${location.href}`, `Version: Beta 1.8`].join('\n');
+$('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '', '---', `Raid: ${S.raid || (S.own ? 'eigener Log' : '–')}`, `Tab: ${typeof tab !== 'undefined' ? tab : '–'}`, `Pull: ${S.D ? pullLabel(S.pull) : '–'}`, `Spieler: ${S.hl || '–'}`, `Seite: ${location.href}`, `Version: Beta 1.9`].join('\n');
   e.currentTarget.href = 'https://github.com/d3stroza/Raid-Breakdown/issues/new?labels=feedback&title=' + encodeURIComponent('Feedback: ') + '&body=' + encodeURIComponent(body); };
 $('back').onclick = () => { $('app').hidden = true; $('start').hidden = false; history.replaceState(null, '', location.pathname); };
 $('sharebtn').onclick = async () => { const b = $('sharebtn'); try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link kopiert ✓'; } catch (e) { prompt('Link zum Kopieren:', location.href); } setTimeout(() => { b.textContent = 'Link kopieren'; }, 1800); };
