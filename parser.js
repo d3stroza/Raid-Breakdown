@@ -641,7 +641,8 @@ function rowsOut(A, pulls) {
     const pre = new Set(out.perf.filter(x => x.player === pl && bossIds.has(x.pull) && /Potion/.test(x.buffs || '')).map(x => x.pull));
     // pulls shorter than 20 s (instant wipes) don't count
     const longIds = new Set(bossPulls.filter(p => p.dur >= 20).map(p => String(p.id))), k = new Set([...ps, ...pre].map(String).filter(p => longIds.has(p))).size;
-    if (k < longIds.size) out.flags.push({ player: pl, area: 'cd', item: 'Potion', text: `Potion nur auf ${k} von ${longIds.size} Boss-Pulls (Pre-Pull mit Potion-Buff zählt)` });
+    if (k < longIds.size) { const got = new Set([...ps, ...pre].map(String)), miss = [...longIds].filter(id => !got.has(id)).map(id => (out.pulls.find(x => String(x.pull) === id) || {}).label || id);
+      out.flags.push({ player: pl, area: 'cd', item: 'Potion', text: `Potion nur auf ${k} von ${longIds.size} Boss-Pulls (Pre-Pull zählt mit), ohne Potion: ${miss.length > 5 ? miss.slice(0, 4).join(', ') + ` und ${miss.length - 4} weitere` : miss.join(', ')}` }); }
     if (r.role === 'Healer') { const pr = possible(120); if ((runeUse.get(pl) || 0) / pr < 0.4) out.flags.push({ player: pl, area: 'cd', item: 'Rune', text: `Demonic/Dark Runes: ${runeUse.get(pl) || 0} von möglichen ${pr} Nutzungen auf Boss-Pulls` }); }
     for (const [f, label] of [['flaskpct', 'Flask'], ['wbpct', 'Weapon Buff'], ['foodpct', 'Food']])
       if (r[f] < 95) out.flags.push({ player: pl, area: 'cons', item: label, text: `${label} nur auf ${r[f]} % der Boss-Pulls` });
