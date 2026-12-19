@@ -97,7 +97,7 @@ const clock = (t) => { const d = new Date(t * 1000); return d.toISOString().slic
 function newSeg(kind, name, start) {
   return { kind, name, start, end: start, lastev: start, kill: null, dmg: new Map(), heal: new Map(), taken: new Map(), takenAb: new Map(), takenPrim: new Map(), abSrc: new Map(),
     npcTaken: new Map(), npcNames: new Map(), deaths: [], casts: new Map(), active: new Map(), swing: new Map(), blocked: new Map(), meleeTaken: new Map(),
-    interrupts: new Map(), dispels: new Map(), cc: [], auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [], npcs: new Set() };
+    interrupts: new Map(), dispels: new Map(), cc: [], kicks: [], kickCasts: [], auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [], npcs: new Set() };
 }
 const inc = (m, k, v = 1) => m.set(k, (m.get(k) || 0) + v);
 const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } return l; };
@@ -115,7 +115,7 @@ function analyse(text, progress, CONS) {
   let pos = 0; const len = text.length; let lineNo = 0; let zone = '';
   // Chaotic Attack (Vaelorian) hits a target and everyone around it with the same damage; the target is the hit player
   // closest to all others (smallest largest distance), and only the others count as splash
-  const chaos = [], sealFury = new Set(), castStart = new Map();
+  const chaos = [], sealFury = new Set(), castStart = new Map(), npcCast = new Map(), castDur = new Map();
   function flushChaos() {
     const l = chaos.splice(0); if (!l.length) return;
     const far = (a) => Math.max(...l.map(b => Math.hypot(a.x - b.x, a.y - b.y)));
@@ -268,7 +268,8 @@ function analyse(text, progress, CONS) {
       s.deaths.push({ p: dst, t: tt, last: (s.recent.get(dst) || []).filter(x => tt - x[0] <= 10) }); s.diedAt.set(dst, t);
     } else if (ev === 'SPELL_RESURRECT' && isP(dst)) { s.diedAt.delete(dst);
     } else if (ev === 'SPELL_INTERRUPT' && (isP(src) || owner.has(src))) {
-      const who = isP(src) ? src : owner.get(src); inc(s.interrupts, who); s.cc.push([who, 'Interrupt', p[10], dname, p[13], Math.round((t - s.start) * 10) / 10]);
+      const who = isP(src) ? src : owner.get(src); inc(s.interrupts, who); const tup = [who, 'Interrupt', p[10], dname, p[13], Math.round((t - s.start) * 10) / 10, []]; s.cc.push(tup);
+      const nc = npcCast.get(dst); s.kicks.push({ tup, t, dst, who, spell: p[13], start: nc && nc[1] === p[13] ? nc[0] : null }); npcCast.delete(dst);
     } else if (ev === 'SPELL_DISPEL' && isP(src)) { inc(s.dispels, src);
     } else if (ev.startsWith('SPELL_AURA_')) {
       if ((ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') && STUNS.has(p[10]) && p[12] === 'DEBUFF' && !isP(dst) && (isP(src) || owner.has(src))) {
@@ -287,6 +288,10 @@ function analyse(text, progress, CONS) {
     // which creatures fought in a boss pull (for trinkets that only work against one creature type)
     if (cur && cur.kind === 'boss' && dmgEv) { const c = !isP(src) && src.startsWith('Creature-') ? src : (!isP(dst) && dst.startsWith('Creature-') ? dst : null); if (c) cur.npcs.add(c.split('-')[5]); }
     // tank swaps: debuffs on players that call for a swap, boss casts at a player, and taunts
+    // enemy cast times (start to success) to know how long an interrupted cast would have run
+    if (!isP(src) && !owner.has(src)) { if (ev === 'SPELL_CAST_START') npcCast.set(src, [t, p[10]]);
+      else if (ev === 'SPELL_CAST_SUCCESS') { const c = npcCast.get(src); if (c && c[1] === p[10] && t - c[0] <= 10) listOf(castDur, p[10]).push(t - c[0]); npcCast.delete(src); } }
+    if (ev === 'SPELL_CAST_SUCCESS' && KICKS.has(p[10]) && (isP(src) || owner.has(src))) s.kickCasts.push([t, isP(src) ? src : owner.get(src), p[10], dst]);
     if (cur && cur.kind === 'boss') {
       if (TS_AURAS.has(p[10]) && isP(dst) && ev.startsWith('SPELL_AURA_') && p[12] === 'DEBUFF') cur.tsev.push([t - cur.start, dst, p[10], /^\d+$/.test(p[13] || '') ? +p[13] : (ev === 'SPELL_AURA_REMOVED' ? 0 : 1), ev.slice(11)]);
       if (ev === 'SPELL_CAST_SUCCESS' && TS_CASTS.has(p[10]) && isP(dst) && !isP(src)) cur.tsev.push([t - cur.start, dst, p[10], 1, 'CAST']);
@@ -307,7 +312,7 @@ function analyse(text, progress, CONS) {
   progress(1);
   const maxhp = new Map(); for (const [g, l] of hpSamples) { l.sort((a, b) => a - b); maxhp.set(g, l[l.length >> 1]); }
   flushChaos();
-  return { segs, players, names, nameId, specCount, npcLast, uses, lastGear, maxhp, CONS };
+  return { segs, players, names, nameId, specCount, npcLast, uses, lastGear, maxhp, CONS, castDur };
 }
 
 function activity(times, start, end) {
@@ -320,6 +325,7 @@ function activity(times, start, end) {
 const CHANNELS = new Set(['Blizzard', 'Arcane Missiles', 'Drain Life', 'Drain Soul', 'Drain Mana', 'Health Funnel', 'Mind Flay', 'Hurricane', 'Tranquility', 'Rain of Fire', 'Hellfire Effect', 'Volley', 'Starfall', 'Penance']);
 const TS_AURAS = new Set(['Jagged Wounds', 'Shadow Strike', 'Chilling Blade', 'Pierce Armor', 'Vicious Bite', 'Shrouding Bolt', 'Mycosis', 'Lunar Fire', 'Umbral Fire']);
 const TS_CASTS = new Set(['Charged Shot', 'Arcane Orb']), TS_HITS = new Set();
+const KICKS = new Set(['Kick', 'Pummel', 'Shield Bash', 'Earth Shock', 'Counterspell', 'Spell Lock', 'Feral Charge', 'Silence', 'Wind Shear']);
 const TAUNTS = { 'Taunt': 8, 'Growl': 8, 'Judgement': 10, 'Swift Judgement': 60 };
 // Elder Minderel can only be damaged once Ala'ro is healed to 100 %; Thorns Aura drops at that moment
 const BOSS_ACTIVE = { 'Elder Minderel': 'Thorns Aura' };
@@ -424,7 +430,7 @@ function build(A) {
         const act = [...wins.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0);
         const sum = (m) => [...m.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0); const tw = new Map(); for (const [g, ts] of s.tankSw) { const w = presence(ts, s.end).map(([a, b]) => [Math.max(a - 2, s.start), b]); if (w.length) tw.set(g, w); }
         return { tankTime: sum(tw), debuffs: wins.size ? uptimeW(s.debuffs, wins, s.start, tw) : {}, actDur: Math.round(act * 10) / 10, boss: s.name }; })() : {}),
-      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
+      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), kicks: s.kicks, kickCasts: s.kickCasts, gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
   }
   // specs
   for (const [g, v] of players) {
@@ -439,7 +445,7 @@ function emitTk(out, pull, agg) {
     for (const [tank, [a, h, d]] of per) out.push({ pull, ability, source, tank, attempts: a, hits: h, dmg: d, peratt: a ? Math.round(d / a) : 0, perhit: h ? Math.round(d / h) : 0, avoid: a ? Math.round(100 * (a - h) / a) : 0 }); }
 }
 function rowsOut(A, pulls) {
-  const { players } = A; const P = players; const nm = (g) => P.get(g).name;
+  const { players, castDur } = A; const P = players; const nm = (g) => P.get(g).name;
   const out = { pulls: [], perf: [], deaths: [], deathhits: [], taken: [], tank: [], debuffs: [], events: [], cc: [], flags: [] };
   const NIGHT = 'night';
   for (const p of pulls) out.pulls.push({ pull: String(p.id), label: p.label + (p.kind === 'trash' ? '' : (p.kill ? ' – Kill' : ' – Wipe')), kind: p.kind, kill: p.kill,
@@ -495,7 +501,13 @@ function rowsOut(A, pulls) {
     }
     for (const [n, v] of Object.entries(p.debuffs)) out.debuffs.push({ pull: pid, debuff: n, up: v.up, full: v.full ?? null, first: v.first, five: v.five ?? null,
       by: Object.entries(v.by || {}).filter(([g]) => P.has(g)).map(([g, c]) => [nm(g), c]).sort((a, b) => b[1] - a[1]) });
-    for (const [g, kind, sp, tgt, what, tt] of p.cc) out.cc.push({ pull: pid, player: nm(g), kind, spell: sp, target: tgt, interrupted: what, t: tt });
+    // late kicks: other interrupts on the same target after a successful one, until the interrupted cast would have ended (at least 1 s)
+    for (const k of p.kicks || []) { const d = castDur.get(k.spell), med = d && d.length ? d.slice().sort((a, b) => a - b)[d.length >> 1] : null;
+      const end = Math.max(k.t + 1, k.start != null && med != null ? k.start + med : 0);
+      const hits = new Set((p.kicks || []).filter(o => o !== k && o.dst === k.dst).map(o => o.who + '|' + Math.round(o.t * 2)));
+      for (const c of p.kickCasts || []) if (c[3] === k.dst && c[1] !== k.who && c[0] >= k.t - 0.05 && c[0] <= end && !hits.has(c[1] + '|' + Math.round(c[0] * 2)) && P.has(c[1]))
+        k.tup[6].push([nm(c[1]), c[2], Math.round((c[0] - k.t) * 10) / 10]); }
+    for (const [g, kind, sp, tgt, what, tt, late] of p.cc) out.cc.push({ pull: pid, player: nm(g), kind, spell: sp, target: tgt, interrupted: what, t: tt, ...(late && late.length ? { late } : {}) });
   }
   // night rows
   for (const [g, a] of agg) {

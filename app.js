@@ -362,15 +362,16 @@ DRAW.cooldowns = () => {
 DRAW.cc = () => {
   const by = new Map();
   const able = (r) => ['WARRIOR', 'ROGUE', 'MAGE', 'SHAMAN', 'PALADIN'].includes(r.cls) || (r.cls === 'HUNTER' && r.spec === 'Beast Mastery');
-  for (const r of S.D.perf) if (r.pull === S.pull && able(r)) by.set(r.player, { player: r.player, interrupts: 0, stuns: 0, t: new Set() });
-  for (const c of S.D.cc.filter(inPullEv)) { const r = by.get(c.player) || { player: c.player, interrupts: 0, stuns: 0, t: new Set() }; if (c.kind === 'Interrupt') r.interrupts++; else r.stuns++; r.t.add(c.target); by.set(c.player, r); }
+  for (const r of S.D.perf) if (r.pull === S.pull && able(r)) by.set(r.player, { player: r.player, interrupts: 0, stuns: 0, late: 0, t: new Set() });
+  for (const c of S.D.cc.filter(inPullEv)) { const r = by.get(c.player) || { player: c.player, interrupts: 0, stuns: 0, late: 0, t: new Set() }; if (c.kind === 'Interrupt') r.interrupts++; else r.stuns++; r.t.add(c.target); by.set(c.player, r);
+    for (const [pl] of c.late || []) { const q = by.get(pl) || { player: pl, interrupts: 0, stuns: 0, late: 0, t: new Set() }; q.late++; by.set(pl, q); } }
   const rows = [...by.values()].sort((a, b) => b.interrupts + b.stuns - a.interrupts - a.stuns);
-  $('t_ccsum').innerHTML = '<thead><tr><th class="nosort">Spieler</th><th class="n nosort">Interrupts</th><th class="n nosort">Stuns</th><th class="nosort">Ziele</th></tr></thead><tbody>' +
-    (rows.map(r => prow(r.player, 'click' + (S.ccp === r.player ? ' sel' : ''), `data-ccp="${esc(r.player)}" tabindex="0"`) + `<td>${esc(r.player)}</td><td class="n ${r.interrupts ? '' : 'muted'}">${r.interrupts}</td><td class="n ${r.stuns ? '' : 'muted'}">${r.stuns}</td><td class="muted">${esc([...r.t].slice(0, 6).join(', '))}</td></tr>`).join('') || '<tr><td class="muted" colspan="4">Keine Interrupts oder Stuns.</td></tr>') + '</tbody>';
+  $('t_ccsum').innerHTML = '<thead><tr><th class="nosort">Spieler</th><th class="n nosort">Interrupts</th><th class="n nosort">Stuns</th><th class="n nosort" title="Eigener Interrupt kam, nachdem jemand anderes den Cast schon unterbrochen hatte">Zu spät</th><th class="nosort">Ziele</th></tr></thead><tbody>' +
+    (rows.map(r => prow(r.player, 'click' + (S.ccp === r.player ? ' sel' : ''), `data-ccp="${esc(r.player)}" tabindex="0"`) + `<td>${esc(r.player)}</td><td class="n ${r.interrupts ? '' : 'muted'}">${r.interrupts}</td><td class="n ${r.stuns ? '' : 'muted'}">${r.stuns}</td><td class="n ${r.late ? '' : 'muted'}">${r.late}</td><td class="muted">${esc([...r.t].slice(0, 6).join(', '))}</td></tr>`).join('') || '<tr><td class="muted" colspan="4">Keine Interrupts oder Stuns.</td></tr>') + '</tbody>';
   $('cc_title').textContent = S.ccp ? 'Einzeln: ' + S.ccp : 'Einzeln: alle Spieler';
-  const det = S.D.cc.filter(c => inPullEv(c) && (!S.ccp || c.player === S.ccp)).sort((a, b) => +a.pull - +b.pull || a.t - b.t);
-  $('t_ccdetail').innerHTML = '<thead><tr><th class="n nosort">Sekunde</th><th class="nosort">Spieler</th><th class="nosort">Art</th><th class="nosort">Spell</th><th class="nosort">Ziel</th><th class="nosort">Unterbrochen</th><th class="nosort">Pull</th></tr></thead><tbody>' +
-    det.map(c => prow(c.player) + `<td class="n">${fmt(c.t)}</td><td>${esc(c.player)}</td><td class="muted">${c.kind}</td><td>${link(c.spell)}</td><td>${esc(c.target)}</td><td class="muted">${c.interrupted ? link(c.interrupted) : ''}</td><td class="muted">${esc(pullLabel(c.pull))}</td></tr>`).join('') + '</tbody>';
+  const det = S.D.cc.filter(c => inPullEv(c) && (!S.ccp || c.player === S.ccp || (c.late || []).some(x => x[0] === S.ccp))).sort((a, b) => +a.pull - +b.pull || a.t - b.t);
+  $('t_ccdetail').innerHTML = '<thead><tr><th class="n nosort">Sekunde</th><th class="nosort">Spieler</th><th class="nosort">Art</th><th class="nosort">Spell</th><th class="nosort">Ziel</th><th class="nosort">Unterbrochen</th><th class="nosort">Zu spät</th><th class="nosort">Pull</th></tr></thead><tbody>' +
+    det.map(c => prow(c.player) + `<td class="n">${fmt(c.t)}</td><td>${esc(c.player)}</td><td class="muted">${c.kind}</td><td>${link(c.spell)}</td><td>${esc(c.target)}</td><td class="muted">${c.interrupted ? link(c.interrupted) : ''}</td><td>${(c.late || []).map(([pl, sp, dt]) => `<span class="late" data-tip="${esc(`${pl}: ${sp} ${fmt(dt)} s nach dem erfolgreichen Interrupt`)}">${esc(pl)} <span class="muted small">+${fmt(dt)} s</span></span>`).join(', ')}</td><td class="muted">${esc(pullLabel(c.pull))}</td></tr>`).join('') + '</tbody>';
 };
 // avoidable part of a damage-taken row: all, not for tanks, or not for the primary target (whoever the source was hitting)
 function avAmount(t, a, role) { if (!a) return 0; if (a === 'all') return t.amount; if (a === 'nontank') return role === 'Tank' ? 0 : t.amount; if (a === 'nonprimary') return Math.max(0, t.amount - (t.prim || 0)); return 0; }
@@ -905,7 +906,7 @@ document.addEventListener('change', (e) => {
 $('pick').onclick = () => $('file').click();
 $('saveraid').onclick = saveRaid;
 // feedback: opens a prefilled GitHub issue with what the person is looking at
-$('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '', '---', `Raid: ${S.raid || (S.own ? 'eigener Log' : '–')}`, `Tab: ${typeof tab !== 'undefined' ? tab : '–'}`, `Pull: ${S.D ? pullLabel(S.pull) : '–'}`, `Spieler: ${S.hl || '–'}`, `Seite: ${location.href}`, `Version: Beta 2.0`].join('\n');
+$('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '', '---', `Raid: ${S.raid || (S.own ? 'eigener Log' : '–')}`, `Tab: ${typeof tab !== 'undefined' ? tab : '–'}`, `Pull: ${S.D ? pullLabel(S.pull) : '–'}`, `Spieler: ${S.hl || '–'}`, `Seite: ${location.href}`, `Version: Beta 2.1`].join('\n');
   e.currentTarget.href = 'https://github.com/d3stroza/Raid-Breakdown/issues/new?labels=feedback&title=' + encodeURIComponent('Feedback: ') + '&body=' + encodeURIComponent(body); };
 $('back').onclick = () => { $('app').hidden = true; $('start').hidden = false; history.replaceState(null, '', location.pathname); };
 $('sharebtn').onclick = async () => { const b = $('sharebtn'); try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link kopiert ✓'; } catch (e) { prompt('Link zum Kopieren:', location.href); } setTimeout(() => { b.textContent = 'Link kopieren'; }, 1800); };
