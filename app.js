@@ -131,12 +131,32 @@ function iconHead(name, label) {
 }
 // ---------- tabs ----------
 const DRAW = {};
-const AREAS = [['cons', 'Consumables'], ['elix', 'Elixiere'], ['cd', 'Potions & CDs'], ['gear', 'Gear']];
-function allFlags(player) { if (!S.elixFl) S.elixFl = elixirFlags(); return [...S.D.flags.filter(f => f.player === player), ...S.elixFl.filter(f => f.player === player)]; }
+const AREAS = [['cons', 'Consumables'], ['elix', 'Elixiere'], ['cd', 'Potions & CDs'], ['gear', 'Gear'], ['cc', 'Interrupts'], ['dmg', 'Schaden']];
+const AREA_GO = { cons: 'consumables', elix: 'consumables', cd: 'cooldowns', gear: 'gear', cc: 'cc', dmg: 'damage' };
+const median = (l) => { const s = [...l].sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0; };
+// remarks compared with the rest of the raid, over all boss pulls of the night
+function playFlags() {
+  const out = [], bp = bossIds(), night = S.D.perf.filter(r => r.pull === NIGHT);
+  // interrupts and stuns: only classes that have them (no ferals)
+  const able = night.filter(r => ['WARRIOR', 'ROGUE', 'MAGE', 'SHAMAN', 'PALADIN'].includes(r.cls) || (r.cls === 'HUNTER' && r.spec === 'Beast Mastery'));
+  const cc = new Map(able.filter(r => r.role !== 'Healer').map(r => [r.player, 0])); for (const c of S.D.cc) if (bp.has(c.pull) && cc.has(c.player)) cc.set(c.player, cc.get(c.player) + 1);
+  // healers are left out; threshold: a quarter of the best value, at least 2
+  const best = [...cc].sort((x, y) => y[1] - x[1])[0], thr = best ? Math.max(2, best[1] * 0.25) : 0;
+  if (best && best[1] >= 6) for (const [p, n] of cc) if (n <= thr) out.push({ player: p, area: 'cc', sub: n > 0, text: `${n ? 'Wenig' : 'Keine'} Interrupts/Stuns auf Boss-Pulls: ${n} (am meisten: ${best[0]} mit ${best[1]})` });
+  // avoidable damage and total damage taken, compared within tanks / everyone else
+  const av = avList(), role = new Map(night.map(r => [r.player, r.role])), avd = new Map(night.map(r => [r.player, 0]));
+  for (const t of S.D.taken) { if (t.pull !== NIGHT || !avd.has(t.player)) continue; const a = av[t.ability]; if (a === 'all' || (a === 'nontank' && role.get(t.player) !== 'Tank')) avd.set(t.player, avd.get(t.player) + t.amount); }
+  const nt = night.filter(r => r.role !== 'Tank'), ma = median(nt.map(r => avd.get(r.player)));
+  for (const r of nt) { const v = avd.get(r.player); if (ma > 0 && v >= ma * 1.6 && v - ma >= 15000) out.push({ player: r.player, area: 'dmg', sub: v < ma * 2.2, text: `Viel vermeidbarer Schaden: ${fmt(v)} (Median ${fmt(Math.round(ma))})` }); }
+  const mt = median(nt.map(r => r.taken));
+  for (const r of nt) if (mt > 0 && r.taken >= mt * 1.4) out.push({ player: r.player, area: 'dmg', sub: true, text: `Viel Schaden genommen: ${fmt(r.taken)} (Median ohne Tanks ${fmt(Math.round(mt))})` });
+  return out;
+}
+function allFlags(player) { if (!S.elixFl) S.elixFl = elixirFlags(); if (!S.playFl) S.playFl = playFlags(); return [...S.D.flags.filter(f => f.player === player), ...S.elixFl.filter(f => f.player === player), ...S.playFl.filter(f => f.player === player)]; }
 function flagChips(player) {
   const fl = allFlags(player);
   return AREAS.map(([a, label]) => { const l = fl.filter(f => f.area === a); if (!l.length) return ''; const bad = l.some(f => !f.sub);
-    return `<button class="chip ${bad ? 'cbad' : 'csub'}" data-player="${esc(player)}" data-go="${a === 'elix' ? 'consumables' : a === 'cd' ? 'cooldowns' : a === 'cons' ? 'consumables' : 'gear'}" title="${esc(l.map(f => f.text).join('\n'))}">${label} ${l.length}</button>`; }).join('') +
+    return `<button class="chip ${bad ? 'cbad' : 'csub'}" data-player="${esc(player)}" data-go="${AREA_GO[a]}" data-ccp="${a === 'cc' ? esc(player) : ''}" title="${esc(l.map(f => f.text).join('\n'))}">${label} ${l.length}</button>`; }).join('') +
     (a => a)(S.gear ? '' : '<span class="muted small">Gear lädt …</span>');
 }
 DRAW.overview = () => {
@@ -503,6 +523,21 @@ function normStats(st) { const b = ['str', 'agi', 'sta', 'int', 'spi']; if (b.ev
 const stext = (st) => Object.entries(normStats(st)).map(([k, v]) => `+${v} ${k === 'all' ? 'Stats' : (STATNAME[k] || k)}`).join(', ');
 // hit from talents the usual build of each spec takes (WoW Forever talent data, max rank)
 const TALENT_EXP = { ROGUE: [2, 'Weapon Expertise'] };
+// consumables that raise hit or expertise; count if active on at least half of the player's boss pulls
+// (Natural flasks only work in Mount Hyjal, Hyjal Summit and the Barrow Deeps). Hit food: add here once it exists.
+const CONS_HIT = { 'Flask of Natural Accuracy': { hit: 2 }, 'Flask of Natural Precision': { exp: 2 }, 'Scroll of Imbue Accuracy': { shit: 0.5 } };
+function consHit(player) {
+  const bp = bossIds(), rows = S.D.perf.filter(r => r.player === player && bp.has(r.pull)), out = { hit: 0, exp: 0, hitName: [], expName: [] };
+  if (!rows.length) return out;
+  for (const [n, v] of Object.entries(CONS_HIT)) {
+    const k = rows.filter(r => (r.buffs || '').split('|').includes(n) || String(r.weapon || '').startsWith(n)).length;
+    if (k * 2 < rows.length) continue;
+    const lab = `${n} (${k}/${rows.length} Boss-Pulls)`;
+    if (v.hit || v.shit) { out.hit += (v.hit || 0) + (v.shit || 0); out.hitName.push(`${v.hit || v.shit} % ${lab}`); }
+    if (v.exp) { out.exp += v.exp; out.expName.push(`${v.exp} % ${lab}`); }
+  }
+  return out;
+}
 const TALENT_HIT = { ROGUE: [3, 'Precision'], HUNTER: [3, 'Surefooted'], MAGE: [6, 'Elemental Precision'], PALADIN: [3, 'Precision'],
   'SHAMAN Elemental': [5, 'Tidal Focus'], 'SHAMAN Enhancement': [5, 'Tidal Focus'], 'DRUID Balance': [4, "Nature's Reach"], 'WARLOCK Affliction': [5, 'Suppression'], 'PRIEST Shadow': [5, 'Shadow Focus'] };
 function iteminfo(d) {
@@ -611,20 +646,21 @@ async function buildGear() {
     tot.hit += tot.shit; tot.crit += tot.scrit;
     const th = TALENT_HIT[r.cls + ' ' + r.spec] || TALENT_HIT[r.cls]; tot.talhit = th ? th[0] : 0; tot.talname = th ? th[1] : ''; tot.gearhit = tot.hit; tot.hit += tot.talhit;
     const te = TALENT_EXP[r.cls]; tot.talexp = te ? te[0] : 0; tot.gearexp = tot.exp; tot.exp += tot.talexp;
+    const ch = consHit(pl.name); tot.conshit = ch.hit; tot.consexp = ch.exp; tot.conshitTxt = ch.hitName.join(', '); tot.consexpTxt = ch.expName.join(', '); tot.hit += ch.hit; tot.exp += ch.exp;
     if (g2 === 'phys' && tot.hit < 8) warn.push('hit'); if (g2 === 'caster' && tot.hit < 17) warn.push('shit'); if (r.role === 'Tank' && tot.exp < 6.5) warn.push('exp');
-    const hitTxt = `Hit ${Math.round(tot.hit * 10) / 10} % (Gear ${Math.round(tot.gearhit * 10) / 10} %${tot.talhit ? ` + ${tot.talname} ${tot.talhit} %` : ''})`;
+    const hitTxt = `Hit ${Math.round(tot.hit * 10) / 10} % (Gear ${Math.round(tot.gearhit * 10) / 10} %${tot.talhit ? ` + ${tot.talname} ${tot.talhit} %` : ''}${tot.conshit ? ` + Consumables ${tot.conshit} %` : ''})`;
     if (warn.includes('hit')) gflags.push({ player: pl.name, area: 'gear', sub: true, item: 'Hit', text: `${hitTxt}, Cap 8 %` });
     if (warn.includes('shit')) gflags.push({ player: pl.name, area: 'gear', sub: true, item: 'Hit', text: `${hitTxt}, Spell-Cap 17 %` });
-    if (warn.includes('exp')) gflags.push({ player: pl.name, area: 'gear', sub: true, item: 'Expertise', text: `Expertise aus Gear ${tot.exp} % (Softcap 6,5 % für Tanks)` });
+    if (warn.includes('exp')) gflags.push({ player: pl.name, area: 'gear', sub: true, item: 'Expertise', text: `Expertise ${Math.round(tot.exp * 10) / 10} % (Gear ${Math.round(tot.gearexp * 10) / 10} %${tot.consexp ? ` + Consumables ${tot.consexp} %` : ''}, Softcap 6,5 % für Tanks)` });
     sum.push({ player: pl.name, cls: r.cls, spec: r.spec, role: r.role, group: g2, missing: miss.length, slots: miss.join(', '), stats: [headTxt, stext(missSt)].filter(Boolean).join(', '), gold: Math.round(missGold * 10) / 10, extra,
       subopt: slots.filter(x => x.player === pl.name && x.note).length, ...tot, warn });
   }
   S.D.flags = S.D.flags.filter(f => f.area !== 'gear').concat(gflags);
   S.gear = { slots, sum };
 }
-function capCell(v, gear, tal, talname, cap) {
+function capCell(v, gear, tal, talname, cap, consTxt = '') {
   const r1 = (x) => Math.round(x * 10) / 10;
-  const tip = `${r1(gear)} % aus Gear${tal ? ` + ${tal} % aus Talenten (${talname})` : ''}` + (cap ? `\nunter ${cap}` : '');
+  const tip = `${r1(gear)} % aus Gear${tal ? ` + ${tal} % aus Talenten (${talname})` : ''}${consTxt ? ` + ${consTxt}` : ''}` + (cap ? `\nunter ${cap}` : '');
   return `<td class="n ${cap ? 'warn' : v ? '' : 'muted'}" title="${esc(tip)}">${v ? fmt(r1(v)) : '·'}${cap ? ex('sub', tip) : ''}</td>`;
 }
 DRAW.gear = async () => {
@@ -636,7 +672,7 @@ DRAW.gear = async () => {
     ['Spell Power', 'sp', 1], ['Healing', 'heal', 1], ['Attack Power', 'ap', 1], ['Crit %', 'crit', 1], ['Hit %', 'hit', 1], ['Expertise %', 'exp', 1]]) + '<tbody>' +
     rows.map(r => prow(r.player, 'click' + (S.gp === r.player ? ' sel' : ''), `data-gp="${esc(r.player)}" tabindex="0"`) + `<td>${esc(r.player)}${r.missing ? ex('bad', 'Fehlende Enchants: ' + r.slots) : ''}${r.subopt ? ex('sub', flags(r.player, 'gear').filter(f => f.sub).map(f => f.text).join('\n')) : ''}</td><td class="muted">${esc(r.spec)}</td>` +
       `<td class="n ${r.missing ? 'bad' : 'muted'}">${r.missing || '·'}</td><td class="muted">${esc(r.slots)}</td><td>${esc(r.stats)}</td><td class="n" ${r.extra ? 'title="Head: Libram und Materialien aus dem Auktionshaus eingerechnet. + = dazu kommt, was man selbst besorgen muss."' : ''}>${r.gold ? fmt(r.gold) + (r.extra ? ' +' : '') : ''}</td><td class="n ${r.subopt ? '' : 'muted'}">${r.subopt || '·'}</td>` +
-      num(r.sp) + num(r.heal) + num(r.ap) + num(r.crit) + capCell(r.hit, r.gearhit, r.talhit, r.talname, r.warn.includes('shit') ? 'Spell-Hit-Cap von 17 %' : r.warn.includes('hit') ? 'Melee-Hit-Cap von 8 %' : '') + capCell(r.exp, r.gearexp, r.talexp, 'Weapon Expertise', r.warn.includes('exp') ? 'Expertise-Softcap von 6,5 %' : '') + '</tr>').join('') + '</tbody>';
+      num(r.sp) + num(r.heal) + num(r.ap) + num(r.crit) + capCell(r.hit, r.gearhit, r.talhit, r.talname, r.warn.includes('shit') ? 'Spell-Hit-Cap von 17 %' : r.warn.includes('hit') ? 'Melee-Hit-Cap von 8 %' : '', r.conshitTxt) + capCell(r.exp, r.gearexp, r.talexp, 'Weapon Expertise', r.warn.includes('exp') ? 'Expertise-Softcap von 6,5 %' : '', r.consexpTxt) + '</tr>').join('') + '</tbody>';
   $('gear_title').textContent = S.gp ? 'Alle Slots: ' + S.gp : 'Klick oben auf einen Spieler, um sein ganzes Gear zu sehen';
   $('t_gearslots').innerHTML = S.gp ? '<thead><tr><th class="nosort">Slot</th><th class="nosort">Item</th><th class="n nosort">Getragen</th><th class="nosort">Enchant</th><th class="nosort">Bestes Enchant</th><th class="nosort">Stats</th><th class="n nosort">Kosten (Gold)</th><th class="nosort">Hinweis</th></tr></thead><tbody>' +
     slots.filter(x => x.player === S.gp).sort((a, b) => ORDER.indexOf(a.idx) - ORDER.indexOf(b.idx) || a.swap - b.swap).map(r => `<tr class="${r.swap ? 'swap' : ''}"><td>${r.swap ? '<span class="muted">↳ Wechsel</span>' : r.slot}</td><td><a href="https://www.wowhead.com/forever/item=${r.iid}" target="_blank" rel="noopener" style="color:${Q[r.q] || 'inherit'}">${esc(r.item)}</a></td><td class="n muted">${r.worn} Pulls</td>` +
@@ -663,7 +699,7 @@ function start(st) {
   const nf = S.D.perf.filter(r => r.pull === NIGHT);
   $('summary').textContent = `${zones || 'Raid'}: ${bp.length} Boss-Pulls, ${bp.filter(r => r.kill).length} Kills, ${bp.filter(r => !r.kill).length} Wipes, ${bp.reduce((a, r) => a + r.deaths, 0)} Tode. Mit Flask auf allen Boss-Pulls: ${nf.filter(r => r.flaskpct === 100).length} von ${nf.length} Spielern.`;
   $('pullsel').innerHTML = S.D.pulls.map(r => `<option value="${r.pull}">${esc((r.kind === 'trash' ? 'Trash: ' : '') + r.label + (r.kind === 'night' ? '' : '  ·  ' + r.start))}</option>`).join('');
-  $('start').hidden = true; $('app').hidden = false; $('savebar').hidden = !S.own; tab = 'overview'; S.pull = NIGHT; S.gear = null; S.elixFl = null;
+  $('start').hidden = true; $('app').hidden = false; $('savebar').hidden = !S.own; tab = 'overview'; S.pull = NIGHT; S.gear = null; S.elixFl = null; S.playFl = null;
   if (st) { if (st.tab && DRAW[st.tab]) tab = st.tab; if (st.pull && S.D.pulls.some(r => r.pull === st.pull)) S.pull = st.pull; if (st.p) { S.hl = st.p; S.flash = true; if (tab === 'gear') S.gp = st.p; if (tab === 'healers') S.hp = st.p; if (tab === 'deaths') S.dp = st.p; } }
   $('pullsel').value = S.pull; $('sharebtn').hidden = S.own; S.gearP = buildGear(); draw();
   S.gearP.then(() => { if (tab === 'overview') draw(); }).catch(() => {});
@@ -684,6 +720,7 @@ document.addEventListener('click', (e) => {
   if (t.dataset.go === 'deaths') { S.dp = t.dataset.dp; S.open.clear(); tab = 'deaths'; return draw(); }
   if (['consumables', 'cooldowns', 'gear'].includes(t.dataset.go)) { tab = t.dataset.go; S.hl = t.dataset.player; S.flash = true; if (tab === 'gear') S.gp = t.dataset.player; return draw(); }
   if (t.dataset.go === 'cc') { S.ccp = t.dataset.ccp; tab = 'cc'; return draw(); }
+  if (t.dataset.go === 'damage') { tab = 'damage'; S.hl = t.dataset.player; S.flash = true; return draw(); }
   if (t.dataset.cdp) { const on = S.cdp === t.dataset.cdp && S.cds === t.dataset.cds; S.cdp = on ? null : t.dataset.cdp; S.cds = on ? null : t.dataset.cds; return draw(); }
   if (t.dataset.ccp) { S.ccp = S.ccp === t.dataset.ccp ? null : t.dataset.ccp; return draw(); }
   if (t.dataset.death) { const k = t.dataset.death; S.open.has(k) ? S.open.delete(k) : S.open.add(k); return draw(); }
@@ -693,7 +730,7 @@ document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key ==
 document.addEventListener('change', (e) => {
   if (e.target.id === 'pullsel') { S.pull = e.target.value; S.open.clear(); draw(); }
   if (e.target.id === 'deathplayer') { S.dp = e.target.value; S.open.clear(); draw(); }
-  if (e.target.dataset.av != null) { const o = avList(); if (e.target.value) o[e.target.dataset.av] = e.target.value; else delete o[e.target.dataset.av]; avSet(o); draw(); }
+  if (e.target.dataset.av != null) { const o = avList(); if (e.target.value) o[e.target.dataset.av] = e.target.value; else delete o[e.target.dataset.av]; avSet(o); S.playFl = null; draw(); }
   if (e.target.id === 'file' && e.target.files[0]) run(e.target.files[0]);
   if (e.target.id === 'avfile' && e.target.files[0]) e.target.files[0].text().then(t => { try { avSet(JSON.parse(t)); draw(); } catch (err) { alert('Die Datei ist keine gültige Auswahl.'); } });
 });
