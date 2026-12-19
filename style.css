@@ -180,3 +180,5 @@ header{display:flex;align-items:baseline;justify-content:space-between;gap:1rem}
 .ver:hover{background:color-mix(in srgb,var(--acc) 15%,transparent)}
 .hdr-r{display:flex;gap:8px}.ver.fbk{color:var(--fg);border-color:var(--line)}
 .sub2{margin-top:1.6rem}
+
+body:not(.offi) .offionly{display:none}

@@ -287,10 +287,10 @@ function elixirFlags() {
 DRAW.consumables = () => {
   const rows = sorted('cons', S.D.perf.filter(inPull).map(r => ({ ...r, cost: cost(r.player, 'cons').gold })), (a, b) => a.flaskpct - b.flaskpct || a.player.localeCompare(b.player));
   const cell = (text, pct, none, noneCls) => `<td><span class="pct ${pct < 95 ? (pct < 50 ? 'bad' : 'warn') : 'ok'}">${pct ?? 0} %</span>${text ? links(text) : `<span class="${noneCls}">${none}</span>`}</td>`;
-  $('t_cons').innerHTML = head('cons', [['Spieler', 'player'], ['Flask', 'flaskpct', 1], ['Food', 'foodpct', 1], ['Alkohol', 'alcpct', 1], ['Weapon Buff', 'wbpct', 1], ['Scrolls', 'scroll'], ['<span class="coin"></span>Kosten', 'cost', 1], ...(isOffi() ? [['Auffällig (ganzer Abend)', null]] : [])]) + '<tbody>' +
+  $('t_cons').innerHTML = head('cons', [['Spieler', 'player'], ['Flask', 'flaskpct', 1], ['Food', 'foodpct', 1], ['Alkohol', 'alcpct', 1], ['Weapon Buff', 'wbpct', 1], ['Scrolls', 'scroll'], ...(isOffi() ? [['<span class="coin"></span>Kosten', 'cost', 1]] : []), ...(isOffi() ? [['Auffällig (ganzer Abend)', null]] : [])]) + '<tbody>' +
     rows.map(r => { const fl = flags(r.player, 'cons'); return prow(r.player) + `<td>${esc(r.player)}${flagMark(fl)}</td>` + cell(r.flask, r.flaskpct, 'keine', 'bad') +
       cell(r.food, r.foodpct, 'keins', 'warn') + cell(r.alcohol, r.alcpct, 'keiner', 'muted') + cell(r.weapon, r.wbpct, 'keiner', 'bad') + `<td>${links(r.scroll)}</td>` +
-      goldCell(cost(r.player, 'cons')) + (isOffi() ? `<td class="warn">${esc(fl.map(f => f.text).join(' · '))}</td>` : '') + '</tr>'; }).join('') + '</tbody>';
+      (isOffi() ? goldCell(cost(r.player, 'cons')) : '') + (isOffi() ? `<td class="warn">${esc(fl.map(f => f.text).join(' · '))}</td>` : '') + '</tr>'; }).join('') + '</tbody>';
   // elixirs by role
   const st = elixirStats(); let html = '';
   for (const role of ROLES) {
@@ -326,15 +326,16 @@ DRAW.cooldowns = () => {
     for (let j = 0; j < n; j++) { const c = cols[i + j];
       sub += `<th class="n vert${edge(i + j)}${TOTALS[c] ? ' total' : ''}${sf === c ? ' sorted' : ''}" data-sort="cd" data-field="${esc(c)}" data-num="1">${TOTALS[c] ? 'Σ gesamt' : iconHead(c)}</th>`; }
     i += n; }
-  top += `<th rowspan="2" class="n gs${sf === 'cost' ? ' sorted' : ''}" data-sort="cd" data-field="cost" data-num="1"><span class="coin"></span>Kosten</th></tr>`;
+  if (isOffi()) top += `<th rowspan="2" class="n gs${sf === 'cost' ? ' sorted' : ''}" data-sort="cd" data-field="cost" data-num="1"><span class="coin"></span>Kosten</th>`;
+  top += '</tr>';
   const body = rows.map(r => { const fl = flags(r.player, 'cd');
     return prow(r.player) + `<td class="${sf === 'player' ? 'sorted' : ''}">${esc(r.player)}${flagMark(fl)}</td>` + cols.map((c, i) => {
       const n = r[c] || 0, k = TOTALS[c], cf = fl.filter(f => f.item === c || (k && f.item === k));
       const cls = 'n' + edge(i) + (TOTALS[c] ? ' total' : '') + (sf === c || sf === '__g:' + kindOf.get(c) ? ' sorted' : '');
       if (!n && !cf.length) return `<td class="${cls} muted">·</td>`;
-      if (TOTALS[c] || !n) return `<td class="${cls}"><span class="${cf.length ? 'warn' : ''}">${n}</span>${flagMark(cf)}</td>`;
+      if (TOTALS[c] || !n) return `<td class="${cls}"><span class="${cf.length && isOffi() ? 'warn' : ''}">${n}</span>${flagMark(cf)}</td>`;
       const on = S.cdp === r.player && S.cds === c;
-      return `<td class="${cls}"><button class="cnt${cf.length ? ' warn' : ''}" aria-pressed="${on}" data-cdp="${esc(r.player)}" data-cds="${esc(c)}">${n}</button>${flagMark(cf)}</td>`; }).join('') + goldCell(cost(r.player, 'pot'), sf === 'cost' ? 'sorted' : '') + '</tr>'; }).join('');
+      return `<td class="${cls}"><button class="cnt${cf.length && isOffi() ? ' warn' : ''}" aria-pressed="${on}" data-cdp="${esc(r.player)}" data-cds="${esc(c)}">${n}</button>${flagMark(cf)}</td>`; }).join('') + (isOffi() ? goldCell(cost(r.player, 'pot'), sf === 'cost' ? 'sorted' : '') : '') + '</tr>'; }).join('');
   $('t_cd').innerHTML = `<thead>${top}${sub}</tr></thead><tbody>${body || '<tr><td class="muted">Nichts benutzt.</td></tr>'}</tbody>`;
   $('cd_title').textContent = S.cdp ? S.cds + ' – ' + S.cdp : 'Klick oben auf eine Zahl, um die Zeitpunkte zu sehen';
   const evs = S.cdp ? S.D.events.filter(e => inPullEv(e) && e.player === S.cdp && e.spell === S.cds).sort((a, b) => +a.pull - +b.pull || a.t - b.t) : [];
@@ -837,7 +838,7 @@ async function draw() {
   if (p) { const m = Math.floor(p.dur / 60), s = Math.round(p.dur % 60); $('pullinfo').textContent = (p.kind === 'night' ? 'Boss-Kampfzeit ' : 'Dauer ') + m + ':' + String(s).padStart(2, '0') + ' min · ' + p.deaths + ' Tode' + (p.boss ? ' · Haupt-Gegner: ' + p.boss : ''); }
   await DRAW[tab]();
   if (!S.own && S.raid) { const q = new URLSearchParams({ raid: S.raid, tab }); if (S.pull !== NIGHT) q.set('pull', S.pull); if (S.hl) q.set('p', S.hl); history.replaceState(null, '', '#' + q); }
-  markSorted(); refreshTips();
+  markSorted(); refreshTips(); hideMarks();
   if (S.flash) { S.flash = false; const r = document.querySelector('main section:not([hidden]) tr.hl'); if (r) { r.scrollIntoView({ block: 'center', behavior: 'smooth' }); for (const x of document.querySelectorAll('main section:not([hidden]) tr.hl')) { x.classList.add('flash'); setTimeout(() => x.classList.remove('flash'), 1600); } } }
 }
 function start(st) {
@@ -908,6 +909,16 @@ const OFFI_M = [
   ['gold', 'Consumable-Gold', '', 1], ['att', 'Anwesenheit (Pulls)', '', 1]];
 const O = { data: null, m: 'flask' };
 const isOffi = () => !!O.data;
+// without the Offi unlock the ⚠ / ! marks disappear; their text stays readable on mouse-over of the cell
+function hideMarks() {
+  document.body.classList.toggle('offi', isOffi()); if (isOffi()) return;
+  for (const m of document.querySelectorAll('#app .flag, #app .ex')) {
+    const t = (m.querySelector('.tip') ? m.querySelector('.tip').textContent : m.getAttribute('title') || m.dataset.tip || '').trim();
+    const host = m.parentElement.closest('td,th,li,p,div') || m.parentElement; m.remove(); if (!t) continue;
+    const cur = (host.getAttribute('title') || host.dataset.tip || '').trim(); host.removeAttribute('title');
+    host.dataset.tip = cur && cur.includes(t) ? cur : cur ? cur + '\n' + t : t; }
+}
+new MutationObserver(() => { if (!isOffi() && document.querySelector('#app .flag, #app .ex')) hideMarks(); }).observe(document.body, { childList: true, subtree: true });
 async function offiOpen(pw) {
   await offiDecrypt(pw);
   $('start').hidden = true; $('app').hidden = true; $('offi').hidden = false; offiDraw();
