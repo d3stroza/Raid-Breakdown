@@ -12,7 +12,7 @@
 <div class="rb">
   <header>
     <h1>Raid Breakdown <span class="muted">· WoW Forever</span></h1>
-    <span class="hdr-r"><a class="ver fbk" id="fb" href="https://github.com/d3stroza/Raid-Breakdown/issues/new" target="_blank" rel="noopener" title="Fehler oder Idee melden (öffnet GitHub, kostenloses Konto nötig)">Feedback</a> <a class="ver" href="changelog.html" title="Was ist neu?">Beta 1.9</a></span>
+    <span class="hdr-r"><a class="ver fbk" id="fb" href="https://github.com/d3stroza/Raid-Breakdown/issues/new" target="_blank" rel="noopener" title="Fehler oder Idee melden (öffnet GitHub, kostenloses Konto nötig)">Feedback</a> <a class="ver" href="changelog.html" title="Was ist neu?">Beta 2.0</a></span>
   </header>
 
   <div id="start" class="startgrid">
@@ -47,6 +47,16 @@
       <div class="pick" id="offimetric" role="group"></div>
       <div class="wrap"><table id="t_offi"></table></div>
     </section>
+    <section class="card">
+      <h2>Wiederholungstäter</h2>
+      <p class="note">Auffälligkeiten pro Abend (<span class="bad">rot</span> · <span class="warn">gelb</span>) und welche davon an mindestens zwei Abenden vorkamen. Gleich heißt: gleicher Bereich und gleiches Item oder gleicher Hinweis, Zahlen egal. Mouse-over zeigt die Hinweise je Abend. Zahl hinter dem Punkt = Abende mit diesem Punkt / Abende dabei.</p>
+      <div id="offirep"></div>
+    </section>
+    <section class="card">
+      <h2>Boss-Fortschritt</h2>
+      <p class="note">Kill-Zeit und Wipes pro Encounter und Abend. Trend = letzte Kill-Zeit gegen die davor, grün = schneller.</p>
+      <div id="offiboss"></div>
+    </section>
   </main>
 
   <main id="app" hidden>
@@ -72,6 +82,7 @@
     <section id="overview" class="card">
       <h2>Leistung pro Spieler</h2>
       <p class="note">Klick auf eine Spaltenüberschrift sortiert. Klick auf Tode oder Interrupts &amp; Stuns springt zu den Details. Spec ist aus den benutzten Fähigkeiten geschätzt. Activity: Anteil der eigenen Lebenszeit, in dem der Spieler beschäftigt war – Casts mit Cast-Zeit vom Start bis zum Ende, sonst 1,5 s pro Aktion; eigene Auto-Attacks und Wand-Schüsse bis zum nächsten Schlag (max. 3,8 s), Ticks kanalisierter Spells, Pet-Angriffe je 1,5 s. HPS = effektive Heilung plus Absorbs.</p>
+      <div class="mebox"><label for="mesel"><b>Meine Baustellen</b></label> <select id="mesel"></select><div id="melist"></div></div>
       <div class="wrap"><table id="t_overview"></table></div>
     </section>
 

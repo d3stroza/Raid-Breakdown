@@ -209,7 +209,24 @@ function ccIcons(r) {
   return `<button class="cnt ccb" data-go="cc" data-ccp="${esc(r.player)}" data-tip="${esc(tip)}">` + [...m].sort((x, y) => y[1].n - x[1].n).map(([s, o]) => { const ic = abInfo(s).ic;
     return `<span class="cci">${ic ? `<img src="https://wow.zamimg.com/images/wow/icons/small/${ic}.jpg" alt="${esc(s)}">` : esc(s)}<b>${o.n}</b></span>`; }).join('') + '</button>';
 }
+// "Meine Baustellen": the three biggest points for one player, neutral wording, for everyone
+const ME_ORDER = ['cons', 'gear', 'elix', 'cd', 'death', 'dmg', 'act', 'cc', 'debuff', 'tank', 'heal'];
+function drawMe() {
+  const names = S.D.perf.filter(r => r.pull === NIGHT).map(r => r.player).sort((a, b) => a.localeCompare(b));
+  let me = S.me; if (me == null) { try { me = localStorage.getItem('rb-me') || ''; } catch (e) { me = ''; } }
+  if (!names.includes(me)) me = ''; S.me = me;
+  $('mesel').innerHTML = '<option value="">Spieler wählen …</option>' + names.map(n => `<option${n === me ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  if (!me) { $('melist').innerHTML = '<span class="muted">Wähl deinen Namen, dann stehen hier die drei Punkte mit dem meisten Potential an diesem Abend.</span>'; return; }
+  const fl = allFlags(me).slice().sort((a, b) => (!!a.sub - !!b.sub) || ME_ORDER.indexOf(a.area) - ME_ORDER.indexOf(b.area));
+  const pick = [], seen = new Set(); for (const f of fl) { if (seen.has(f.area)) continue; seen.add(f.area); pick.push(f); if (pick.length === 3) break; }
+  for (const f of fl) { if (pick.length === 3) break; if (!pick.includes(f)) pick.push(f); }
+  const lab = Object.fromEntries(AREAS);
+  $('melist').innerHTML = pick.length ? '<ol class="melist">' + pick.map(f => `<li><button class="melink" data-go="${AREA_GO[f.area]}" data-player="${esc(me)}" data-ccp="${f.area === 'cc' ? esc(me) : ''}" data-dp="${f.area === 'death' ? esc(me) : ''}"><b>${esc(lab[f.area] || '')}</b> ${esc(f.text)}</button></li>`).join('') + '</ol>' + (S.gear ? '' : '<span class="muted small">Gear wird noch ausgewertet …</span>')
+    : '<span class="muted">Nichts gefunden. Sauber gespielt!</span>';
+}
+$('mesel').onchange = (e) => { S.me = e.target.value; try { localStorage.setItem('rb-me', S.me); } catch (x) {} drawMe(); };
 DRAW.overview = () => {
+  drawMe();
   const order = { Tank: 0, DPS: 1, Healer: 2 };
   const rows = sorted('ov', S.D.perf.filter(inPull), (a, b) => order[a.role] - order[b.role] || (b.dps + b.hps) - (a.dps + a.hps));
   const maxd = Math.max(1, ...rows.map(r => r.dps)), maxh = Math.max(1, ...rows.map(r => r.hps));
@@ -869,6 +886,7 @@ document.addEventListener('click', (e) => {
   if (['consumables', 'cooldowns', 'gear'].includes(t.dataset.go)) { tab = t.dataset.go; S.hl = t.dataset.player; S.flash = true; if (tab === 'gear') S.gp = t.dataset.player; return draw(); }
   if (t.dataset.go === 'cc') { S.ccp = t.dataset.ccp; tab = 'cc'; return draw(); }
   if (t.dataset.go === 'damage') { tab = 'damage'; S.hl = t.dataset.player; S.flash = true; return draw(); }
+  if (t.dataset.go && DRAW[t.dataset.go]) { tab = t.dataset.go; S.hl = t.dataset.player; S.flash = true; if (tab === 'healers' && t.dataset.player) S.hp = t.dataset.player; return draw(); }
   if (t.dataset.cdp) { const on = S.cdp === t.dataset.cdp && S.cds === t.dataset.cds; S.cdp = on ? null : t.dataset.cdp; S.cds = on ? null : t.dataset.cds; return draw(); }
   if (t.dataset.ccp) { S.ccp = S.ccp === t.dataset.ccp ? null : t.dataset.ccp; return draw(); }
   if (t.dataset.death) { const k = t.dataset.death; S.open.has(k) ? S.open.delete(k) : S.open.add(k); return draw(); }
@@ -887,7 +905,7 @@ document.addEventListener('change', (e) => {
 $('pick').onclick = () => $('file').click();
 $('saveraid').onclick = saveRaid;
 // feedback: opens a prefilled GitHub issue with what the person is looking at
-$('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '', '---', `Raid: ${S.raid || (S.own ? 'eigener Log' : '–')}`, `Tab: ${typeof tab !== 'undefined' ? tab : '–'}`, `Pull: ${S.D ? pullLabel(S.pull) : '–'}`, `Spieler: ${S.hl || '–'}`, `Seite: ${location.href}`, `Version: Beta 1.9`].join('\n');
+$('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '', '---', `Raid: ${S.raid || (S.own ? 'eigener Log' : '–')}`, `Tab: ${typeof tab !== 'undefined' ? tab : '–'}`, `Pull: ${S.D ? pullLabel(S.pull) : '–'}`, `Spieler: ${S.hl || '–'}`, `Seite: ${location.href}`, `Version: Beta 2.0`].join('\n');
   e.currentTarget.href = 'https://github.com/d3stroza/Raid-Breakdown/issues/new?labels=feedback&title=' + encodeURIComponent('Feedback: ') + '&body=' + encodeURIComponent(body); };
 $('back').onclick = () => { $('app').hidden = true; $('start').hidden = false; history.replaceState(null, '', location.pathname); };
 $('sharebtn').onclick = async () => { const b = $('sharebtn'); try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link kopiert ✓'; } catch (e) { prompt('Link zum Kopieren:', location.href); } setTimeout(() => { b.textContent = 'Link kopieren'; }, 1800); };
@@ -935,7 +953,51 @@ async function offiDecrypt(pw) {
 // officers who unlocked the Offi-Ecke in this browser tab also see the remarks columns
 (() => { let pw = null; try { pw = sessionStorage.getItem('rb-offi'); } catch (e) {}
   if (pw) offiDecrypt(pw).then(() => { if (S.D && !$('app').hidden) draw(); }).catch(() => { try { sessionStorage.removeItem('rb-offi'); } catch (e) {} }); })();
+async function offiExtra() {
+  if (O.extra || O.busy) return; O.busy = true; $('offirep').innerHTML = '<p class="muted">Wird ausgewertet …</p>'; $('offiboss').innerHTML = '';
+  const keep = { D: S.D, gear: S.gear, elixFl: S.elixFl, playFl: S.playFl, pull: S.pull };
+  const files = await fetchJson('raids/index.json'), raids = [];
+  try {
+    for (const file of files) {
+      S.D = await fetchJson('raids/' + encodeURIComponent(file)); S.gear = null; S.elixFl = null; S.playFl = null; S.pull = NIGHT;
+      await buildGear(); const fl = {};
+      for (const r of S.D.perf.filter(x => x.pull === NIGHT)) fl[r.player] = { cls: r.cls, list: allFlags(r.player) };
+      const enc = new Map();
+      for (const p of S.D.pulls.filter(x => x.kind === 'boss')) { const n = p.label.replace(/ #\d+.*$/, ''); const e = enc.get(n) || { wipes: 0, kill: null, tries: 0 };
+        e.tries++; if (p.kill) e.kill = p.dur; else e.wipes++; enc.set(n, e); }
+      const m = file.match(/^raid-(\d{4})-(\d\d)-(\d\d)-?(.*)\.json$/);
+      raids.push({ file, date: m ? `${m[3]}.${m[2]}.` : file, name: m ? m[4].replace(/-/g, ' ') : '', fl, enc });
+    }
+  } finally { Object.assign(S, { D: keep.D, gear: keep.gear, elixFl: keep.elixFl, playFl: keep.playFl, pull: keep.pull }); O.busy = false; }
+  O.extra = raids; offiDrawExtra();
+}
+function offiDrawExtra() {
+  const R = O.extra; if (!R) return; const lab = Object.fromEntries(AREAS);
+  // a remark is "the same" across nights when area and item match (numbers in the text ignored)
+  const key = (f) => f.area + '|' + (f.item || f.text.replace(/[\d.,]+/g, '#'));
+  const P = new Map();
+  R.forEach((r, i) => { for (const [pl, o] of Object.entries(r.fl)) { const p = P.get(pl) || { cls: o.cls, nights: [], keys: new Map() }; P.set(pl, p);
+    p.nights[i] = { bad: o.list.filter(f => !f.sub).length, sub: o.list.filter(f => f.sub).length };
+    for (const f of o.list) { const k = key(f), e = p.keys.get(k) || { label: (lab[f.area] || '') + ': ' + (f.item || f.text.split(':')[0].replace(/[\d.,]+ ?%?/g, '').replace(/\s+/g, ' ').trim()), n: new Set(), bad: false, texts: [] };
+      e.n.add(i); e.bad = e.bad || !f.sub; e.texts.push(r.date + ' ' + f.text); p.keys.set(k, e); } } });
+  const rows = [...P].map(([n, p]) => { const rep = [...p.keys.values()].filter(e => e.n.size >= 2).sort((a, b) => b.n.size - a.n.size || b.bad - a.bad);
+    const there = p.nights.filter(Boolean).length; return { n, p, rep, there, bad: p.nights.reduce((a, x) => a + (x ? x.bad : 0), 0) }; })
+    .sort((a, b) => b.rep.length - a.rep.length || b.bad - a.bad || a.n.localeCompare(b.n));
+  $('offirep').innerHTML = '<div class="wrap"><table><thead><tr><th>Spieler</th>' + R.map(r => `<th class="n">${esc(r.date)}<br><span class="muted small">${esc(r.name)}</span></th>`).join('') + '<th class="n">Wiederholt</th><th>Was sich wiederholt</th></tr></thead><tbody>' +
+    rows.map(r => `<tr><td style="color:${CLS[r.p.cls] || 'inherit'}">${esc(r.n)}</td>` + R.map((x, i) => { const v = r.p.nights[i];
+      return v ? `<td class="n"><span class="bad">${v.bad}</span> · <span class="warn">${v.sub}</span></td>` : '<td class="n muted">—</td>'; }).join('') +
+      `<td class="n ${r.rep.length ? 'bad' : 'muted'}">${r.rep.length}</td><td class="chips">${r.rep.map(e => `<span class="chip ${e.bad ? 'cbad' : 'csub'}" data-tip="${esc(e.texts.join('\n'))}">${esc(e.label)} ${e.n.size}/${r.there}</span>`).join(' ')}</td></tr>`).join('') + '</tbody></table></div>';
+  // boss progress: kill time and wipes per encounter and night
+  const encs = []; for (const r of R) for (const n of r.enc.keys()) if (!encs.includes(n)) encs.push(n);
+  const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0');
+  $('offiboss').innerHTML = '<div class="wrap"><table><thead><tr><th>Encounter</th>' + R.map(r => `<th class="n">${esc(r.date)}<br><span class="muted small">${esc(r.name)}</span></th>`).join('') + '<th class="n">Trend</th></tr></thead><tbody>' +
+    encs.map(n => { const ks = []; const cells = R.map(r => { const e = r.enc.get(n); if (!e) return '<td class="n muted">—</td>'; if (e.kill != null) ks.push(e.kill);
+      return `<td class="n">${e.kill != null ? `<span class="ok">${mmss(e.kill)}</span>` : '<span class="bad">kein Kill</span>'}${e.wipes ? ` <span class="muted small">${e.wipes} Wipe${e.wipes > 1 ? 's' : ''}</span>` : ''}</td>`; }).join('');
+      const tr = ks.length >= 2 ? ks[ks.length - 1] - ks[ks.length - 2] : null;
+      return `<tr><td>${esc(n)}</td>${cells}<td class="n ${tr == null || Math.abs(tr) < 1 ? 'muted' : tr < 0 ? 'ok' : 'bad'}">${tr == null ? '—' : (tr < 0 ? '▼ ' : '▲ +') + Math.round(tr) + ' s'}</td></tr>`; }).join('') + '</tbody></table></div>';
+}
 function offiDraw() {
+  offiExtra().catch(() => { $('offirep').innerHTML = '<p class="muted">Konnte nicht ausgewertet werden.</p>'; O.busy = false; });
   const D = O.data, R = D.raids, [mk, ml, unit, dir] = OFFI_M.find(x => x[0] === O.m);
   $('offiinfo').textContent = `${R.length} Raid-Abend${R.length === 1 ? '' : 'e'} · Stand ${new Date(D.built).toLocaleString('de-DE')}`;
   $('offimetric').innerHTML = OFFI_M.map(([k, l]) => `<button class="pbtn" data-om="${k}" aria-pressed="${k === O.m}">${esc(l)}</button>`).join('');
