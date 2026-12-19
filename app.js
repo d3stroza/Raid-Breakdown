@@ -216,7 +216,7 @@ const ME_ORDER = ['cons', 'gear', 'elix', 'cd', 'death', 'dmg', 'act', 'cc', 'de
 function strengths(me) {
   const night = S.D.perf.filter(r => r.pull === NIGHT), r = night.find(x => x.player === me); if (!r) return [];
   const out = [], fl = allFlags(me), has = (a) => fl.some(f => f.area === a), same = night.filter(x => x.role === r.role);
-  const rank = (list, key, dir = -1) => list.slice().sort((a, b) => dir * (key(a) - key(b))).findIndex(x => x.player === me) + 1;
+  const rank = (list, key, dir = -1) => { const k = list.slice().sort((a, b) => dir * (key(a) - key(b))).findIndex(x => x.player === me) + 1; return list.length > 1 && k >= 1 && k <= Math.max(1, Math.floor(list.length / 3)) ? k : 0; };
   const RN = { DPS: 'DPS', Healer: 'Heilern', Tank: 'Tanks' };
   if (r.role === 'DPS' && r.dps > 0) { const k = rank(same, x => x.dps); if (k && k <= 3) out.push({ area: 'top', go: 'overview', text: `Platz ${k} beim DPS im Raid (${fmt(r.dps)})` }); }
   if (r.role === 'Healer' && r.hps > 0) { const k = rank(same, x => x.hps); if (k && k <= 2) out.push({ area: 'top', go: 'healers', text: `Platz ${k} bei der Heilung (${fmt(r.hps)} HPS)` }); }
@@ -232,8 +232,27 @@ function strengths(me) {
   if (r.role === 'Tank') { try { const sw = tankSwaps().filter(x => x.dt != null && x.st !== 'both'), med = (p) => { const l = sw.filter(x => x.by === p).map(x => x.dt).sort((a, b) => a - b); return l.length >= 3 ? l[l.length >> 1] : null; };
     const tk = same.map(x => [x.player, med(x.player)]).filter(x => x[1] != null).sort((a, b) => a[1] - b[1]);
     if (tk.length > 1 && tk[0][0] === me) out.push({ area: 'top', go: 'tanks', text: `Schnellste Tankswaps (Median ${fmt(tk[0][1])} s)` }); } catch (e) {} }
+  // deaths: none on any kill
+  const kills = new Set(S.D.pulls.filter(p => p.kind === 'boss' && p.kill).map(p => p.pull));
+  const dOn = (pl, set) => S.D.deaths.filter(d => d.player === pl && set.has(d.pull)).length;
+  if (kills.size >= 2 && dOn(me, kills) === 0) out.push({ area: 'top', go: 'deaths', text: `Auf keinem Kill gestorben (${kills.size} Kills)` });
+  // debuffs as main debuffer with at least 95 % uptime, most dispels
+  const DEB = [['Curse of the Elements', ['Curse of the Elements']], ['Faerie Fire / Curse of Recklessness', ['Minor Armor Reduction']], ["Hunter's Mark", ["Hunter's Mark"]], ['Demoralizing Shout', ['Demoralizing Shout', 'Demoralizing Roar']],
+    ['Thunder Clap', ['Thunder Clap']], ['Judgement of Wisdom', ['Judgement of Wisdom']], ['Judgement of Light', ['Judgement of Light']], ['Judgement of the Crusader', ['Judgement of the Crusader']], ['Curse of Shadow', ['Curse of Shadow']]];
+  for (const [lab, names] of DEB) { const rows = S.D.debuffs.filter(x => x.pull === NIGHT && names.includes(x.debuff)); if (!rows.length) continue;
+    const by = new Map(); for (const x of rows) for (const [p, c] of x.by || []) by.set(p, (by.get(p) || 0) + c); const main = [...by].sort((x, y) => y[1] - x[1])[0];
+    const up = Math.max(...rows.map(x => x.up)); if (main && main[0] === me && up >= 95) out.push({ area: 'debuff', go: 'debuffs', text: `${lab}: ${up} % Uptime auf Bossen als Haupt-Debuffer` }); }
+  { const sun = S.D.debuffs.filter(x => x.pull === NIGHT && (x.debuff === 'Sunder Armor' || x.debuff === 'Sundered Armor')), full = Math.max(0, ...sun.map(x => x.full ?? 0));
+    if (sun.length && full >= 95 && (r.cls === 'WARRIOR' || (r.cls === 'ROGUE' && sun.some(x => x.debuff === 'Sundered Armor')))) out.push({ area: 'debuff', go: 'debuffs', text: `Sunder Armor als Team: 5 Stacks ${full} % der Zeit` }); }
+  { const mx = Math.max(0, ...night.map(x => x.disp || 0)); if (r.disp >= 5 && r.disp === mx) out.push({ area: 'top', go: 'overview', text: `Meiste Dispels im Raid (${r.disp})` }); }
+  // healers: least overheal; tanks get the swaps above and deaths
+  if (r.role === 'Healer') { const oh = (pl) => { let e = 0, o = 0; for (const h of (S.D.heal || []).filter(x => x.pull === NIGHT && x.player === pl)) for (const [, eff, over] of h.spells || []) { e += eff; o += over; } return e + o > 0 ? o / (e + o) : null; };
+    const hs = same.map(x => [x.player, oh(x.player)]).filter(x => x[1] != null).sort((a, b) => a[1] - b[1]);
+    if (hs.length > 1 && hs[0][0] === me) out.push({ area: 'top', go: 'healers', text: `Wenigster Overheal unter den Heilern (${Math.round(100 * hs[0][1])} %)` }); }
   // preparation
   if (r.flaskpct === 100 && r.foodpct === 100 && (r.wbpct === 100 || !has('cons')) && !has('cons') && !has('elix')) out.push({ area: 'prep', go: 'consumables', text: 'Consumables komplett: Flask, Food und alle wichtigen Elixiere auf jedem Boss-Pull' });
+  else if (r.flaskpct === 100) out.push({ area: 'prep', go: 'consumables', text: 'Flask auf jedem Boss-Pull' });
+  if (!fl.some(f => f.item === 'Potion') && r.pots > 0 && !(!has('cd') && (r.pots > 0 || r.cds > 0))) out.push({ area: 'cd', go: 'cooldowns', text: 'Potion auf jedem Boss-Pull' });
   if (S.gear && !has('gear')) out.push({ area: 'prep', go: 'gear', text: 'Gear vorbereitet: alle Enchants drauf, Caps erreicht, keine nutzlosen Trinkets' });
   if (!has('cd') && (r.pots > 0 || r.cds > 0)) out.push({ area: 'cd', go: 'cooldowns', text: `Potions und Cooldowns gut genutzt (${r.pots} Potions, ${r.cds} CDs)` });
   return out;
@@ -252,7 +271,7 @@ function drawMe() {
   if (!me) { $('melist').innerHTML = '<span class="muted">Wähl deinen Namen, dann steht hier, was an diesem Abend gut lief und wo noch Potential liegt.</span>'; return; }
   const lab = Object.fromEntries(AREAS);
   const fl = allFlags(me).slice().sort((a, b) => (!!a.sub - !!b.sub) || ME_ORDER.indexOf(a.area) - ME_ORDER.indexOf(b.area));
-  const good = strengths(me), GL = { top: 'Top im Raid', prep: 'Vorbereitung', cd: 'Cooldowns' };
+  const good = strengths(me), GL = { top: 'Top im Raid', prep: 'Vorbereitung', cd: 'Cooldowns', debuff: 'Debuffs' };
   const li = (go, label, text, area) => `<li><button class="melink" data-go="${go}" data-player="${esc(me)}" data-ccp="${area === 'cc' ? esc(me) : ''}" data-dp="${area === 'death' ? esc(me) : ''}"><b>${esc(label)}</b> ${esc(text)}</button></li>`;
   $('melist').innerHTML = '<div class="mecols"><div><h4 class="megood">Das lief gut</h4>' + (good.length ? '<ul class="melist">' + good.map(g => li(g.go, GL[g.area], g.text, g.area)).join('') + '</ul>' : '<span class="muted">Diesmal nichts Herausragendes.</span>') + '</div>' +
     '<div><h4>Baustellen</h4>' + (fl.length ? '<ul class="melist">' + fl.map(f => li(AREA_GO[f.area], lab[f.area] || '', f.text, f.area)).join('') + '</ul>' : '<span class="muted">Nichts gefunden. Sauber gespielt!</span>') + '</div></div>' +
