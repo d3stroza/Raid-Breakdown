@@ -127,3 +127,14 @@ table.elix th{vertical-align:top}
 tr.prow>td:first-child{color:var(--cls,inherit);font-weight:600;white-space:nowrap}
 tr.prow>td:first-child::before{content:"";display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px;border-radius:3px;background:var(--clsimg,none) center/cover}
 #rbtip{position:fixed;z-index:10000;max-width:min(32rem,90vw);background:#000;border:1px solid var(--line);border-radius:6px;padding:6px 9px;color:var(--fg);font-size:12px;line-height:1.4;white-space:pre-line;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+
+/* ability picker for avoidable damage */
+.avsel{display:flex;flex-wrap:wrap;gap:6px;margin:.4rem 0 .8rem}
+.abtn{--ac:var(--muted);display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:13px;background:color-mix(in srgb,var(--ac) 8%,transparent);border:1px solid color-mix(in srgb,var(--ac) 45%,var(--line));border-radius:6px;padding:3px 8px 3px 3px;color:var(--ac);cursor:pointer}
+.abtn img,.abtn .ph{width:20px;height:20px;border-radius:4px;display:block}
+.abtn small{color:var(--muted)}
+.abtn .amt{margin-left:2px}
+.abtn:hover{background:color-mix(in srgb,var(--ac) 18%,transparent)}
+.abtn[aria-pressed=true]{background:color-mix(in srgb,var(--ac) 30%,transparent);border-color:var(--ac);color:#fff;box-shadow:0 0 0 1px var(--ac) inset}
+.abtn[aria-pressed=true] small{color:#ddd}
+.abtn.clr{padding:3px 10px;--ac:var(--acc)}

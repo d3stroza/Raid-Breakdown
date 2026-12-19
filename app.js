@@ -330,9 +330,36 @@ DRAW.damage2 = () => {
   const per = new Map();
   for (const r of rows) { const a = av[r.ability]; if (!a || (a === 'nontank' && role.get(r.player) === 'Tank')) continue; const o = per.get(r.player) || { player: r.player, amount: 0, top: new Map() }; o.amount += r.amount; o.top.set(r.ability, (o.top.get(r.ability) || 0) + r.amount); per.set(r.player, o); }
   $('avoidnote').textContent = Object.keys(av).length ? 'Summe der als vermeidbar markierten Fähigkeiten.' : 'Markiere links Fähigkeiten als vermeidbar, dann erscheint hier, wer davon wie viel abbekommen hat.';
-  $('t_avoid').innerHTML = '<thead><tr><th class="nosort">Spieler</th><th class="n nosort">Vermeidbarer Schaden</th><th class="nosort">Davon am meisten</th></tr></thead><tbody>' +
-    [...per.values()].sort((a, b) => b.amount - a.amount).map(o => prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}</td><td class="muted">${[...o.top].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => abLink(k) + ' ' + fmt(v)).join(', ')}</td></tr>`).join('') + '</tbody>';
+  // ability picker above the list: several can be active, none = all
+  const abt = new Map(); for (const o of per.values()) for (const [k, v] of o.top) abt.set(k, (abt.get(k) || 0) + v);
+  const abl = [...abt].sort((x, y) => y[1] - x[1]);
+  for (const k of [...S.avSel]) if (!abt.has(k)) S.avSel.delete(k);
+  $('avsel').innerHTML = abl.length ? abl.map(([k, v]) => abBtn(k, v)).join('') + (S.avSel.size ? '<button class="abtn clr" data-avclr="1">Alle zeigen</button>' : '') : '';
+  const sel = S.avSel.size ? S.avSel : null;
+  const per2 = [...per.values()].map(o => { const top = new Map([...o.top].filter(([k]) => !sel || sel.has(k))); return { ...o, top, amount: [...top.values()].reduce((s, v) => s + v, 0) }; }).filter(o => o.amount > 0);
+  $('t_avoid').innerHTML = '<thead><tr><th class="nosort">Spieler</th><th class="n nosort">' + (sel ? 'Schaden der Auswahl' : 'Vermeidbarer Schaden') + '</th><th class="nosort">Davon am meisten</th></tr></thead><tbody>' +
+    per2.sort((a, b) => b.amount - a.amount).map(o => prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}</td><td class="muted">${[...o.top].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => abLink(k) + ' ' + fmt(v)).join(', ')}</td></tr>`).join('') + '</tbody>';
 };
+// ---- ability buttons with icon, name, Wowhead tooltip and a colour taken from the icon ----
+S.avSel = new Set(); const ICOL = new Map();
+function iconColor(icon) {
+  if (ICOL.has(icon)) return ICOL.get(icon); ICOL.set(icon, null);
+  const img = new Image(); img.crossOrigin = 'anonymous';
+  img.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = 12; const x = c.getContext('2d'); x.drawImage(img, 0, 0, 12, 12);
+    const d = x.getImageData(1, 1, 10, 10).data; let r = 0, g = 0, b = 0, w = 0;
+    for (let i = 0; i < d.length; i += 4) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]), s = mx ? (mx - mn) / mx : 0, wt = 0.15 + s * mx / 255; r += d[i] * wt; g += d[i + 1] * wt; b += d[i + 2] * wt; w += wt; }
+    r /= w; g /= w; b /= w; const mx = Math.max(r, g, b, 1), f = 220 / mx; // brighten to a readable tone
+    ICOL.set(icon, `rgb(${Math.min(255, r * f) | 0},${Math.min(255, g * f) | 0},${Math.min(255, b * f) | 0})`); clearTimeout(iconWait); iconWait = setTimeout(draw, 150); } catch (e) { ICOL.set(icon, ''); } };
+  img.onerror = () => ICOL.set(icon, ''); img.src = `https://wow.zamimg.com/images/wow/icons/large/${icon}.jpg`; return null;
+}
+function abBtn(k, v) {
+  const m = k.match(/^(.*?) \(([^()]*)\)$/), base = m && (m[1] === 'Melee' || !idOf(k)) ? m[1] : k, id = idOf(base), key = id ? 'spell' + id : null;
+  if (key && !ICONS.has(key)) { ICONS.set(key, null); wh('spell', id).then(d => { ICONS.set(key, d.icon || ''); clearTimeout(iconWait); iconWait = setTimeout(draw, 150); }); }
+  const ic = base === 'Melee' ? 'ability_meleedamage' : key && ICONS.get(key), col = ic ? iconColor(ic) : null;
+  const img = ic ? `<img src="https://wow.zamimg.com/images/wow/icons/small/${ic}.jpg" alt="">` : '<span class="ph"></span>';
+  return `<button class="abtn" data-avb="${esc(k)}" aria-pressed="${S.avSel.has(k)}" ${col ? `style="--ac:${col}"` : ''} ${id ? `data-wowhead="spell=${id}&domain=forever"` : ''}>${img}<span>${esc(base)}${m && base !== k ? ` <small>(${esc(m[2])})</small>` : ''}</span><small class="amt">${fmtK(v)}</small></button>`;
+}
+const fmtK = (v) => v >= 1e6 ? (v / 1e6).toFixed(1).replace('.', ',') + ' Mio' : v >= 1e3 ? Math.round(v / 1e3) + 'k' : String(v);
 // ability with icon and tooltip; "Melee (Boss)" and "X (Splash)" link the base spell and keep the suffix as text
 function abLink(k) { const m = k.match(/^(.*?) \(([^()]*)\)$/); if (m && (m[1] === 'Melee' || !idOf(k))) return `${link(m[1])} <span class="muted">(${esc(m[2])})</span>`; return link(k); }
 DRAW.ff = () => {
@@ -615,11 +642,13 @@ function start(st) {
   S.gearP.then(() => { if (tab === 'overview') draw(); }).catch(() => {});
 }
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-sort],[data-go],[data-cdp],[data-ccp],[data-death],[data-gp],[data-raid],[data-hp],.tab');
+  const t = e.target.closest('[data-sort],[data-go],[data-cdp],[data-ccp],[data-death],[data-gp],[data-raid],[data-hp],[data-avb],[data-avclr],.tab');
   const row = e.target.closest('tr[data-hl]');
   if (row) { const p = row.dataset.hl; if (!t) { S.hl = S.hl === p ? null : p; return draw(); } S.hl = p; }
   if (!t) return;
   if (t.dataset.raid) return openRaid(t.dataset.raid);
+  if (t.dataset.avb) { const k = t.dataset.avb; S.avSel.has(k) ? S.avSel.delete(k) : S.avSel.add(k); return draw(); }
+  if (t.dataset.avclr) { S.avSel.clear(); return draw(); }
   if (t.dataset.hp) { S.hp = t.dataset.hp; S.hl = t.dataset.hp; return draw(); }
   if (t.classList.contains('tab')) { tab = t.dataset.tab; return draw(); }
   if (t.dataset.sort) { e.preventDefault(); const n = t.dataset.sort, f = t.dataset.field, cur = S.sort[n]; S.sort[n] = { field: f, dir: cur && cur.field === f ? (cur.dir === 'desc' ? 'asc' : 'desc') : (t.dataset.num === '1' ? 'desc' : 'asc') }; return draw(); }
