@@ -337,8 +337,8 @@ DRAW.damage2 = () => {
   $('avsel').innerHTML = abl.length ? abl.map(([k, v]) => abBtn(k, v)).join('') + (S.avSel.size ? '<button class="abtn clr" data-avclr="1">Alle zeigen</button>' : '') : '';
   const sel = S.avSel.size ? S.avSel : null;
   const per2 = [...per.values()].map(o => { const top = new Map([...o.top].filter(([k]) => !sel || sel.has(k))); return { ...o, top, amount: [...top.values()].reduce((s, v) => s + v, 0) }; }).filter(o => o.amount > 0);
-  $('t_avoid').innerHTML = '<thead><tr><th class="nosort">Spieler</th><th class="n nosort">' + (sel ? 'Schaden der Auswahl' : 'Vermeidbarer Schaden') + '</th><th class="nosort">Davon am meisten</th></tr></thead><tbody>' +
-    per2.sort((a, b) => b.amount - a.amount).map(o => prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}</td><td class="muted">${[...o.top].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => abLink(k) + ' ' + fmt(v)).join(', ')}</td></tr>`).join('') + '</tbody>';
+  $('t_avoid').innerHTML = '<thead><tr><th class="nosort">Spieler</th><th class="n nosort">' + (sel ? 'Schaden der Auswahl' : 'Vermeidbarer Schaden') + '</th><th class="nosort">Davon am meisten <span class="muted small">(Balken = Anteil am Schaden des Spielers)</span></th></tr></thead><tbody>' +
+    per2.sort((a, b) => b.amount - a.amount).map(o => prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}</td><td><div class="topab">${[...o.top].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `<div class="ta"><span class="tn">${abLink(k)}</span><span class="tv">${fmt(v)}</span><span class="tb"><i style="width:${Math.round(100 * v / o.amount)}%"></i></span></div>`).join('')}</div></td></tr>`).join('') + '</tbody>';
 };
 // ---- ability buttons with icon, name, Wowhead tooltip and a colour taken from the icon ----
 S.avSel = new Set(); const ICOL = new Map();

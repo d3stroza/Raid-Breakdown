@@ -139,3 +139,12 @@ tr.prow>td:first-child::before{content:"";display:inline-block;width:14px;height
 .abtn[aria-pressed=true] small{color:#ddd}
 .abtn.clr{padding:3px 10px;--ac:var(--acc)}
 .melee{cursor:help;white-space:nowrap}.melee img{width:15px;height:15px;vertical-align:-3px;margin-right:3px;border-radius:2px}
+
+/* top abilities per player: three fixed columns, amount right-aligned, share bar below */
+.topab{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 14px;min-width:30rem}
+.topab .ta{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px}
+.topab .tn{color:var(--fg);line-height:1.25}
+.topab .tn .muted{font-size:.85em}
+.topab .tv{font-variant-numeric:tabular-nums;color:var(--muted);text-align:right}
+.topab .tb{grid-column:1/-1;height:3px;background:color-mix(in srgb,var(--fg) 8%,transparent);border-radius:2px;overflow:hidden;margin-top:2px}
+.topab .tb i{display:block;height:100%;background:color-mix(in srgb,var(--cls,var(--acc)) 80%,transparent)}
