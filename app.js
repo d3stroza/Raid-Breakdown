@@ -306,11 +306,11 @@ DRAW.deaths = () => {
   const rows = sorted('de', S.D.deaths.filter(r => inPullEv(r) && (!S.dp || r.player === S.dp)), (a, b) => +a.pull - +b.pull || a.t - b.t);
   let html = head('de', [['Sekunde', 't', 1], ['% des Pulls', 'pct', 1], ['Spieler', 'player'], ['Letzter Treffer', 'killer'], ['Quelle', 'source'], ['Schaden 10 s', 'dmg10', 1], ['Größte Anteile', null], ['Pull', 'pull']]) + '<tbody>';
   for (const r of rows) { const k = r.pull + '|' + r.player + '|' + r.t, open = S.open.has(k) || (S.dp && rows.length <= 6);
-    html += prow(r.player, 'click', `data-death="${esc(k)}" tabindex="0" aria-expanded="${open}"`) + `<td class="n">${fmt(r.t)}</td><td class="n ${r.kill ? 'bad' : r.pct < 80 ? 'warn' : 'muted'}">${r.pct} %</td><td>${esc(r.player)}</td><td>${link(r.killer.replace(/^Melee \(.*\)$/, 'Melee'))}${(() => { const hs = S.D.deathhits.filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t); const tot = hs.reduce((a, h) => a + h.amount, 0);
+    html += prow(r.player, 'click', `data-death="${esc(k)}" tabindex="0" aria-expanded="${open}"`) + `<td class="n">${fmt(r.t)}</td><td class="n ${r.kill ? 'bad' : r.pct < 80 ? 'warn' : 'muted'}">${r.pct} %</td><td>${esc(r.player)}</td><td>${abLink(r.killer)}${(() => { const hs = S.D.deathhits.filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t); const tot = hs.reduce((a, h) => a + h.amount, 0);
       const share = tot ? Math.round(100 * hs.filter(h => isAvoid(r.player, h.ability)).reduce((a, h) => a + h.amount, 0) / tot) : 0;
       return isAvoid(r.player, r.killer) ? ex('bad', `Letzter Treffer war vermeidbar. ${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : share >= 50 ? ex('sub', `${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : ''; })()}</td><td class="muted">${esc(r.source)}</td><td class="n">${fmt(r.dmg10)}</td><td class="muted">${esc(r.top10)}</td><td class="muted">${esc(pullLabel(r.pull))}</td></tr>`;
     if (open) { const hits = S.D.deathhits.filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t); const mx = Math.max(1, ...hits.map(h => h.amount));
-      html += `<tr class="detail"><td colspan="8"><div class="hits">` + hits.map(h => `<span>${link(h.ability.replace(/^Melee \(.*\)$/, 'Melee'))} <span class="muted">${esc(h.source)} · ${h.dt} s</span></span><div class="hbar" style="width:${100 * h.amount / mx}%"></div><span class="n">${fmt(h.amount)}${h.hp != null ? ` <span class="chip">${h.hp} % HP</span>` : ''}</span>`).join('') + '</div></td></tr>'; } }
+      html += `<tr class="detail"><td colspan="8"><div class="hits">` + hits.map(h => `<span>${abLink(h.ability)} <span class="muted">${esc(h.source)} · ${h.dt} s</span></span><div class="hbar" style="width:${100 * h.amount / mx}%"></div><span class="n">${fmt(h.amount)}${h.hp != null ? ` <span class="chip">${h.hp} % HP</span>` : ''}</span>`).join('') + '</div></td></tr>'; } }
   $('t_deaths').innerHTML = html + (rows.length ? '' : `<tr><td class="muted" colspan="8">${S.dp ? esc(S.dp) + ' ist hier nicht gestorben.' : 'Keine Tode.'}</td></tr>`) + '</tbody>';
 };
 // avoidable list in localStorage
@@ -325,7 +325,7 @@ DRAW.damage2 = () => {
   const by = new Map(); for (const r of rows) { const o = by.get(r.ability) || { ability: r.ability, source: r.source, boss: r.boss, amount: 0, players: new Set() }; o.amount += r.amount; o.players.add(r.player); by.set(r.ability, o); }
   const ab = sorted('ab', [...by.values()].map(o => ({ ...o, n: o.players.size })), (a, b) => b.amount - a.amount);
   $('t_abilities').innerHTML = head('ab', [['Fähigkeit', 'ability'], ['Quelle', 'source'], ['Boss', 'boss'], ['Schaden', 'amount', 1], ['Spieler', 'n', 1], ['Vermeidbar', null]]) + '<tbody>' +
-    ab.map(o => `<tr><td>${link(o.ability.replace(/^Melee \(.*\)$/, 'Melee'))}${o.ability.startsWith('Melee (') ? ' <span class="muted">' + esc(o.ability.slice(6)) + '</span>' : ''}</td><td class="muted">${esc(o.source)}</td><td class="muted">${esc(o.boss)}</td><td class="n">${fmt(o.amount)}</td><td class="n">${o.n}</td><td><select class="small" data-av="${esc(o.ability)}"><option value="">—</option><option value="all" ${av[o.ability] === 'all' ? 'selected' : ''}>Alle</option><option value="nontank" ${av[o.ability] === 'nontank' ? 'selected' : ''}>Nicht für Tanks</option></select></td></tr>`).join('') + '</tbody>';
+    ab.map(o => `<tr><td>${abLink(o.ability)}${o.ability.startsWith('Melee (') ? ' <span class="muted">' + esc(o.ability.slice(6)) + '</span>' : ''}</td><td class="muted">${esc(o.source)}</td><td class="muted">${esc(o.boss)}</td><td class="n">${fmt(o.amount)}</td><td class="n">${o.n}</td><td><select class="small" data-av="${esc(o.ability)}"><option value="">—</option><option value="all" ${av[o.ability] === 'all' ? 'selected' : ''}>Alle</option><option value="nontank" ${av[o.ability] === 'nontank' ? 'selected' : ''}>Nicht für Tanks</option></select></td></tr>`).join('') + '</tbody>';
   const role = new Map(S.D.perf.filter(r => r.pull === NIGHT).map(r => [r.player, r.role]));
   const per = new Map();
   for (const r of rows) { const a = av[r.ability]; if (!a || (a === 'nontank' && role.get(r.player) === 'Tank')) continue; const o = per.get(r.player) || { player: r.player, amount: 0, top: new Map() }; o.amount += r.amount; o.top.set(r.ability, (o.top.get(r.ability) || 0) + r.amount); per.set(r.player, o); }
@@ -355,13 +355,15 @@ function iconColor(icon) {
 function abBtn(k, v) {
   const m = k.match(/^(.*?) \(([^()]*)\)$/), base = m && (m[1] === 'Melee' || !idOf(k)) ? m[1] : k, id = idOf(base), key = id ? 'spell' + id : null;
   if (key && !ICONS.has(key)) { ICONS.set(key, null); wh('spell', id).then(d => { ICONS.set(key, d.icon || ''); clearTimeout(iconWait); iconWait = setTimeout(draw, 150); }); }
-  const ic = base === 'Melee' ? 'ability_meleedamage' : key && ICONS.get(key), col = ic ? iconColor(ic) : null;
+  const ic = base === 'Melee' ? MELEE_ICON : key && ICONS.get(key), col = ic ? iconColor(ic) : null;
   const img = ic ? `<img src="https://wow.zamimg.com/images/wow/icons/small/${ic}.jpg" alt="">` : '<span class="ph"></span>';
-  return `<button class="abtn" data-avb="${esc(k)}" aria-pressed="${S.avSel.has(k)}" ${col ? `style="--ac:${col}"` : ''} ${id ? `data-wowhead="spell=${id}&domain=forever"` : ''}>${img}<span>${esc(base)}${m && base !== k ? ` <small>(${esc(m[2])})</small>` : ''}</span><small class="amt">${fmtK(v)}</small></button>`;
+  return `<button class="abtn" data-avb="${esc(k)}" aria-pressed="${S.avSel.has(k)}" ${col ? `style="--ac:${col}"` : ''} ${id ? `data-wowhead="spell=${id}&domain=forever"` : base === 'Melee' && m ? `data-tip="${esc('Melee Attack (' + m[2] + ')')}"` : ''}>${img}<span>${esc(base)}${m && base !== k ? ` <small>(${esc(m[2])})</small>` : ''}</span><small class="amt">${fmtK(v)}</small></button>`;
 }
 const fmtK = (v) => v >= 1e6 ? (v / 1e6).toFixed(1).replace('.', ',') + ' Mio' : v >= 1e3 ? Math.round(v / 1e3) + 'k' : String(v);
 // ability with icon and tooltip; "Melee (Boss)" and "X (Splash)" link the base spell and keep the suffix as text
-function abLink(k) { const m = k.match(/^(.*?) \(([^()]*)\)$/); if (m && (m[1] === 'Melee' || !idOf(k))) return `${link(m[1])} <span class="muted">(${esc(m[2])})</span>`; return link(k); }
+const MELEE_ICON = 'inv_sword_04';
+const meleeLink = (src) => `<span class="melee" data-tip="${esc('Melee Attack (' + src + ')')}"><img src="https://wow.zamimg.com/images/wow/icons/small/${MELEE_ICON}.jpg" alt="">Melee</span>`;
+function abLink(k) { const mm = k.match(/^Melee \((.*)\)$/); if (mm) return meleeLink(mm[1]); const m = k.match(/^(.*?) \(([^()]*)\)$/); if (m && (m[1] === 'Melee' || !idOf(k))) return `${link(m[1])} <span class="muted">(${esc(m[2])})</span>`; return link(k); }
 DRAW.ff = () => {
   const rows = (S.D.ff || []).filter(inPull);
   const by = new Map(); for (const r of rows) { const o = by.get(r.culprit) || { player: r.culprit, amount: 0, hits: 0, victims: new Map(), spells: new Set() }; o.amount += r.amount; o.hits += r.hits; o.spells.add(r.spell); o.victims.set(r.victim, (o.victims.get(r.victim) || 0) + r.amount); by.set(r.culprit, o); }

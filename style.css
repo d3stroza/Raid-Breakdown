@@ -138,3 +138,4 @@ tr.prow>td:first-child::before{content:"";display:inline-block;width:14px;height
 .abtn[aria-pressed=true]{background:color-mix(in srgb,var(--ac) 30%,transparent);border-color:var(--ac);color:#fff;box-shadow:0 0 0 1px var(--ac) inset}
 .abtn[aria-pressed=true] small{color:#ddd}
 .abtn.clr{padding:3px 10px;--ac:var(--acc)}
+.melee{cursor:help;white-space:nowrap}.melee img{width:15px;height:15px;vertical-align:-3px;margin-right:3px;border-radius:2px}
