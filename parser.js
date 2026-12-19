@@ -95,7 +95,7 @@ const short = (n) => (n || '').split('-')[0];
 const clock = (t) => { const d = new Date(t * 1000); return d.toISOString().slice(11, 19); };
 
 function newSeg(kind, name, start) {
-  return { kind, name, start, end: start, lastev: start, kill: null, dmg: new Map(), heal: new Map(), taken: new Map(), takenAb: new Map(), abSrc: new Map(),
+  return { kind, name, start, end: start, lastev: start, kill: null, dmg: new Map(), heal: new Map(), taken: new Map(), takenAb: new Map(), takenPrim: new Map(), abSrc: new Map(),
     npcTaken: new Map(), npcNames: new Map(), deaths: [], casts: new Map(), active: new Map(), swing: new Map(), blocked: new Map(), meleeTaken: new Map(),
     interrupts: new Map(), dispels: new Map(), cc: [], auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [] };
 }
@@ -231,6 +231,8 @@ function analyse(text, progress, CONS) {
         if (cur && !isP(src) && FF_DMG[ab]) { const m = carriers.get(FF_DMG[ab]) || new Map(); const who = [...m].filter(([, until]) => until >= t - 0.6).map(([g]) => g);
           if (who.length && !who.includes(dst)) for (const g of who) cur.ff.push([g, dst, ab, amt / who.length, t - cur.start]); }
         let m = s.takenAb.get(dst); if (!m) { m = new Map(); s.takenAb.set(dst, m); } inc(m, key, amt);
+        // part of it on the primary target (whoever the source is hitting in melee): for "not for the primary target"
+        if (!isP(src) && meleeTarget.get(src) === dst) { let pm = s.takenPrim.get(dst); if (!pm) { pm = new Map(); s.takenPrim.set(dst, pm); } inc(pm, key, amt); }
         s.abSrc.set(key, sname === 'nil' || selfMech ? (s.abSrc.get(key) || '') : sname);
         let hpp = null;
         const hp = ev === 'SWING_DAMAGE' ? (p[9] === dst ? [p[11], p[12]] : null) : (p[12] === dst ? [p[14], p[15]] : null);
@@ -399,7 +401,7 @@ function build(A) {
       rows.set(g, { dmg: s.dmg.get(g) || 0, heal: s.heal.get(g) || 0, taken: s.taken.get(g) || 0,
         act: Math.round(100 * Math.min(activity(s.active.get(g) || [], s.start, aliveEnd) / alive, 1)), alive: Math.round(alive * 10) / 10,
         cons, wb, pots, engi, cds, int: s.interrupts.get(g) || 0, disp: s.dispels.get(g) || 0,
-        ab: abTop, absrc: Object.fromEntries(abTop.map(([k]) => [k, s.abSrc.get(k) || ''])), melee: s.swing.get(g) || {},
+        ab: abTop, prim: Object.fromEntries(abTop.map(([k]) => [k, Math.round((s.takenPrim.get(g) || new Map()).get(k) || 0)])), absrc: Object.fromEntries(abTop.map(([k]) => [k, s.abSrc.get(k) || ''])), melee: s.swing.get(g) || {},
         mtaken: s.meleeTaken.get(g) || 0, blocked: s.blocked.get(g) || 0, buffs, healAb: s.healAb.get(g) || new Map() });
     }
     let label = s.name;
@@ -454,7 +456,7 @@ function rowsOut(A, pulls) {
       for (const [tt, sp0] of r.pots) { const sp = PRETTY[sp0] || sp0; out.events.push({ pull: pid, player: nm(g), kind: RUNE_HS.has(sp) ? 'Rune' : OTHER_POT.has(sp) ? 'Other' : 'Potion', spell: sp, t: tt }); }
       for (const [tt, sp] of r.engi) out.events.push({ pull: pid, player: nm(g), kind: 'Engineering', spell: sp, t: tt });
       for (const [tt, sp] of r.cds) { if (DROP.has(sp)) continue; out.events.push({ pull: pid, player: nm(g), kind: A.trinkets.has(sp) ? 'Trinket' : RACIALS.has(sp) ? 'Racial' : 'Cooldown', spell: sp, t: tt }); }
-      for (const [ab, v] of r.ab) out.taken.push({ pull: pid, player: nm(g), ability: ab, amount: v, source: r.absrc[ab] || '', boss: p.kind === 'boss' ? p.name : 'Trash' });
+      for (const [ab, v] of r.ab) out.taken.push({ pull: pid, player: nm(g), ability: ab, amount: v, prim: r.prim[ab] || 0, source: r.absrc[ab] || '', boss: p.kind === 'boss' ? p.name : 'Trash' });
       const m = r.melee;
       if (rl === 'Tank' || Object.values(m).reduce((a, b) => a + b, 0) > 30) {
         const swings = Object.entries(m).filter(([k]) => k !== 'block' && k !== 'crush').reduce((a, [, v]) => a + v, 0);
@@ -470,7 +472,7 @@ function rowsOut(A, pulls) {
         add(n, 'elix', el.length ? 1 : 0); add(n, 'alc', c.alcohol ? 1 : 0);
         for (const k of ['flask', 'food', 'scroll', 'world', 'alcohol']) for (const x of c[k] || []) inc(a.c[k], x);
         for (const x of el) inc(a.c.elixir, x); if (r.wb) inc(a.c.weapon, r.wb);
-        for (const [ab, v] of r.ab) { inc(a.c.taken, ab, v); if (!a.src.has(ab)) a.src.set(ab, r.absrc[ab] || ''); if (!a.boss.has(ab)) a.boss.set(ab, p.name); }
+        for (const [ab, v] of r.ab) { inc(a.c.taken, ab, v); if (r.prim[ab]) inc(a.c.prim || (a.c.prim = new Map()), ab, r.prim[ab]); if (!a.src.has(ab)) a.src.set(ab, r.absrc[ab] || ''); if (!a.boss.has(ab)) a.boss.set(ab, p.name); }
       }
     }
     for (const [di, d] of p.deaths.entries()) {
@@ -494,7 +496,7 @@ function rowsOut(A, pulls) {
       scroll: top('scroll'), world: top('world'), weapon: top('weapon'), pots: n.pots, engi: n.engi, cds: n.cds, int: n.int, disp: n.disp, cc: 0,
       flaskpct: Math.round(100 * n.flask / n.pulls), foodpct: Math.round(100 * n.food / n.pulls), wbpct: Math.round(100 * n.wb / n.pulls),
       elixpct: Math.round(100 * n.elix / n.pulls), alcpct: Math.round(100 * n.alc / n.pulls), npulls: n.pulls });
-    for (const [ab, v] of [...a.c.taken].sort((x, y) => y[1] - x[1]).slice(0, 25)) out.taken.push({ pull: NIGHT, player: nm(g), ability: ab, amount: v, source: a.src.get(ab) || '', boss: a.boss.get(ab) || '' });
+    for (const [ab, v] of [...a.c.taken].sort((x, y) => y[1] - x[1]).slice(0, 25)) out.taken.push({ pull: NIGHT, player: nm(g), ability: ab, amount: v, prim: Math.round((a.c.prim && a.c.prim.get(ab)) || 0), source: a.src.get(ab) || '', boss: a.boss.get(ab) || '' });
   }
   // specs from night role
   const specOf = new Map();

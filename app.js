@@ -135,6 +135,9 @@ const AREAS = [['cons', 'Consumables'], ['elix', 'Elixiere'], ['cd', 'Potions & 
 const AREA_GO = { cons: 'consumables', elix: 'consumables', cd: 'cooldowns', gear: 'gear', cc: 'cc', dmg: 'damage', death: 'deaths', act: 'overview', tank: 'debuffs', debuff: 'debuffs', heal: 'healers' };
 const median = (l) => { const s = [...l].sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0; };
 // remarks compared with the rest of the raid, over all boss pulls of the night
+// good sundering: 15 s with one player who can sunder, 1.5 s less for each further one, at least 9 s (rogues count once Expose Armor applies Sundered Armor)
+function sunderLimit(pull) { const rog = S.D.debuffs.some(r => r.debuff === 'Sundered Armor'), n = S.D.perf.filter(r => r.pull === pull && (r.cls === 'WARRIOR' || (rog && r.cls === 'ROGUE'))).length;
+  return Math.max(9, 15 - 1.5 * Math.max(0, n - 1)); }
 function playFlags() {
   const out = [], bp = bossIds(), night = S.D.perf.filter(r => r.pull === NIGHT);
   // interrupts and stuns: only classes that have them (no ferals)
@@ -145,7 +148,7 @@ function playFlags() {
   if (best && best[1] >= 6) for (const [p, n] of cc) if (n <= thr) out.push({ player: p, area: 'cc', sub: n > 0, text: `${n ? 'Wenig' : 'Keine'} Interrupts/Stuns auf Boss-Pulls: ${n} (am meisten: ${best[0]} mit ${best[1]})` });
   // avoidable damage and total damage taken, compared within tanks / everyone else
   const av = avList(), role = new Map(night.map(r => [r.player, r.role])), avd = new Map(night.map(r => [r.player, 0]));
-  for (const t of S.D.taken) { if (t.pull !== NIGHT || !avd.has(t.player)) continue; const a = av[t.ability]; if (a === 'all' || (a === 'nontank' && role.get(t.player) !== 'Tank')) avd.set(t.player, avd.get(t.player) + t.amount); }
+  for (const t of S.D.taken) { if (t.pull !== NIGHT || !avd.has(t.player)) continue; avd.set(t.player, avd.get(t.player) + avAmount(t, av[t.ability], role.get(t.player))); }
   const nt = night.filter(r => r.role !== 'Tank'), ma = median(nt.map(r => avd.get(r.player)));
   for (const r of nt) { const v = avd.get(r.player); if (ma > 0 && v >= ma * 1.6 && v - ma >= 15000) out.push({ player: r.player, area: 'dmg', sub: v < ma * 2.2, text: `Viel vermeidbarer Schaden: ${fmt(v)} (Median ${fmt(Math.round(ma))})` }); }
   const mt = median(nt.map(r => r.taken));
@@ -164,11 +167,11 @@ function playFlags() {
     for (const r of l) if (r.act <= m - 15) out.push({ player: r.player, area: 'act', sub: r.act > m - 25, text: `Niedrige Activity: ${r.act} % (Median ${role === 'DPS' ? 'DPS' : 'Heiler'} ${Math.round(m)} %)` }); }
   // Sunder Armor is a group effort: if it regularly takes longer than 10 s to 5 stacks, or the 5 stacks are up less than 85 %,
   // every warrior gets a small note (rogues too once Expose Armor applies "Sundered Armor")
-  const sp = S.D.pulls.filter(p => p.kind === 'boss' && p.act !== 0), sundRows = sp.map(p => S.D.debuffs.find(x => x.pull === p.pull && (x.debuff === 'Sunder Armor' || x.debuff === 'Sundered Armor'))).filter(Boolean);
+  const sp = S.D.pulls.filter(p => p.kind === 'boss' && p.act !== 0 && p.dur >= 20), sundRows = sp.map(p => S.D.debuffs.find(x => x.pull === p.pull && (x.debuff === 'Sunder Armor' || x.debuff === 'Sundered Armor'))).filter(Boolean);
   if (sundRows.length) {
-    const slowL = sundRows.filter(r => r.five == null || r.five > 10), night5 = Math.max(0, ...S.D.debuffs.filter(r => r.pull === NIGHT && (r.debuff === 'Sunder Armor' || r.debuff === 'Sundered Armor')).map(r => r.full ?? 0));
+    const slowL = sundRows.filter(r => r.five == null || r.five > sunderLimit(r.pull)), night5 = Math.max(0, ...S.D.debuffs.filter(r => r.pull === NIGHT && (r.debuff === 'Sunder Armor' || r.debuff === 'Sundered Armor')).map(r => r.full ?? 0));
     const rogues = S.D.debuffs.some(r => r.debuff === 'Sundered Armor'), cls = rogues ? ['WARRIOR', 'ROGUE'] : ['WARRIOR'], who = night.filter(r => cls.includes(r.cls)).map(r => r.player);
-    const parts = []; if (slowL.length * 3 >= sundRows.length) parts.push(`auf ${slowL.length} von ${sundRows.length} Boss-Pulls länger als 10 s bis 5 Stacks`); if (night5 < 85) parts.push(`5 Stacks nur ${night5} % der Zeit`);
+    const parts = []; if (slowL.length * 3 >= sundRows.length) parts.push(`auf ${slowL.length} von ${sundRows.length} Boss-Pulls langsamer als erlaubt bis 5 Stacks (Grenze je nach Anzahl Warrior 9–15 s)`); if (night5 < 85) parts.push(`5 Stacks nur ${night5} % der Zeit`);
     if (parts.length) for (const p of who) out.push({ player: p, area: 'debuff', sub: true, text: `Sunder Armor (Gruppenaufgabe): ${parts.join(', ')}` });
   }
   // required debuffs below 85 % uptime: on the main debuffer of the night (groups count together)
@@ -262,7 +265,9 @@ function elixirStats() {
     const g = roleGroup(r), rel = relevantCols(r, g), rows = S.D.perf.filter(x => x.player === r.player && pulls.includes(x.pull));
     const o = { player: r.player, group: g, rel, opt: optCols(r, g), n: rows.length, cols: {}, cls: r.cls };
     for (const c of ROLES.find(x => x.key === g).cols) { const e = ELIX[c]; let ok = 0, low = 0; const used = new Map();
-      for (const x of rows) { const b = (x.buffs || '').split('|'); const hit = b.find(n => e.ok.includes(n)), weak = b.find(n => e.low.includes(n));
+      // Winterfall/Distilled Firewater only raise melee attack power: hunters need Juju Might
+      const okL = c === 'ap' && r.cls === 'HUNTER' ? ['Juju Might'] : e.ok;
+      for (const x of rows) { const b = (x.buffs || '').split('|'); const hit = b.find(n => okL.includes(n)), weak = b.find(n => e.low.includes(n));
         if (hit) { ok++; used.set(hit, (used.get(hit) || 0) + 1); } else if (weak) { low++; used.set(weak, (used.get(weak) || 0) + 1); } }
       o.cols[c] = { pct: rows.length ? Math.round(100 * (ok + low) / rows.length) : 0, low, used: [...used].sort((a, b) => b[1] - a[1]) }; }
     o.total = rel.length ? Math.round(rel.reduce((a, c) => a + o.cols[c].pct, 0) / rel.length) : 0;
@@ -349,6 +354,8 @@ DRAW.cc = () => {
   $('t_ccdetail').innerHTML = '<thead><tr><th class="n nosort">Sekunde</th><th class="nosort">Spieler</th><th class="nosort">Art</th><th class="nosort">Spell</th><th class="nosort">Ziel</th><th class="nosort">Unterbrochen</th><th class="nosort">Pull</th></tr></thead><tbody>' +
     det.map(c => prow(c.player) + `<td class="n">${fmt(c.t)}</td><td>${esc(c.player)}</td><td class="muted">${c.kind}</td><td>${link(c.spell)}</td><td>${esc(c.target)}</td><td class="muted">${c.interrupted ? link(c.interrupted) : ''}</td><td class="muted">${esc(pullLabel(c.pull))}</td></tr>`).join('') + '</tbody>';
 };
+// avoidable part of a damage-taken row: all, not for tanks, or not for the primary target (whoever the source was hitting)
+function avAmount(t, a, role) { if (!a) return 0; if (a === 'all') return t.amount; if (a === 'nontank') return role === 'Tank' ? 0 : t.amount; if (a === 'nonprimary') return Math.max(0, t.amount - (t.prim || 0)); return 0; }
 function isAvoid(player, ability) { const a = avList()[ability]; if (!a) return false; if (a !== 'nontank') return true; const p = S.D.perf.find(x => x.pull === NIGHT && x.player === player); return !(p && p.role === 'Tank'); }
 function drawWipes() {
   const wp = S.D.pulls.filter(p => p.kind === 'boss' && !p.kill && (S.pull === NIGHT || p.pull === S.pull));
@@ -392,10 +399,10 @@ DRAW.damage2 = () => {
   const by = new Map(); for (const r of rows) { const o = by.get(r.ability) || { ability: r.ability, source: r.source, boss: r.boss, amount: 0, players: new Set() }; o.amount += r.amount; o.players.add(r.player); by.set(r.ability, o); }
   const ab = sorted('ab', [...by.values()].map(o => ({ ...o, n: o.players.size })), (a, b) => b.amount - a.amount);
   $('t_abilities').innerHTML = head('ab', [['Fähigkeit', 'ability'], ['Quelle', 'source'], ['Boss', 'boss'], ['Schaden', 'amount', 1], ['Spieler', 'n', 1], ['Vermeidbar', null]]) + '<tbody>' +
-    ab.map(o => `<tr><td>${abLink(o.ability)}${o.ability.startsWith('Melee (') ? ' <span class="muted">' + esc(o.ability.slice(6)) + '</span>' : ''}</td><td class="muted">${esc(o.source)}</td><td class="muted">${esc(o.boss)}</td><td class="n">${fmt(o.amount)}</td><td class="n">${o.n}</td><td><select class="small" data-av="${esc(o.ability)}"><option value="">—</option><option value="all" ${av[o.ability] === 'all' ? 'selected' : ''}>Alle</option><option value="nontank" ${av[o.ability] === 'nontank' ? 'selected' : ''}>Nicht für Tanks</option></select></td></tr>`).join('') + '</tbody>';
+    ab.map(o => `<tr><td>${abLink(o.ability)}${o.ability.startsWith('Melee (') ? ' <span class="muted">' + esc(o.ability.slice(6)) + '</span>' : ''}</td><td class="muted">${esc(o.source)}</td><td class="muted">${esc(o.boss)}</td><td class="n">${fmt(o.amount)}</td><td class="n">${o.n}</td><td><select class="small" data-av="${esc(o.ability)}"><option value="">—</option><option value="all" ${av[o.ability] === 'all' ? 'selected' : ''}>Alle</option><option value="nontank" ${av[o.ability] === 'nontank' ? 'selected' : ''}>Nicht für Tanks</option><option value="nonprimary" ${av[o.ability] === 'nonprimary' ? 'selected' : ''}>Nicht für das primäre Ziel</option></select></td></tr>`).join('') + '</tbody>';
   const role = new Map(S.D.perf.filter(r => r.pull === NIGHT).map(r => [r.player, r.role]));
   const per = new Map();
-  for (const r of rows) { const a = av[r.ability]; if (!a || (a === 'nontank' && role.get(r.player) === 'Tank')) continue; const o = per.get(r.player) || { player: r.player, amount: 0, top: new Map() }; o.amount += r.amount; o.top.set(r.ability, (o.top.get(r.ability) || 0) + r.amount); per.set(r.player, o); }
+  for (const r of rows) { const v = avAmount(r, av[r.ability], role.get(r.player)); if (!v) continue; const o = per.get(r.player) || { player: r.player, amount: 0, top: new Map() }; o.amount += v; o.top.set(r.ability, (o.top.get(r.ability) || 0) + v); per.set(r.player, o); }
   $('avoidnote').textContent = Object.keys(av).length ? 'Summe der als vermeidbar markierten Fähigkeiten.' : 'Markiere links Fähigkeiten als vermeidbar, dann erscheint hier, wer davon wie viel abbekommen hat.';
   // ability picker above the list: several can be active, none = all
   const abt = new Map(); for (const o of per.values()) for (const [k, v] of o.top) abt.set(k, (abt.get(k) || 0) + v);
@@ -484,12 +491,12 @@ DRAW.debuffs = () => {
     return `<td class="n${b.boss === sel ? ' selc' : ''}" title="${esc(n + ' auf ' + b.boss + ': ' + mmss(on) + ' von ' + mmss(base) + ' aktiv' + (TO && base !== b.dur ? ' (nur Zeit, in der ein Warrior oder Druid den Boss tankt)' : ''))}"><span class="${up < 50 ? 'bad' : up < 80 ? 'warn' : 'ok'}">${up} %</span><br><span class="muted small">${mmss(on)}</span></td>`; };
   // Sunder Armor: time to 5 stacks per boss pull
   const sp = bp.filter(p => S.pull === NIGHT || p.pull === S.pull).map(p => { const r = S.D.debuffs.find(x => x.pull === p.pull && x.debuff === 'Sunder Armor') || {};
-    return { pull: p.pull, label: p.label, dur: p.grp ? p.dur : (p.act ?? p.dur), inact: p.act === 0, first: r.first ?? null, five: r.five ?? null, full: r.full ?? null, main: (r.by && r.by[0]) ? r.by[0][0] : '', by: r.by || [] }; });
-  const fc = (v) => v == null ? 'bad' : v > 20 ? 'bad' : v > 10 ? 'warn' : 'ok';
-  $('t_sunder').innerHTML = head('sun', [['Pull', 'pull'], ['Dauer', 'dur', 1], ['Erster Sunder (s)', 'first', 1], ['5 Stacks nach (s)', 'five', 1], ['Uptime mit 5 Stacks', 'full', 1], ['Haupt-Sunderer', 'main']]) + '<tbody>' +
+    return { pull: p.pull, label: p.label, lim: sunderLimit(p.pull), dur: p.grp ? p.dur : (p.act ?? p.dur), inact: p.act === 0, first: r.first ?? null, five: r.five ?? null, full: r.full ?? null, main: (r.by && r.by[0]) ? r.by[0][0] : '', by: r.by || [] }; });
+  const fc = (v, lim) => v == null ? 'bad' : v > lim + 10 ? 'bad' : v > lim ? 'warn' : 'ok';
+  $('t_sunder').innerHTML = head('sun', [['Pull', 'pull'], ['Dauer', 'dur', 1], ['Erster Sunder (s)', 'first', 1], ['5 Stacks nach (s)', 'five', 1], ['Ziel (s)', 'lim', 1], ['Uptime mit 5 Stacks', 'full', 1], ['Haupt-Sunderer', 'main']]) + '<tbody>' +
     sorted('sun', sp, (x, y) => +x.pull - +y.pull).map(r => { const tot = r.by.reduce((s, x) => s + x[1], 0) || 1;
       return `<tr title="${esc(r.by.map(([p, c]) => `${p}: ${c}×`).join('\n'))}"><td>${esc(r.label)}</td><td class="n muted">${mmss(r.dur)}</td><td class="n">${r.inact ? '<span class="muted">nie angreifbar</span>' : r.first != null ? fmt(r.first) : '<span class="bad">nie</span>'}</td>` +
-        `<td class="n ${r.inact ? 'muted' : fc(r.five)}">${r.inact ? '—' : r.five != null ? fmt(r.five) : 'nie'}</td><td class="n ${r.full == null ? 'muted' : r.full < 50 ? 'bad' : r.full < 80 ? 'warn' : 'ok'}">${r.full != null ? r.full + ' %' : '—'}</td>` +
+        `<td class="n ${r.inact ? 'muted' : fc(r.five, r.lim)}">${r.inact ? '—' : r.five != null ? fmt(r.five) : 'nie'}</td><td class="n muted" data-tip="${esc('15 s bei einem Warrior, je weiterem Warrior 1,5 s weniger, mindestens 9 s')}">${fmt(r.lim)}</td><td class="n ${r.full == null ? 'muted' : r.full < 50 ? 'bad' : r.full < 80 ? 'warn' : 'ok'}">${r.full != null ? r.full + ' %' : '—'}</td>` +
         `<td>${r.main ? `<span style="color:${clsOf(r.main) || 'inherit'}">${esc(r.main)}</span> <span class="muted">${Math.round(100 * r.by[0][1] / tot)} %</span>` : ''}</td></tr>`; }).join('') + '</tbody>';
   $('t_debuffboss').innerHTML = '<thead><tr><th>Debuff</th>' + bosses.map(b => `<th class="n${b.boss === sel ? ' selc' : ''}" title="${esc(b.boss + ': ' + b.ids.length + ' Pulls, ' + b.kill + ' Kill, Kampfzeit ' + mmss(b.dur))}">${esc(b.boss)}<br><span class="muted small">${mmss(b.dur)}${b.act === 'grp' ? ' Boss-Zeit' : b.act ? ' angreifbar' : ''} · ${b.ids.length} Pull${b.ids.length > 1 ? 's' : ''}</span></th>`).join('') + '</tr></thead><tbody>' +
     names.map(n => `<tr><td>${dbLink(n)}</td>${bosses.map(b => cell(n, b)).join('')}</tr>`).join('') + '</tbody>';
@@ -857,7 +864,7 @@ document.addEventListener('change', (e) => {
 $('pick').onclick = () => $('file').click();
 $('saveraid').onclick = saveRaid;
 // feedback: opens a prefilled GitHub issue with what the person is looking at
-$('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '', '---', `Raid: ${S.raid || (S.own ? 'eigener Log' : '–')}`, `Tab: ${typeof tab !== 'undefined' ? tab : '–'}`, `Pull: ${S.D ? pullLabel(S.pull) : '–'}`, `Spieler: ${S.hl || '–'}`, `Seite: ${location.href}`, `Version: Beta 1.2`].join('\n');
+$('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '', '---', `Raid: ${S.raid || (S.own ? 'eigener Log' : '–')}`, `Tab: ${typeof tab !== 'undefined' ? tab : '–'}`, `Pull: ${S.D ? pullLabel(S.pull) : '–'}`, `Spieler: ${S.hl || '–'}`, `Seite: ${location.href}`, `Version: Beta 1.3`].join('\n');
   e.currentTarget.href = 'https://github.com/d3stroza/Raid-Breakdown/issues/new?labels=feedback&title=' + encodeURIComponent('Feedback: ') + '&body=' + encodeURIComponent(body); };
 $('back').onclick = () => { $('app').hidden = true; $('start').hidden = false; history.replaceState(null, '', location.pathname); };
 $('sharebtn').onclick = async () => { const b = $('sharebtn'); try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link kopiert ✓'; } catch (e) { prompt('Link zum Kopieren:', location.href); } setTimeout(() => { b.textContent = 'Link kopieren'; }, 1800); };
