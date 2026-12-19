@@ -36,8 +36,9 @@ th[aria-sort=ascending]::after{content:" ▲";font-size:.7em}
 th[aria-sort=descending]::after{content:" ▼";font-size:.7em}
 .sorted{background:rgba(255,255,255,.06)}
 th.sorted{color:var(--fg)}
-tr.prow td:first-child{border-left:3px solid var(--cls,transparent)}
-tr.prow{background:color-mix(in srgb,var(--cls,transparent) 7%,transparent)}
+tr.prow td:first-child{border-left:5px solid var(--cls,transparent)}
+tr.prow{background:color-mix(in srgb,var(--cls,transparent) 14%,transparent)}
+tr.prow:hover{background:color-mix(in srgb,var(--cls,transparent) 24%,transparent)}
 tr.click{cursor:pointer}
 tr.sel{outline:2px solid var(--acc)}
 tr.detail td{background:var(--bg)}
@@ -46,7 +47,7 @@ tr.detail td{background:var(--bg)}
 a{color:inherit;text-decoration:none}a:hover{text-decoration:underline}
 .flag{color:var(--warn);margin-left:4px;cursor:help;position:relative}
 .flag .tip{display:none;position:absolute;z-index:20;left:0;top:1.3em;background:#000;border:1px solid var(--line);border-radius:6px;padding:6px 8px;white-space:pre;color:var(--fg);font-size:12px}
-.flag:hover .tip{display:block}
+
 .cnt{font:inherit;background:none;border:0;color:inherit;cursor:pointer;padding:0 3px}
 .cnt[aria-pressed=true]{outline:2px solid var(--acc);border-radius:3px}
 th.group{text-align:center;border-left:3px solid var(--muted);border-right:3px solid var(--muted)}
@@ -118,5 +119,11 @@ table.elix th{vertical-align:top}
 #t_wipes td{vertical-align:top}
 /* player name column stays visible when scrolling wide tables sideways */
 .wrap>table>thead>tr:first-child>th:first-child,.wrap>table>tbody>tr>td:first-child{position:sticky;left:0;z-index:2;background:var(--panel)}
-.wrap>table>tbody>tr.prow>td:first-child{background:linear-gradient(color-mix(in srgb,var(--cls,transparent) 7%,transparent),color-mix(in srgb,var(--cls,transparent) 7%,transparent)),var(--panel)}
+.wrap>table>tbody>tr.prow>td:first-child{background:color-mix(in srgb,var(--cls,transparent) 14%,var(--panel))}
+.wrap>table>tbody>tr.prow:hover>td:first-child{background:color-mix(in srgb,var(--cls,transparent) 24%,var(--panel))}
 .wrap>table>tbody>tr>td:first-child::after,.wrap>table>thead>tr:first-child>th:first-child::after{content:"";position:absolute;top:0;right:-1px;bottom:0;width:1px;background:var(--line)}
+
+/* class colour on the name and a small class icon */
+tr.prow>td:first-child{color:var(--cls,inherit);font-weight:600;white-space:nowrap}
+tr.prow>td:first-child::before{content:"";display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px;border-radius:3px;background:var(--clsimg,none) center/cover}
+#rbtip{position:fixed;z-index:10000;max-width:min(32rem,90vw);background:#000;border:1px solid var(--line);border-radius:6px;padding:6px 9px;color:var(--fg);font-size:12px;line-height:1.4;white-space:pre-line;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.5)}

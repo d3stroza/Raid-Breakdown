@@ -81,7 +81,9 @@ function link(name, kind = 'spell', id = null) {
 }
 const links = (txt) => String(txt || '').split(', ').filter(Boolean).map(p => link(p)).join(' ');
 function clsOf(player) { const r = S.D.perf.find(x => x.player === player); return r ? CLS[r.cls] : null; }
-function prow(player, cls = '', extra = '') { const c = clsOf(player); return `<tr class="prow ${cls}${player === S.hl ? ' hl' : ''}" data-hl="${esc(player)}" ${c ? `style="--cls:${c}"` : ''} ${extra}>`; }
+function clsKey(player) { const r = S.D.perf.find(x => x.player === player); return r ? r.cls : null; }
+function prow(player, cls = '', extra = '') { const c = clsOf(player), k = clsKey(player);
+  return `<tr class="prow ${cls}${player === S.hl ? ' hl' : ''}" data-hl="${esc(player)}" ${c ? `style="--cls:${c};--clsimg:url(https://wow.zamimg.com/images/wow/icons/small/classicon_${k.toLowerCase()}.jpg)"` : ''} ${extra}>`; }
 const inPull = (r) => r.pull === S.pull;
 function bossIds() { return new Set(S.D.pulls.filter(r => r.kind === 'boss').map(r => r.pull)); }
 const inPullEv = (r) => S.pull === NIGHT ? bossIds().has(r.pull) : r.pull === S.pull;
@@ -697,3 +699,26 @@ document.addEventListener('click', (e) => { const b = e.target.closest('[data-om
   if (b.dataset.om) { O.m = b.dataset.om; O.sort = null; O.dir = null; }
   else { const k = b.dataset.os; O.dir = O.sort === k ? (O.dir === 'asc' ? 'desc' : 'asc') : (k === 'n' ? 'asc' : 'desc'); O.sort = k; }
   offiDraw(); });
+
+// ---------- own tooltip: floats above everything, never hidden by the sticky name column or clipped by scrolling tables ----------
+(() => {
+  const tip = document.createElement('div'); tip.id = 'rbtip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true; document.body.appendChild(tip);
+  let cur = null;
+  const src = (el) => el.closest('[title],[data-tip],.flag');
+  const show = (el, x, y) => {
+    if (el.hasAttribute('title')) { const t = el.getAttribute('title'); el.removeAttribute('title'); if (t) el.dataset.tip = t; }
+    const fl = el.classList.contains('flag') && el.querySelector('.tip');
+    const html = fl ? fl.innerHTML : esc(el.dataset.tip || '');
+    if (!html.trim()) return hide();
+    cur = el; tip.innerHTML = html; tip.hidden = false; place(x, y);
+  };
+  const place = (x, y) => { const r = tip.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+    let l = x + 14, t = y + 16; if (l + r.width > W - 8) l = Math.max(8, x - r.width - 14); if (t + r.height > H - 8) t = Math.max(8, y - r.height - 12);
+    tip.style.left = l + 'px'; tip.style.top = t + 'px'; };
+  const hide = () => { cur = null; tip.hidden = true; };
+  document.addEventListener('mouseover', (e) => { const el = src(e.target); if (!el) return hide(); if (el !== cur) show(el, e.clientX, e.clientY); });
+  document.addEventListener('mousemove', (e) => { if (cur) place(e.clientX, e.clientY); });
+  document.addEventListener('focusin', (e) => { const el = src(e.target); if (el) { const r = el.getBoundingClientRect(); show(el, r.left, r.bottom); } });
+  document.addEventListener('focusout', hide);
+  addEventListener('scroll', hide, true);
+})();
