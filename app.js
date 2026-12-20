@@ -302,11 +302,11 @@ DRAW.overview = () => {
   const order = { Tank: 0, DPS: 1, Healer: 2 };
   const rows = sorted('ov', S.D.perf.filter(inPull), (a, b) => order[a.role] - order[b.role] || (b.dps + b.hps) - (a.dps + a.hps));
   const maxd = Math.max(1, ...rows.map(r => r.dps)), maxh = Math.max(1, ...rows.map(r => r.hps));
-  const bar = (v, m, c) => `<td class="n barcell"><div class="barfill" style="width:${100 * v / m}%;background:${c}"></div><span>${fmt(v)}</span></td>`;
+  const bar = (v, m, c) => `<td class="n barcell"><span>${fmt(v)}</span><div class="bartrack"><div class="barfill" style="width:${Math.max(0, Math.min(100, 100 * v / m))}%;background:${c}"></div></div></td>`;
   $('t_overview').innerHTML = head('ov', [['Spieler', 'player'], ['Klasse', 'cls'], ['Spec', 'spec'], ['Rolle', 'role'], ['DPS', 'dps', 1], ['HPS', 'hps', 1], ['Taken', 'taken', 1], ['Activity', 'act', 1], ['Tode', 'deaths', 1], ['Potions', 'pots', 1], ['CDs', 'cds', 1], ['Interrupts & Stuns', 'cc', 1], ['Dispels', 'disp', 1], ...(isOffi() ? [['Auffälligkeiten', null]] : [])]) + '<tbody>' +
     rows.map(r => prow(r.player) + `<td>${esc(r.player)}</td><td class="muted">${r.cls ? r.cls[0] + r.cls.slice(1).toLowerCase() : ''}</td><td class="muted">${esc(r.spec)}</td><td>${r.role}</td>` +
-      bar(r.dps, maxd, '#c9a25d') + bar(r.hps, maxh, '#5fbf6a') + `<td class="n">${fmt(r.taken)}</td><td class="n ${r.act < 60 ? 'bad' : r.act < 75 ? 'warn' : ''}">${r.act} %</td>` +
-      `<td class="n">${r.deaths ? `<button class="cnt bad" data-go="deaths" data-dp="${esc(r.player)}">${r.deaths}</button>` : '0'}</td><td class="n ${r.pots ? '' : 'muted'}">${r.pots}</td><td class="n ${r.cds ? '' : 'muted'}">${r.cds}</td>` +
+      bar(r.dps, maxd, clsOf(r.player) || '#c9a25d') + bar(r.hps, maxh, clsOf(r.player) || '#5fbf6a') + `<td class="n"><button class="cnt" data-go="damage" data-player="${esc(r.player)}" title="Zu Damage Taken">${fmt(r.taken)}</button></td><td class="n ${r.act < 60 ? 'bad' : r.act < 75 ? 'warn' : ''}">${r.act} %</td>` +
+      `<td class="n">${r.deaths ? `<button class="cnt bad" data-go="deaths" data-dp="${esc(r.player)}">${r.deaths}</button>` : '0'}</td><td class="n">${r.pots ? `<button class="cnt" data-go="cooldowns" data-player="${esc(r.player)}" data-cdg="__pot" title="Zu Potions & Cooldowns">${r.pots}</button>` : '<span class="muted">0</span>'}</td><td class="n">${r.cds ? `<button class="cnt" data-go="cooldowns" data-player="${esc(r.player)}" data-cdg="__cd" title="Zu Potions & Cooldowns">${r.cds}</button>` : '<span class="muted">0</span>'}</td>` +
       `<td class="n">${r.cc || ccLate(r.player) ? ccIcons(r) : '<span class="muted">0</span>'}</td><td class="n">${r.disp}</td>${isOffi() ? `<td class="chips">${flagChips(r.player)}</td>` : ''}</tr>`).join('') + '</tbody>';
 };
 // elixir columns: ok = no remark, low = weaker version (orange !)
@@ -426,8 +426,10 @@ DRAW.cooldowns = () => {
       const on = S.cdp === r.player && S.cds === c;
       return `<td class="${cls}"><button class="cnt${cf.length && isOffi() ? ' warn' : ''}" aria-pressed="${on}" data-cdp="${esc(r.player)}" data-cds="${esc(c)}">${n}</button>${flagMark(cf)}</td>`; }).join('') + (isOffi() ? goldCell(cost(r.player, 'pot'), sf === 'cost' ? 'sorted' : '') : '') + '</tr>'; }).join('');
   $('t_cd').innerHTML = `<thead>${top}${sub}</tr></thead><tbody>${body || '<tr><td class="muted">Nichts benutzt.</td></tr>'}</tbody>`;
-  $('cd_title').textContent = S.cdp ? S.cds + ' – ' + S.cdp : 'Klick oben auf eine Zahl, um die Zeitpunkte zu sehen';
-  const evs = S.cdp ? S.D.events.filter(e => inPullEv(e) && e.player === S.cdp && e.spell === S.cds).sort((a, b) => +a.pull - +b.pull || a.t - b.t) : [];
+  // S.cds: one spell, or a whole group when coming from the overview (__pot = potions, __cd = cooldowns, racials, trinkets)
+  const GRP = { __pot: ['Alle Potions', ['Potion']], __cd: ['Alle Cooldowns, Racials & Trinkets', ['Cooldown', 'Racial', 'Trinket']] };
+  $('cd_title').textContent = S.cdp ? (GRP[S.cds] ? GRP[S.cds][0] : S.cds) + ' – ' + S.cdp : 'Klick oben auf eine Zahl, um die Zeitpunkte zu sehen';
+  const evs = S.cdp ? S.D.events.filter(e => inPullEv(e) && e.player === S.cdp && (GRP[S.cds] ? GRP[S.cds][1].includes(e.kind) : e.spell === S.cds)).sort((a, b) => +a.pull - +b.pull || a.t - b.t) : [];
   $('t_cdevents').innerHTML = S.cdp ? '<thead><tr><th class="nosort">Spieler</th><th class="nosort">Spell / Item</th><th class="n nosort">Sekunde</th><th class="nosort">Pull</th></tr></thead><tbody>' +
     evs.map(e => prow(e.player) + `<td>${esc(e.player)}</td><td>${link(e.spell)}</td><td class="n">${sec(e.t)}</td><td class="muted">${esc(pullLabel(e.pull))}</td></tr>`).join('') + '</tbody>' : '';
 };
@@ -957,7 +959,7 @@ document.addEventListener('click', (e) => {
   if (t.classList.contains('tab')) { tab = t.dataset.tab; return draw(); }
   if (t.dataset.sort) { e.preventDefault(); const n = t.dataset.sort, f = t.dataset.field, cur = S.sort[n]; S.sort[n] = { field: f, dir: cur && cur.field === f ? (cur.dir === 'desc' ? 'asc' : 'desc') : (t.dataset.num === '1' ? 'desc' : 'asc') }; return draw(); }
   if (t.dataset.go === 'deaths') { S.dp = t.dataset.dp; S.open.clear(); tab = 'deaths'; return draw(); }
-  if (['consumables', 'cooldowns', 'gear'].includes(t.dataset.go)) { tab = t.dataset.go; S.hl = t.dataset.player; S.flash = true; if (tab === 'gear') S.gp = t.dataset.player; return draw(); }
+  if (['consumables', 'cooldowns', 'gear'].includes(t.dataset.go)) { tab = t.dataset.go; S.hl = t.dataset.player; S.flash = true; if (tab === 'gear') S.gp = t.dataset.player; if (t.dataset.cdg) { S.cdp = t.dataset.player; S.cds = t.dataset.cdg; } return draw(); }
   if (t.dataset.go === 'cc') { S.ccp = t.dataset.ccp; tab = 'cc'; return draw(); }
   if (t.dataset.go === 'damage') { tab = 'damage'; S.hl = t.dataset.player; S.flash = true; return draw(); }
   if (t.dataset.go && DRAW[t.dataset.go]) { tab = t.dataset.go; S.hl = t.dataset.player; S.flash = true; if (tab === 'healers' && t.dataset.player) S.hp = t.dataset.player; return draw(); }
