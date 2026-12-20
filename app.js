@@ -140,7 +140,7 @@ function iconHead(name, label) {
 }
 // ---------- tabs ----------
 const DRAW = {};
-const AREAS = [['cons', 'Consumables'], ['elix', 'Elixiere'], ['cd', 'Potions & CDs'], ['gear', 'Gear'], ['cc', 'Interrupts'], ['dmg', 'Schaden'], ['death', 'Tode'], ['act', 'Activity'], ['tank', 'Tanking'], ['debuff', 'Debuffs'], ['heal', 'Heilung']];
+const AREAS = [['cons', 'Consumables'], ['elix', 'Elixiere'], ['cd', 'Potions & CDs'], ['gear', 'Gear'], ['cc', 'Interrupts'], ['dmg', 'Schaden'], ['death', 'Tode'], ['act', 'Activity'], ['tank', 'Tanking'], ['debuff', 'Buffs & Debuffs'], ['heal', 'Heilung']];
 const AREA_GO = { cons: 'consumables', elix: 'consumables', cd: 'cooldowns', gear: 'gear', cc: 'cc', dmg: 'damage', death: 'deaths', act: 'overview', tank: 'debuffs', debuff: 'debuffs', heal: 'healers' };
 const median = (l) => { const s = [...l].sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0; };
 // remarks compared with the rest of the raid, over all boss pulls of the night
@@ -185,7 +185,8 @@ function playFlags() {
   }
   // required debuffs below 85 % uptime: on the main debuffer of the night (groups count together)
   const REQ = [['Curse of the Elements', ['Curse of the Elements']], ['Minor Armor Reduction (Faerie Fire / Curse of Recklessness)', ['Minor Armor Reduction']], ["Hunter's Mark", ["Hunter's Mark"]],
-    ['Demoralizing Shout', ['Demoralizing Shout', 'Demoralizing Roar']], ['Thunder Clap', ['Thunder Clap']], ['Judgement of Wisdom', ['Judgement of Wisdom']], ['Judgement of Light', ['Judgement of Light']], ['Judgement of the Crusader', ['Judgement of the Crusader']]];
+    ['Demoralizing Shout / Roar', ['Demoralizing Shout / Roar']], ['Thunder Clap', ['Thunder Clap']], ['Judgement of Wisdom', ['Judgement of Wisdom']], ['Judgement of Light', ['Judgement of Light']], ['Judgement of the Crusader', ['Judgement of the Crusader']],
+    ['Insect Swarm', ['Insect Swarm']]];
   for (const [lab, names, five] of REQ) {
     const rows = S.D.debuffs.filter(r => r.pull === NIGHT && names.includes(r.debuff)); if (!rows.length) continue;
     const up = Math.max(...rows.map(r => five ? (r.full ?? 0) : r.up)); if (up >= 85) continue;
@@ -193,6 +194,9 @@ function playFlags() {
     const main = [...by].sort((x, y) => y[1] - x[1])[0]; if (!main) continue;
     out.push({ player: main[0], area: 'debuff', sub: up >= 70, text: `${lab}: nur ${up} % Uptime auf Bossen (Haupt-Debuffer, Ziel 85 %)` });
   }
+  // raid buffs below 85 % uptime: on the main buffer of the night
+  for (const r of (S.D.buffs || []).filter(x => x.pull === NIGHT)) { if (r.up >= 85 || !r.by || !r.by[0]) continue;
+    out.push({ player: r.by[0][0], area: 'debuff', sub: r.up >= 70, text: `${r.buff}: nur ${r.up} % Uptime im Raid (Haupt-Buffer, Ziel 85 %)` }); }
   // overheal per healing spell, limit by kind of spell (at least 10 heals, shields not counted)
   const OH_HOT = ['Rejuvenation', 'Renew', 'Regrowth', 'Riptide', 'Chain Heal', 'Prayer of Healing', 'Tranquility', 'Lifebloom', 'Circle of Healing'];
   const OH_BIG = ['Greater Heal', 'Heal', 'Holy Light', 'Healing Wave', 'Healing Touch'], OH_FAST = ['Flash Heal', 'Flash of Light', 'Lesser Healing Wave', 'Holy Shock'];
@@ -246,11 +250,12 @@ function strengths(me) {
   const dOn = (pl, set) => S.D.deaths.filter(d => d.player === pl && set.has(d.pull)).length;
   if (kills.size >= 2 && dOn(me, kills) === 0) out.push({ area: 'top', go: 'deaths', text: `Auf keinem Kill gestorben (${kills.size} Kills)` });
   // debuffs as main debuffer with at least 95 % uptime, most dispels
-  const DEB = [['Curse of the Elements', ['Curse of the Elements']], ['Faerie Fire / Curse of Recklessness', ['Minor Armor Reduction']], ["Hunter's Mark", ["Hunter's Mark"]], ['Demoralizing Shout', ['Demoralizing Shout', 'Demoralizing Roar']],
+  const DEB = [['Curse of the Elements', ['Curse of the Elements']], ['Faerie Fire / Curse of Recklessness', ['Minor Armor Reduction']], ["Hunter's Mark", ["Hunter's Mark"]], ['Demoralizing Shout / Roar', ['Demoralizing Shout / Roar']], ['Insect Swarm', ['Insect Swarm']],
     ['Thunder Clap', ['Thunder Clap']], ['Judgement of Wisdom', ['Judgement of Wisdom']], ['Judgement of Light', ['Judgement of Light']], ['Judgement of the Crusader', ['Judgement of the Crusader']], ['Curse of Shadow', ['Curse of Shadow']]];
   for (const [lab, names] of DEB) { const rows = S.D.debuffs.filter(x => x.pull === NIGHT && names.includes(x.debuff)); if (!rows.length) continue;
     const by = new Map(); for (const x of rows) for (const [p, c] of x.by || []) by.set(p, (by.get(p) || 0) + c); const main = [...by].sort((x, y) => y[1] - x[1])[0];
     const up = Math.max(...rows.map(x => x.up)); if (main && main[0] === me && up >= 95) out.push({ area: 'debuff', go: 'debuffs', text: `${lab}: ${up} % Uptime auf Bossen als Haupt-Debuffer` }); }
+  for (const r of (S.D.buffs || []).filter(x => x.pull === NIGHT)) if (r.by && r.by[0] && r.by[0][0] === me && r.up >= 95) out.push({ area: 'buff', go: 'debuffs', text: `${r.buff}: ${r.up} % Uptime im Raid als Haupt-Buffer` });
   { const sun = S.D.debuffs.filter(x => x.pull === NIGHT && (x.debuff === 'Sunder Armor' || x.debuff === 'Sundered Armor')), full = Math.max(0, ...sun.map(x => x.full ?? 0));
     if (sun.length && full >= 95 && (r.cls === 'WARRIOR' || (r.cls === 'ROGUE' && sun.some(x => x.debuff === 'Sundered Armor')))) out.push({ area: 'debuff', go: 'debuffs', text: `Sunder Armor als Team: 5 Stacks ${full} % der Zeit` }); }
   { const mx = Math.max(0, ...night.map(x => x.disp || 0)), md = Math.max(0, ...night.filter(x => x.role === 'DPS').map(x => x.disp || 0));
@@ -294,7 +299,7 @@ function drawMe() {
   if (!me) { $('melist').innerHTML = '<span class="muted">Wähl deinen Namen, dann steht hier, was an diesem Abend gut lief und wo noch Potential liegt.</span>'; return; }
   const lab = Object.fromEntries(AREAS);
   const fl = allFlags(me).slice().sort((a, b) => (!!a.sub - !!b.sub) || ME_ORDER.indexOf(a.area) - ME_ORDER.indexOf(b.area));
-  const good = strengths(me), GL = { top: 'Top im Raid', prep: 'Vorbereitung', cd: 'Cooldowns', debuff: 'Debuffs', wcl: 'Warcraft Logs' };
+  const good = strengths(me), GL = { top: 'Top im Raid', prep: 'Vorbereitung', cd: 'Cooldowns', debuff: 'Debuffs', buff: 'Buffs', wcl: 'Warcraft Logs' };
   const li = (go, label, text, area, list, ll) => `<li><button class="melink" data-go="${go}" data-player="${esc(me)}" data-ccp="${area === 'cc' ? esc(me) : ''}" data-dp="${area === 'death' ? esc(me) : ''}"><b>${esc(label)}</b> ${esc(text)}</button>${list && list.length ? `<div class="mesub">${esc(ll || '')}:</div><ul class="mesub">${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</li>`;
   $('melist').innerHTML = '<div class="mecols"><div><h4 class="megood">Das lief gut</h4>' + (good.length ? '<ul class="melist">' + good.map(g => li(g.go, GL[g.area], g.text, g.area, g.list, g.ll)).join('') + '</ul>' : '<span class="muted">Diesmal nichts Herausragendes.</span>') + '</div>' +
     '<div><h4>Baustellen</h4>' + (fl.length ? '<ul class="melist">' + fl.map(f => li(AREA_GO[f.area], lab[f.area] || '', f.text, f.area, f.list, f.listLabel)).join('') + '</ul>' : '<span class="muted">Nichts gefunden. Sauber gespielt!</span>') + '</div></div>' +
@@ -322,15 +327,23 @@ function wclCell(player) {
   const url = `${S.wcl.host}/reports/${encodeURIComponent(S.wcl.code)}#${fight ? fight.slice(1) + '&' : ''}source=${w.id}`;
   return `<td class="n"><a class="wcl hastip" href="${esc(url)}" target="_blank" rel="noopener" style="color:${WCL_COL(w.v)}">${w.v}<span class="tip">${tip}</span></a></td>`;
 }
+// Blizzard role icons (Warcraft Wiki), text if they cannot be loaded
+const ROLE_IMG = { Tank: 'https://warcraft.wiki.gg/images/thumb/Tank-icon-MN.png/20px-Tank-icon-MN.png', Healer: 'https://warcraft.wiki.gg/images/thumb/Healer-icon-MN.png/20px-Healer-icon-MN.png', DPS: 'https://warcraft.wiki.gg/images/thumb/Dps-icon-MN.png/20px-Dps-icon-MN.png' };
+const roleIcon = (r) => ROLE_IMG[r] ? `<img class="roleic" src="${ROLE_IMG[r]}" alt="${r}" title="${r}" onerror="this.replaceWith(document.createTextNode('${r}'))">` : esc(r || '');
+// friendly fire done and avoidable damage taken per player in the selected pull(s)
+function ffOf(player) { return (S.D.ff || []).filter(x => x.culprit === player && (S.pull === NIGHT ? x.pull === NIGHT : x.pull === S.pull)).reduce((a, x) => a + (x.amount || 0), 0); }
+function avOf(player) { const A = avList(), r = S.D.perf.find(x => x.player === player && x.pull === NIGHT), bp = bossIds();
+  return S.D.taken.filter(t => t.player === player && (S.pull === NIGHT ? bp.has(t.pull) : t.pull === S.pull)).reduce((a, t) => a + avAmount(t, A[t.ability], r ? r.role : 'DPS'), 0); }
 DRAW.overview = () => {
   drawMe();
-  const order = { Tank: 0, DPS: 1, Healer: 2 };
-  const rows = sorted('ov', S.D.perf.filter(inPull).map(r => ({ ...r, wcl: wclOf(r.player) ? wclOf(r.player).v : -1 })), (a, b) => order[a.role] - order[b.role] || (b.dps + b.hps) - (a.dps + a.hps));
+  const rows = sorted('ov', S.D.perf.filter(inPull).map(r => ({ ...r, wcl: wclOf(r.player) ? wclOf(r.player).v : -1, ffd: ffOf(r.player), avd: Math.round(avOf(r.player)) })), (a, b) => S.wcl ? b.wcl - a.wcl || b.dps - a.dps : b.dps - a.dps);
   const maxd = Math.max(1, ...rows.map(r => r.dps)), maxh = Math.max(1, ...rows.map(r => r.hps));
   const bar = (v, m, c) => `<td class="n barcell"><span>${fmt(v)}</span><div class="bartrack"><div class="barfill" style="width:${Math.max(0, Math.min(100, 100 * v / m))}%;background:${c}"></div></div></td>`;
-  $('t_overview').innerHTML = head('ov', [['Spieler', 'player'], ['Klasse', 'cls'], ['Spec', 'spec'], ['Rolle', 'role'], ['DPS', 'dps', 1], ['HPS', 'hps', 1], ...(S.wcl ? [['WCL', 'wcl', 1]] : []), ['Taken', 'taken', 1], ['Activity', 'act', 1], ['Tode', 'deaths', 1], ['Potions', 'pots', 1], ['CDs', 'cds', 1], ['Interrupts & Stuns', 'cc', 1], ['Dispels', 'disp', 1], ...(isOffi() ? [['Auffälligkeiten', null]] : [])]) + '<tbody>' +
-    rows.map(r => prow(r.player) + `<td>${esc(r.player)}</td><td class="muted">${r.cls ? r.cls[0] + r.cls.slice(1).toLowerCase() : ''}</td><td class="muted">${esc(r.spec)}</td><td>${r.role}</td>` +
-      bar(r.dps, maxd, clsOf(r.player) || '#c9a25d') + bar(r.hps, maxh, clsOf(r.player) || '#5fbf6a') + (S.wcl ? wclCell(r.player) : '') + `<td class="n"><button class="cnt" data-go="damage" data-player="${esc(r.player)}" title="Zu Damage Taken">${fmt(r.taken)}</button></td><td class="n ${r.act < 60 ? 'bad' : r.act < 75 ? 'warn' : ''}">${r.act} %</td>` +
+  $('t_overview').innerHTML = head('ov', [['Spieler', 'player'], ['Klasse', 'cls'], ['Spec', 'spec'], ['Rolle', 'role'], ['DPS', 'dps', 1], ['HPS', 'hps', 1], ...(S.wcl ? [['WCL', 'wcl', 1]] : []), ['Taken', 'taken', 1], ['Vermeidbar', 'avd', 1], ['Friendly Fire', 'ffd', 1], ['Activity', 'act', 1], ['Tode', 'deaths', 1], ['Potions', 'pots', 1], ['CDs', 'cds', 1], ['Interrupts & Stuns', 'cc', 1], ['Dispels', 'disp', 1], ...(isOffi() ? [['Auffälligkeiten', null]] : [])]) + '<tbody>' +
+    rows.map(r => prow(r.player) + `<td>${esc(r.player)}</td><td class="muted">${r.cls ? r.cls[0] + r.cls.slice(1).toLowerCase() : ''}</td><td class="muted">${esc(r.spec)}</td><td class="rolec">${roleIcon(r.role)}</td>` +
+      bar(r.dps, maxd, clsOf(r.player) || '#c9a25d') + bar(r.hps, maxh, clsOf(r.player) || '#5fbf6a') + (S.wcl ? wclCell(r.player) : '') + `<td class="n"><button class="cnt" data-go="damage" data-player="${esc(r.player)}" title="Zu Damage Taken">${fmt(r.taken)}</button></td>` +
+      `<td class="n">${r.avd ? `<button class="cnt" data-go="damage" data-player="${esc(r.player)}" title="Zu Damage Taken: vermeidbarer Schaden">${fmt(r.avd)}</button>` : '<span class="muted">0</span>'}</td>` +
+      `<td class="n">${r.ffd ? `<button class="cnt" data-go="damage" data-player="${esc(r.player)}" data-ff="1" title="Zu Friendly Fire">${fmt(Math.round(r.ffd))}</button>` : '<span class="muted">0</span>'}</td><td class="n ${r.act < 60 ? 'bad' : r.act < 75 ? 'warn' : ''}">${r.act} %</td>` +
       `<td class="n">${r.deaths ? `<button class="cnt bad" data-go="deaths" data-dp="${esc(r.player)}">${r.deaths}</button>` : '0'}</td><td class="n">${r.pots ? `<button class="cnt" data-go="cooldowns" data-player="${esc(r.player)}" data-cdg="__pot" title="Zu Potions & Cooldowns">${r.pots}</button>` : '<span class="muted">0</span>'}</td><td class="n">${r.cds ? `<button class="cnt" data-go="cooldowns" data-player="${esc(r.player)}" data-cdg="__cd" title="Zu Potions & Cooldowns">${r.cds}</button>` : '<span class="muted">0</span>'}</td>` +
       `<td class="n">${r.cc || ccLate(r.player) ? ccIcons(r) : '<span class="muted">0</span>'}</td><td class="n">${r.disp}</td>${isOffi() ? `<td class="chips">${flagChips(r.player)}</td>` : ''}</tr>`).join('') + '</tbody>';
 };
@@ -400,7 +413,7 @@ function elixirFlags() {
 }
 DRAW.consumables = () => {
   const rows = sorted('cons', S.D.perf.filter(inPull).map(r => ({ ...r, cost: cost(r.player, 'cons').gold })), (a, b) => a.flaskpct - b.flaskpct || a.player.localeCompare(b.player));
-  const cell = (text, pct, none, noneCls) => `<td><span class="pct ${pct < 95 ? (pct < 50 ? 'bad' : 'warn') : 'ok'}">${pct ?? 0} %</span>${text ? links(text) : `<span class="${noneCls}">${none}</span>`}</td>`;
+  const cell = (text, pct, none, noneCls) => `<td><span class="pct ${pct < 95 ? (pct < 50 ? 'bad' : 'warn') : 'ok'}">${pct ?? 0} %</span>${text ? links(String(text).replace(/ \(\d+\)/g, '')) : `<span class="${noneCls}">${none}</span>`}</td>`; // pull counts left out, the % next to it says enough
   $('t_cons').innerHTML = head('cons', [['Spieler', 'player'], ['Flask', 'flaskpct', 1], ['Food', 'foodpct', 1], ['Alkohol', 'alcpct', 1], ['Weapon Buff', 'wbpct', 1], ['Scrolls', 'scroll'], ...(isOffi() ? [['<span class="coin"></span>Kosten', 'cost', 1]] : []), ...(isOffi() ? [['Auffällig (ganzer Abend)', null]] : [])]) + '<tbody>' +
     rows.map(r => { const fl = flags(r.player, 'cons'); return prow(r.player) + `<td>${esc(r.player)}${flagMark(fl)}</td>` + cell(r.flask, r.flaskpct, 'keine', 'bad') +
       cell(r.food, r.foodpct, 'keins', 'warn') + cell(r.alcohol, r.alcpct, 'keiner', 'muted') + cell(r.weapon, r.wbpct, 'keiner', 'bad') + `<td>${links(r.scroll)}</td>` +
@@ -597,7 +610,7 @@ DRAW.ff = () => {
       return prow(o.player) + `<td>${esc(o.player)}</td><td class="n"><b>${fmt(o.amount)}</b></td><td class="n">${o.hits}</td><td class="n hastip">${vtip(`${o.player} hat ${o.n} Spieler getroffen`, o.victims, o.player)}<span class="dotted">${o.n}</span></td>${cells}</tr>`; }).join('') || `<tr><td colspan="${4 + mcols.length}" class="muted">Kein Friendly Fire.</td></tr>`) + '</tbody>';
 };
 const dbLink = (n) => n === 'Minor Armor Reduction' ? `<span data-tip="Faerie Fire, Faerie Fire (Feral) oder Curse of Recklessness – zählt zusammen">${link('Faerie Fire')} / ${link('Curse of Recklessness')} <span class="muted small">Minor Armor Reduction</span></span>` : link(n);
-const HIDE_DEBUFF = new Set(['Stormstrike', 'Faerie Fire', 'Faerie Fire (Feral)', 'Curse of Recklessness']); // the last three are shown together as Minor Armor Reduction
+const HIDE_DEBUFF = new Set(['Stormstrike', 'Faerie Fire', 'Faerie Fire (Feral)', 'Curse of Recklessness', 'Demoralizing Shout', 'Demoralizing Roar']); // the last three are shown together as Minor Armor Reduction
 const mmss = (s) => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 DRAW.debuffs = () => {
   const bp = S.D.pulls.filter(r => r.kind === 'boss'), bosses = [];
@@ -605,7 +618,7 @@ DRAW.debuffs = () => {
   const dur = new Map(bp.map(p => [p.pull, p.act ?? p.dur])), sel = (bp.find(p => p.pull === S.pull) || {}).boss;
   const names = [...new Set(S.D.debuffs.filter(r => r.pull === NIGHT && !HIDE_DEBUFF.has(r.debuff)).sort((x, y) => y.up - x.up).map(r => r.debuff))];
   const cell = (n, b) => { const l = S.D.debuffs.filter(r => r.debuff === n && b.ids.includes(r.pull)); if (!l.length) return '<td class="n muted">—</td>';
-    const TO = ['Thunder Clap', 'Demoralizing Shout', 'Demoralizing Roar'].includes(n), dd = (pl) => { const p = bp.find(q => q.pull === pl); return TO && p && p.tt != null ? p.tt : dur.get(pl); };
+    const TO = ['Thunder Clap', 'Demoralizing Shout', 'Demoralizing Roar', 'Demoralizing Shout / Roar'].includes(n), dd = (pl) => { const p = bp.find(q => q.pull === pl); return TO && p && p.tt != null ? p.tt : dur.get(pl); };
     const base = b.ids.reduce((s, id) => s + (dd(id) || 0), 0) || 1, on = l.reduce((s, r) => s + r.up / 100 * dd(r.pull), 0), up = Math.round(100 * on / base);
     return `<td class="n${b.boss === sel ? ' selc' : ''}" title="${esc(n + ' auf ' + b.boss + ': ' + mmss(on) + ' von ' + mmss(base) + ' aktiv' + (TO && base !== b.dur ? ' (nur Zeit, in der ein Warrior oder Druid den Boss tankt)' : ''))}"><span class="${up < 50 ? 'bad' : up < 80 ? 'warn' : 'ok'}">${up} %</span><br><span class="muted small">${mmss(on)}</span></td>`; };
   // Sunder Armor: time to 5 stacks per boss pull
@@ -619,6 +632,16 @@ DRAW.debuffs = () => {
         `<td>${r.main ? `<span style="color:${clsOf(r.main) || 'inherit'}">${esc(r.main)}</span> <span class="muted">${Math.round(100 * r.by[0][1] / tot)} %</span>` : ''}</td></tr>`; }).join('') + '</tbody>';
   $('t_debuffboss').innerHTML = '<thead><tr><th>Debuff</th>' + bosses.map(b => `<th class="n${b.boss === sel ? ' selc' : ''}" title="${esc(b.boss + ': ' + b.ids.length + ' Pulls, ' + b.kill + ' Kill, Kampfzeit ' + mmss(b.dur))}">${esc(b.boss)}<br><span class="muted small">${mmss(b.dur)}${b.act === 'grp' ? ' Boss-Zeit' : b.act ? ' angreifbar' : ''} · ${b.ids.length} Pull${b.ids.length > 1 ? 's' : ''}</span></th>`).join('') + '</tr></thead><tbody>' +
     names.map(n => `<tr><td>${dbLink(n)}</td>${bosses.map(b => cell(n, b)).join('')}</tr>`).join('') + '</tbody>';
+  // buffs: whole night, main buffer, per boss
+  const B = S.D.buffs || [], bn = [...new Set(B.map(r => r.buff))];
+  const bcell = (n, b) => { const l = B.filter(r => r.buff === n && b.ids.includes(r.pull)); if (!l.length) return '<td class="n muted">—</td>';
+    const w = l.reduce((x, r) => x + (dur.get(r.pull) || 1), 0), up = Math.round(l.reduce((x, r) => x + r.up * (dur.get(r.pull) || 1), 0) / w);
+    return `<td class="n ${up < 70 ? 'bad' : up < 85 ? 'warn' : ''}${b.boss === sel ? ' selc' : ''}">${up} %</td>`; };
+  $('t_buffs').innerHTML = bn.length ? '<thead><tr><th>Buff</th><th class="n">Abend</th><th>Haupt-Buffer</th>' + bosses.map(b => `<th class="n${b.boss === sel ? ' selc' : ''}">${esc(b.boss)}</th>`).join('') + '</tr></thead><tbody>' +
+    bn.map(n => { const r = B.find(x => x.buff === n && x.pull === NIGHT) || { up: 0, by: [] }, by = r.by || [], tot = by.reduce((x, y) => x + y[1], 0) || 1;
+      const tip = by.map(([p, c]) => `${p}: ${c}× (${Math.round(100 * c / tot)} %)`).join('\n');
+      return `<tr><td>${dbLink(n)}</td><td class="n ${r.up < 70 ? 'bad' : r.up < 85 ? 'warn' : 'ok'}">${r.up} %</td><td data-tip="${esc(tip ? 'Gegeben von:\n' + tip : '')}">${by[0] ? `<span style="color:${clsOf(by[0][0]) || 'inherit'}">${esc(by[0][0])}</span> <span class="muted">${Math.round(100 * by[0][1] / tot)} %</span>` : '<span class="muted">—</span>'}</td>${bosses.map(b => bcell(n, b)).join('')}</tr>`; }).join('') + '</tbody>'
+    : '<tbody><tr><td class="muted">Keine Raid-Buffs im Log gefunden.</td></tr></tbody>';
 
   const rows = sorted('db', S.D.debuffs.filter(r => inPull(r) && !HIDE_DEBUFF.has(r.debuff)).map(r => ({ ...r, main: (r.by && r.by[0]) ? r.by[0][0] : '' })), (x, y) => y.up - x.up);
   $('t_debuffs').innerHTML = head('db', [['Debuff', 'debuff'], ['Uptime', 'up', 1], ['5 Stacks', 'full', 1], ['Erstes Mal (s)', 'first', 1], ['Haupt-Debuffer', 'main'], ['Weitere', null]]) + '<tbody>' +
@@ -986,7 +1009,7 @@ document.addEventListener('click', (e) => {
   if (t.dataset.go === 'deaths') { S.dp = t.dataset.dp; S.open.clear(); tab = 'deaths'; return draw(); }
   if (['consumables', 'cooldowns', 'gear'].includes(t.dataset.go)) { tab = t.dataset.go; S.hl = t.dataset.player; S.flash = true; if (tab === 'gear') S.gp = t.dataset.player; if (t.dataset.cdg) { S.cdp = t.dataset.player; S.cds = t.dataset.cdg; } return draw(); }
   if (t.dataset.go === 'cc') { S.ccp = t.dataset.ccp; tab = 'cc'; return draw(); }
-  if (t.dataset.go === 'damage') { tab = 'damage'; S.hl = t.dataset.player; S.flash = true; return draw(); }
+  if (t.dataset.go === 'damage') { tab = 'damage'; S.hl = t.dataset.player; S.flash = true; draw(); const to = $(t.dataset.ff ? 't_ff' : 't_avoid'); if (to) setTimeout(() => to.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50); return; }
   if (t.dataset.go && DRAW[t.dataset.go]) { tab = t.dataset.go; S.hl = t.dataset.player; S.flash = true; if (tab === 'healers' && t.dataset.player) S.hp = t.dataset.player; return draw(); }
   if (t.dataset.cdp) { const on = S.cdp === t.dataset.cdp && S.cds === t.dataset.cds; S.cdp = on ? null : t.dataset.cdp; S.cds = on ? null : t.dataset.cds; return draw(); }
   if (t.dataset.ccp) { S.ccp = S.ccp === t.dataset.ccp ? null : t.dataset.ccp; return draw(); }

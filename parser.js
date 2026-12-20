@@ -116,6 +116,7 @@ function analyse(text, progress, CONS) {
   // Chaotic Attack (Vaelorian) hits a target and everyone around it with the same damage; the target is the hit player
   // closest to all others (smallest largest distance), and only the others count as splash
   const chaos = [], sealFury = new Set(), castStart = new Map(), npcCast = new Map(), castDur = new Map();
+  const buffOn = new Map(), buffIv = new Map(), buffBy = new Map(), wfCasts = [], diedAt = new Map(); let t0 = null, tLast = 0;
   function flushChaos() {
     const l = chaos.splice(0); if (!l.length) return;
     const far = (a) => Math.max(...l.map(b => Math.hypot(a.x - b.x, a.y - b.y)));
@@ -130,7 +131,7 @@ function analyse(text, progress, CONS) {
     const i = line.indexOf('  '); if (i < 0) continue;
     const body = line.slice(i + 2); const ev = body.slice(0, body.indexOf(','));
     if (ev === 'SPELL_CAST_FAILED' || ev === 'SPELL_PERIODIC_ENERGIZE' || ev === 'SPELL_ENERGIZE') continue;
-    t = ts(line.slice(0, i));
+    t = ts(line.slice(0, i)); tLast = t;
     if (chaos.length && t !== chaos[0].t) flushChaos();
     if (ev === 'COMBATANT_INFO') {
       const g = body.slice(15, body.indexOf(',', 15));
@@ -192,6 +193,13 @@ function analyse(text, progress, CONS) {
     if ((ev === 'SPELL_DAMAGE' || ev === 'SPELL_MISSED') && p[9] === '1294353' && isP(dst) && !trapTrig.has(src)) trapTrig.set(src, dst);
     // last known position of every player (advanced info of spell events describes the unit in p[12])
     if (ev.startsWith('SPELL_') && p[12] && isP(p[12]) && p[25] && !isNaN(+p[25])) lastPos.set(p[12], [t, +p[25], +p[26]]);
+    // raid buffs on players: on/off intervals per player and buff group, who applied them; Windfury Totem by its casts
+    if (t0 == null) t0 = t;
+    if (isP(dst) && BUFF_GROUP[p[10]] && p[12] === 'BUFF' && ev.startsWith('SPELL_AURA_')) { const k = dst + '|' + BUFF_GROUP[p[10]];
+      if (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') { if (!buffOn.has(k)) buffOn.set(k, t); if (isP(src)) { const b = listOf(buffBy, BUFF_GROUP[p[10]]); b.push(src); } }
+      else if (ev === 'SPELL_AURA_REMOVED') { listOf(buffIv, k).push([buffOn.has(k) ? buffOn.get(k) : t0, t]); buffOn.delete(k); } }
+    if (ev === 'SPELL_CAST_SUCCESS' && p[10] === 'Windfury Totem' && isP(src)) wfCasts.push([t, src]);
+    if (ev === 'UNIT_DIED' && isP(dst)) listOf(diedAt, dst).push(t);
     if (isP(dst) && FF_CARRY[p[10]] && p[12] === 'DEBUFF') { let m = carriers.get(p[10]); if (!m) { m = new Map(); carriers.set(p[10], m); }
       if (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') m.set(dst, 1e18); else if (ev === 'SPELL_AURA_REMOVED') m.set(dst, t); }
     const s = cur || trash; if (!s) continue;
@@ -323,7 +331,7 @@ function analyse(text, progress, CONS) {
   progress(1);
   const maxhp = new Map(); for (const [g, l] of hpSamples) { l.sort((a, b) => a - b); maxhp.set(g, l[l.length >> 1]); }
   flushChaos();
-  return { segs, players, names, nameId, specCount, npcLast, uses, lastGear, maxhp, CONS, castDur, castTimes: (CONS && CONS.castTimes) || {} };
+  return { segs, players, names, nameId, specCount, npcLast, uses, lastGear, maxhp, CONS, castDur, buffIv: (() => { for (const [k, a] of buffOn) listOf(buffIv, k).push([a, tLast]); return buffIv; })(), buffBy, wfCasts, diedAt, castTimes: (CONS && CONS.castTimes) || {} };
 }
 
 function activity(times, start, end) {
@@ -351,9 +359,15 @@ const overlap = (iv, win) => { let t = 0; for (const [a, b] of iv) for (const [c
 // Sunder Armor; in future Sunder and Expose Armor may both apply "Sundered Armor"
 const SUNDER = new Set(['Sunder Armor', 'Sundered Armor']);
 // debuffs that do the same job count together (time with any of them on the boss)
-const DEBUFF_GROUP = { 'Curse of Recklessness': 'Minor Armor Reduction', 'Faerie Fire': 'Minor Armor Reduction', 'Faerie Fire (Feral)': 'Minor Armor Reduction' };
+// raid buffs checked like debuffs: group name per aura name (Windfury Totem is counted from its casts, 5 min)
+const BUFF_GROUP = { 'Battle Shout': 'Battle Shout', 'Thorns': 'Thorns', 'Mark of the Wild': 'Mark of the Wild', 'Gift of the Wild': 'Mark of the Wild',
+  'Power Word: Fortitude': 'Power Word: Fortitude', 'Prayer of Fortitude': 'Power Word: Fortitude', 'Blessing of Might': 'Blessing of Might', 'Greater Blessing of Might': 'Blessing of Might',
+  'Blessing of Kings': 'Blessing of Kings', 'Greater Blessing of Kings': 'Blessing of Kings' };
+const BUFF_ORDER = ['Battle Shout', 'Windfury Totem', 'Thorns', 'Mark of the Wild', 'Power Word: Fortitude', 'Blessing of Kings', 'Blessing of Might'];
+const DEBUFF_GROUP = { 'Curse of Recklessness': 'Minor Armor Reduction', 'Faerie Fire': 'Minor Armor Reduction', 'Faerie Fire (Feral)': 'Minor Armor Reduction',
+  'Demoralizing Shout': 'Demoralizing Shout / Roar', 'Demoralizing Roar': 'Demoralizing Shout / Roar' };
 // debuffs only a tank puts on the boss he is tanking: on multi-boss fights they count only while a tank has that boss
-const TANK_ONLY = new Set(['Thunder Clap', 'Demoralizing Shout', 'Demoralizing Roar']);
+const TANK_ONLY = new Set(['Thunder Clap', 'Demoralizing Shout', 'Demoralizing Roar', 'Demoralizing Shout / Roar']);
 function uptimeW(debuffs, wins, ref, tankWins = null) {
   const per = new Map();
   for (const d of debuffs) { if (!wins.has(d[1])) continue; listOf(per, d[2]).push([...d.slice(0, 6), d[2]]); const g = DEBUFF_GROUP[d[2]]; if (g) listOf(per, g).push([d[0], d[1], g, d[3], d[4], d[5], d[2]]); }
@@ -457,7 +471,7 @@ function emitTk(out, pull, agg) {
 }
 function rowsOut(A, pulls) {
   const { players, castDur, castTimes } = A; const P = players; const nm = (g) => P.get(g).name;
-  const out = { pulls: [], perf: [], deaths: [], deathhits: [], taken: [], tank: [], debuffs: [], events: [], cc: [], flags: [] };
+  const out = { buffs: [], pulls: [], perf: [], deaths: [], deathhits: [], taken: [], tank: [], debuffs: [], events: [], cc: [], flags: [] };
   const NIGHT = 'night';
   for (const p of pulls) out.pulls.push({ pull: String(p.id), label: p.label + (p.kind === 'trash' ? '' : (p.kill ? ' – Kill' : ' – Wipe')), kind: p.kind, kill: p.kill,
     start: p.start, dur: p.dur, boss: p.boss || '', deaths: p.deaths.length, zone: p.zone, act: p.actDur ?? null, grp: !!BOSS_GROUP[p.boss], tt: p.tankTime != null ? Math.round(p.tankTime) : null, npcs: p.npcs ? [...p.npcs] : [] });
@@ -550,6 +564,33 @@ function rowsOut(A, pulls) {
   const tdur = new Map(pulls.map(p => [String(p.id), p.tankTime ?? p.actDur ?? p.dur])), btT = bossPulls.reduce((a, p) => a + (p.tankTime ?? p.actDur ?? p.dur), 0) || 1;
   for (const r of out.debuffs) if (bossIds.has(r.pull)) { const a = acc.get(r.debuff) || [0, 0, {}]; a[0] += r.up * (TANK_ONLY.has(r.debuff) ? tdur : durs).get(r.pull); a[1] += (r.full || 0) * durs.get(r.pull); for (const [pl, c] of r.by || []) a[2][pl] = (a[2][pl] || 0) + c; acc.set(r.debuff, a); }
   for (const [n, a] of acc) out.debuffs.push({ pull: NIGHT, debuff: n, up: Math.round(a[0] / (TANK_ONLY.has(n) ? btT : bt)), full: SUNDER.has(n) ? Math.round(a[1] / bt) : null, first: null, by: Object.entries(a[2]).sort((x, y) => y[1] - x[1]) });
+  // raid buffs: uptime on the players who got the buff in that pull (Thorns: on the tanks), until the player's death; Windfury Totem: 5 min per cast while its shaman lives
+  { // one interval list per player and group: union of the auras of that group (Mark and Gift of the Wild together)
+    const BI = new Map(); for (const [k, iv] of A.buffIv || []) { const [g, grp] = k.split('|'); const l = listOf(BI, g + '|' + grp); for (const x of iv) l.push(x.slice()); }
+    for (const [k, l] of BI) { l.sort((m, n) => m[0] - n[0]); const u = []; for (const [x, y] of l) { if (u.length && x <= u[u.length - 1][1]) u[u.length - 1][1] = Math.max(u[u.length - 1][1], y); else u.push([x, y]); } BI.set(k, u); }
+    const raidN = new Set(out.perf.filter(r => r.pull === NIGHT).map(r => r.player));
+    const died = A.diedAt || new Map(), byN = new Map(), acc = new Map();
+    const firstDeath = (g, a, b) => { const l = (died.get(g) || []).filter(x => x >= a && x <= b); return l.length ? Math.min(...l) : b; };
+    const tanks = new Map(); for (const r of out.perf) if (r.role === 'Tank') listOf(tanks, String(r.pull)).push(r.player);
+    for (const bp of bossPulls) { if (bp.dur < 20) continue; const a = bp.startT, b = bp.endT;
+      const res = new Map();
+      for (const [k, iv] of BI) { const [g, grp] = k.split('|'); if (!P.has(g) || !raidN.has(nm(g))) continue;
+        if (grp === 'Thorns' && !(tanks.get(String(bp.id)) || []).includes(nm(g))) continue;
+        const end = firstDeath(g, a, b), on = overlap(iv, [[a, end]]); if (on <= 0 && grp !== 'Thorns') continue;
+        const r = res.get(grp) || [0, 0]; r[0] += on; r[1] += end - a; res.set(grp, r); }
+      // tanks without any Thorns still count as eligible
+      if (BI.size) for (const tn of tanks.get(String(bp.id)) || []) { const g = [...P].find(([, v]) => v.name === tn); if (!g) continue; const k = g[0] + '|Thorns';
+        if (!BI.has(k) && [...BI.keys()].some(x => x.endsWith('|Thorns'))) { const r = res.get('Thorns') || [0, 0]; r[1] += firstDeath(g[0], a, b) - a; res.set('Thorns', r); } }
+      if (A.wfCasts && A.wfCasts.length) { const iv = A.wfCasts.map(([t, g]) => [t, Math.min(t + 300, ...(died.get(g) || []).filter(x => x > t))]);
+        // union of totem windows
+        const u = []; for (const [x, y] of iv.sort((m, n) => m[0] - n[0])) { if (u.length && x <= u[u.length - 1][1]) u[u.length - 1][1] = Math.max(u[u.length - 1][1], y); else u.push([x, y]); }
+        res.set('Windfury Totem', [overlap(u, [[a, b]]), b - a]); }
+      for (const [grp, [on, tot]] of res) { if (tot <= 0) continue; out.buffs.push({ pull: String(bp.id), buff: grp, up: Math.round(100 * on / tot) });
+        const c = acc.get(grp) || [0, 0]; c[0] += on; c[1] += tot; acc.set(grp, c); } }
+    for (const [grp, l] of A.buffBy || []) { const m = new Map(); for (const g of l) if (P.has(g) && raidN.has(nm(g))) m.set(nm(g), (m.get(nm(g)) || 0) + 1); byN.set(grp, m); }
+    if (A.wfCasts) { const m = new Map(); for (const [, g] of A.wfCasts) if (P.has(g) && raidN.has(nm(g))) m.set(nm(g), (m.get(nm(g)) || 0) + 1); byN.set('Windfury Totem', m); }
+    for (const [grp, [on, tot]] of acc) out.buffs.push({ pull: NIGHT, buff: grp, up: Math.round(100 * on / tot), by: [...(byN.get(grp) || [])].sort((x, y) => y[1] - x[1]) });
+    out.buffs.sort((x, y) => BUFF_ORDER.indexOf(x.buff) - BUFF_ORDER.indexOf(y.buff)); }
   const tk = new Map();
   for (const r of out.tank) if (bossIds.has(r.pull) && r.role === 'Tank') { const c = tk.get(r.player) || {}; for (const k of ['swings', 'hits', 'dodge', 'parry', 'miss', 'block', 'crush', 'melee', 'blocked', 'taken']) c[k] = (c[k] || 0) + r[k]; tk.set(r.player, c); }
   for (const [pl, c] of tk) out.tank.push({ pull: NIGHT, player: pl, role: 'Tank', ...c, avoid: c.swings ? Math.round(100 * (c.dodge + c.parry + c.miss) / c.swings) : 0, mitig: c.swings ? Math.round(100 * (c.dodge + c.parry + c.miss + c.block) / c.swings) : 0 });

@@ -203,3 +203,4 @@ button.ver{font-family:inherit;font-size:13px;cursor:pointer;background:none}
 .mesub{color:var(--muted);font-size:12.5px;margin:2px 0 0}ul.mesub{padding-left:18px;margin:0 0 4px}ul.mesub li{margin:0;list-style:circle}
 a.wcl{font-weight:700;text-decoration:none}a.wcl:hover{text-decoration:underline}
 a.wcl .tip{display:none}#rbtip .wtt{font-weight:600;margin-bottom:4px}#rbtip .wtg{display:grid;grid-template-columns:auto 3rem;gap:1px 14px;white-space:nowrap}#rbtip .wtg b{text-align:center;font-weight:700}#rbtip .wtsum{border-top:1px solid var(--line);padding-top:3px;margin-top:2px;font-weight:600}#rbtip .wtf{color:var(--muted);font-size:11px;margin-top:5px}#rbtip:has(.wtg){white-space:normal}
+.roleic{width:18px;height:18px;vertical-align:-4px}.rolec{text-align:center}
