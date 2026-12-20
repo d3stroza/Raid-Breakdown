@@ -92,7 +92,7 @@ function bossIds() { return new Set(S.D.pulls.filter(r => r.kind === 'boss').map
 // whole night or "kills only" selected; selBoss = the boss pulls of that selection
 const pullCls = () => { const o = $('pullsel').selectedOptions[0]; $('pullsel').className = o ? o.className : '';
   const seg = $('pullseg'); if (!seg) return; const has = (id) => S.D.pulls.some(p => p.pull === id);
-  seg.innerHTML = [[KILLS, 'Boss-Kills'], [NIGHT, 'Alle Boss-Pulls'], [WIPES, 'Nur Wipes'], [TRASH, 'Nur Trash']].filter(([id]) => has(id) || (id === KILLS && !has(KILLS))).map(([id, l]) => `<button class="segb${S.pull === (id === KILLS && !has(KILLS) ? NIGHT : id) ? ' on' : ''}" data-seg="${id === KILLS && !has(KILLS) ? NIGHT : id}">${l}</button>`).join(''); };
+  seg.innerHTML = [[KILLS, 'Nur Boss-Kills', 'k'], [NIGHT, 'Alle Boss-Pulls <span class="segw">inkl. Wipes</span>', 'a'], [WIPES, 'Nur Wipes', 'w'], [TRASH, 'Nur Trash', 't']].filter(([id]) => has(id) || (id === KILLS && !has(KILLS))).map(([id, l, c]) => `<button class="segb seg-${c}${S.pull === (id === KILLS && !has(KILLS) ? NIGHT : id) ? ' on' : ''}" data-seg="${id === KILLS && !has(KILLS) ? NIGHT : id}">${l}</button>`).join(''); };
 const allSel = () => S.pull === NIGHT || S.pull === KILLS || S.pull === WIPES || S.pull === TRASH;
 function selBoss() { if (S.pull === TRASH) return new Set(S.D.pulls.filter(r => r.kind === 'trash').map(r => r.pull)); return new Set(S.D.pulls.filter(r => r.kind === 'boss' && (S.pull === KILLS ? r.kill : S.pull === WIPES ? !r.kill : true)).map(r => r.pull)); }
 const inPullEv = (r) => allSel() ? selBoss().has(r.pull) : r.pull === S.pull;
