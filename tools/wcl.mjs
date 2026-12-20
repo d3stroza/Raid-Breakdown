@@ -1,0 +1,52 @@
+// Fetches Warcraft Logs parses for every raid in raids/index.json and writes data/wcl/<raid file>.
+// Needs the GitHub secrets WCL_CLIENT_ID and WCL_CLIENT_SECRET (never stored in the repo).
+// data/wcl-config.json: host, guild, known report codes per raid file. Missing codes are searched in the guild's reports by date and zone.
+import fs from 'node:fs';
+import path from 'node:path';
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const CFG_F = path.join(ROOT, 'data/wcl-config.json');
+const cfg = JSON.parse(fs.readFileSync(CFG_F, 'utf8'));
+const { WCL_CLIENT_ID: ID, WCL_CLIENT_SECRET: SECRET } = process.env;
+if (!ID || !SECRET) { console.log('WCL_CLIENT_ID / WCL_CLIENT_SECRET fehlen, nichts zu tun.'); process.exit(0); }
+
+const tok = await (await fetch('https://www.warcraftlogs.com/oauth/token', { method: 'POST',
+  headers: { Authorization: 'Basic ' + Buffer.from(ID + ':' + SECRET).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' },
+  body: 'grant_type=client_credentials' })).json();
+if (!tok.access_token) { console.error('Kein Token von Warcraft Logs:', JSON.stringify(tok).slice(0, 200)); process.exit(1); }
+const gql = async (query, variables = {}) => {
+  const r = await fetch(cfg.host + '/api/v2/client', { method: 'POST', headers: { Authorization: 'Bearer ' + tok.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }) });
+  const j = await r.json(); if (j.errors) throw new Error(JSON.stringify(j.errors).slice(0, 300)); return j.data;
+};
+
+// learn the guild's server slug and region from a known report
+if (!cfg.server) for (const code of [...(cfg.seed || []), ...Object.values(cfg.reports || {})]) {
+  const d = await gql('query($c:String){reportData{report(code:$c){guild{id name server{slug region{slug}}}}}}', { c: code });
+  const g = d.reportData.report && d.reportData.report.guild; if (g) { cfg.guildId = g.id; cfg.server = g.server.slug; cfg.region = g.server.region.slug; break; }
+}
+
+const raids = JSON.parse(fs.readFileSync(path.join(ROOT, 'raids/index.json'), 'utf8'));
+const berlinDay = (ms) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+fs.mkdirSync(path.join(ROOT, 'data/wcl'), { recursive: true });
+for (const file of raids) {
+  const m = file.match(/^raid-(\d{4}-\d\d-\d\d)-(.*)\.json$/); if (!m) continue;
+  const [, day, zone] = m; let code = (cfg.reports || {})[file];
+  if (!code && cfg.guildId) { // search the guild's reports of that day (evening raids can run past midnight)
+    const t0 = Date.parse(day + 'T00:00:00Z') - 864e5, t1 = t0 + 3 * 864e5;
+    const d = await gql('query($g:Int,$s:Float,$e:Float){reportData{reports(guildID:$g,startTime:$s,endTime:$e,limit:50){data{code title startTime zone{name}}}}}', { g: cfg.guildId, s: t0, e: t1 });
+    const word = zone.split('-')[0].toLowerCase();
+    const hit = d.reportData.reports.data.filter(r => berlinDay(r.startTime) === day && ((r.zone && r.zone.name.toLowerCase().includes(word)) || r.title.toLowerCase().includes(word)))[0];
+    if (hit) { code = hit.code; (cfg.reports = cfg.reports || {})[file] = code; }
+  }
+  if (!code) { console.log(file, ': kein Report gefunden'); continue; }
+  const d = await gql('query($c:String){reportData{report(code:$c){startTime fights(killType:Encounters){id name kill} rankings(compare:Parses)}}}', { c: code });
+  const rep = d.reportData.report; const rk = (rep.rankings && rep.rankings.data) || [];
+  const players = {};
+  for (const f of rk) { const boss = (f.encounter && f.encounter.name) || '';
+    for (const role of ['tanks', 'healers', 'dps']) for (const c of ((f.roles || {})[role] || {}).characters || []) {
+      if (c.rankPercent == null) continue; const p = players[c.name] || (players[c.name] = { id: c.id, fights: [] });
+      p.fights.push([boss, Math.round(c.rankPercent), f.fightID, role === 'healers' ? 'hps' : 'dps']); } }
+  for (const p of Object.values(players)) p.avg = Math.round(p.fights.reduce((a, x) => a + x[1], 0) / p.fights.length);
+  fs.writeFileSync(path.join(ROOT, 'data/wcl', file), JSON.stringify({ host: cfg.host, code, players, fetched: new Date().toISOString() }));
+  console.log(file, code, Object.keys(players).length, 'Spieler');
+}
+fs.writeFileSync(CFG_F, JSON.stringify(cfg, null, 1) + '\n');

@@ -24,7 +24,7 @@ async function wh(kind, id) {
 async function pool(items, n, fn) { const out = []; let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } })); return out; }
 
 function run(file) {
-  S.file = file;
+  S.file = file; S.wcl = null;
   $('err').hidden = true; $('progress').hidden = false;
   const w = new Worker('parser.js');
   const status = (t, p) => { $('ptext').textContent = t; $('bar').style.width = Math.round(100 * p) + '%'; };
@@ -57,6 +57,7 @@ async function listRaids() {
 async function openRaid(name, st) {
   $('submitbtn').hidden = true; S.file = null;
   $('raidlist').classList.add('busy');
+  S.wcl = null; try { S.wcl = await fetchJson('data/wcl/' + encodeURIComponent(name) + '?x=' + Date.now()); } catch (e) {}
   try { S.D = await fetchJson('raids/' + encodeURIComponent(name)); S.own = false; S.raid = name; start(st); }
   catch (e) { $('err').textContent = 'Der Raid konnte nicht geladen werden.'; $('err').hidden = false; }
   $('raidlist').classList.remove('busy');
@@ -299,15 +300,30 @@ document.addEventListener('click', (e) => {
   if (o) { S.me = o.dataset.me; try { localStorage.setItem('rb-me', S.me); } catch (x) {} drawMe(); return; }
   if (box && !box.hidden && !e.target.closest('.mepick')) box.hidden = true;
 });
+// Warcraft Logs parses (data/wcl/<raid>, filled by a GitHub Action): average over the boss kills, or the parse of the chosen pull
+const WCL_COL = (v) => v >= 100 ? '#e5cc80' : v >= 99 ? '#e268a8' : v >= 95 ? '#ff8000' : v >= 75 ? '#a335ee' : v >= 50 ? '#0070ff' : v >= 25 ? '#1eff00' : '#666666';
+function wclOf(player) {
+  const p = S.wcl && S.wcl.players[player]; if (!p || !p.fights.length) return null;
+  if (S.pull !== NIGHT) { const pl = S.D.pulls.find(x => x.pull === S.pull), boss = pl && pl.label.replace(/ #\d+.*$/, ''), f = pl && pl.kill && p.fights.find(x => x[0] === boss);
+    return f ? { v: f[1], fights: [f], id: p.id } : null; }
+  return { v: p.avg, fights: p.fights, id: p.id };
+}
+function wclCell(player) {
+  const w = wclOf(player); if (!w) return '<td class="n muted">–</td>';
+  const tip = (S.pull === NIGHT ? `Ø Parse über ${w.fights.length} Boss-Kill${w.fights.length === 1 ? '' : 's'}:\n` : 'Parse:\n') + w.fights.map(f => `${f[0]}: ${f[1]}`).join('\n') + '\nKlick: bei Warcraft Logs öffnen';
+  const fight = w.fights.length === 1 ? `&fight=${w.fights[0][2]}` : '';
+  const url = `${S.wcl.host}/reports/${encodeURIComponent(S.wcl.code)}#${fight ? fight.slice(1) + '&' : ''}source=${w.id}`;
+  return `<td class="n"><a class="wcl" href="${esc(url)}" target="_blank" rel="noopener" style="color:${WCL_COL(w.v)}" data-tip="${esc(tip)}">${w.v}</a></td>`;
+}
 DRAW.overview = () => {
   drawMe();
   const order = { Tank: 0, DPS: 1, Healer: 2 };
-  const rows = sorted('ov', S.D.perf.filter(inPull), (a, b) => order[a.role] - order[b.role] || (b.dps + b.hps) - (a.dps + a.hps));
+  const rows = sorted('ov', S.D.perf.filter(inPull).map(r => ({ ...r, wcl: wclOf(r.player) ? wclOf(r.player).v : -1 })), (a, b) => order[a.role] - order[b.role] || (b.dps + b.hps) - (a.dps + a.hps));
   const maxd = Math.max(1, ...rows.map(r => r.dps)), maxh = Math.max(1, ...rows.map(r => r.hps));
   const bar = (v, m, c) => `<td class="n barcell"><span>${fmt(v)}</span><div class="bartrack"><div class="barfill" style="width:${Math.max(0, Math.min(100, 100 * v / m))}%;background:${c}"></div></div></td>`;
-  $('t_overview').innerHTML = head('ov', [['Spieler', 'player'], ['Klasse', 'cls'], ['Spec', 'spec'], ['Rolle', 'role'], ['DPS', 'dps', 1], ['HPS', 'hps', 1], ['Taken', 'taken', 1], ['Activity', 'act', 1], ['Tode', 'deaths', 1], ['Potions', 'pots', 1], ['CDs', 'cds', 1], ['Interrupts & Stuns', 'cc', 1], ['Dispels', 'disp', 1], ...(isOffi() ? [['Auffälligkeiten', null]] : [])]) + '<tbody>' +
+  $('t_overview').innerHTML = head('ov', [['Spieler', 'player'], ['Klasse', 'cls'], ['Spec', 'spec'], ['Rolle', 'role'], ['DPS', 'dps', 1], ['HPS', 'hps', 1], ...(S.wcl ? [['WCL', 'wcl', 1]] : []), ['Taken', 'taken', 1], ['Activity', 'act', 1], ['Tode', 'deaths', 1], ['Potions', 'pots', 1], ['CDs', 'cds', 1], ['Interrupts & Stuns', 'cc', 1], ['Dispels', 'disp', 1], ...(isOffi() ? [['Auffälligkeiten', null]] : [])]) + '<tbody>' +
     rows.map(r => prow(r.player) + `<td>${esc(r.player)}</td><td class="muted">${r.cls ? r.cls[0] + r.cls.slice(1).toLowerCase() : ''}</td><td class="muted">${esc(r.spec)}</td><td>${r.role}</td>` +
-      bar(r.dps, maxd, clsOf(r.player) || '#c9a25d') + bar(r.hps, maxh, clsOf(r.player) || '#5fbf6a') + `<td class="n"><button class="cnt" data-go="damage" data-player="${esc(r.player)}" title="Zu Damage Taken">${fmt(r.taken)}</button></td><td class="n ${r.act < 60 ? 'bad' : r.act < 75 ? 'warn' : ''}">${r.act} %</td>` +
+      bar(r.dps, maxd, clsOf(r.player) || '#c9a25d') + bar(r.hps, maxh, clsOf(r.player) || '#5fbf6a') + (S.wcl ? wclCell(r.player) : '') + `<td class="n"><button class="cnt" data-go="damage" data-player="${esc(r.player)}" title="Zu Damage Taken">${fmt(r.taken)}</button></td><td class="n ${r.act < 60 ? 'bad' : r.act < 75 ? 'warn' : ''}">${r.act} %</td>` +
       `<td class="n">${r.deaths ? `<button class="cnt bad" data-go="deaths" data-dp="${esc(r.player)}">${r.deaths}</button>` : '0'}</td><td class="n">${r.pots ? `<button class="cnt" data-go="cooldowns" data-player="${esc(r.player)}" data-cdg="__pot" title="Zu Potions & Cooldowns">${r.pots}</button>` : '<span class="muted">0</span>'}</td><td class="n">${r.cds ? `<button class="cnt" data-go="cooldowns" data-player="${esc(r.player)}" data-cdg="__cd" title="Zu Potions & Cooldowns">${r.cds}</button>` : '<span class="muted">0</span>'}</td>` +
       `<td class="n">${r.cc || ccLate(r.player) ? ccIcons(r) : '<span class="muted">0</span>'}</td><td class="n">${r.disp}</td>${isOffi() ? `<td class="chips">${flagChips(r.player)}</td>` : ''}</tr>`).join('') + '</tbody>';
 };

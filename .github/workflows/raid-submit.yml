@@ -38,13 +38,19 @@ jobs:
           gh release view logs >/dev/null 2>&1 || gh release create logs --title "Combat Logs" --notes "Eingereichte Combat Logs (gzip), für Neuauswertungen."
           cp /tmp/log.gz "/tmp/$LOGNAME"
           gh release upload logs "/tmp/$LOGNAME" --clobber
+      - name: Warcraft Logs Parses
+        continue-on-error: true
+        env:
+          WCL_CLIENT_ID: ${{ secrets.WCL_CLIENT_ID }}
+          WCL_CLIENT_SECRET: ${{ secrets.WCL_CLIENT_SECRET }}
+        run: node tools/wcl.mjs
       - name: Offi-Ecke aktualisieren
         env:
           OFFI_PASSWORD: ${{ secrets.OFFI_PASSWORD }}
         run: node tools/offi-build.mjs
       - name: Commit
         run: |
-          git add raids offi
+          git add -A raids offi data
           git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -m "Raid eingereicht: #${{ github.event.issue.number }}"
           git pull --rebase origin main
           git push

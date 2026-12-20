@@ -1,0 +1,30 @@
+name: Warcraft Logs Parses
+on:
+  push:
+    branches: [main]
+    paths: ['raids/index.json', 'data/wcl-config.json', 'tools/wcl.mjs']
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: offi
+jobs:
+  wcl:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Parses holen
+        env:
+          WCL_CLIENT_ID: ${{ secrets.WCL_CLIENT_ID }}
+          WCL_CLIENT_SECRET: ${{ secrets.WCL_CLIENT_SECRET }}
+        run: node tools/wcl.mjs
+      - name: Commit
+        run: |
+          git add -A data
+          if git diff --cached --quiet; then echo "nichts zu tun"; exit 0; fi
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -m "Warcraft Logs Parses aktualisiert"
+          git pull --rebase origin main
+          git push

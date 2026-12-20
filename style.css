@@ -201,3 +201,4 @@ body:not(.offi) .offionly{display:none}
 button.ver{font-family:inherit;font-size:13px;cursor:pointer;background:none}
 #offibar .ver{border-color:var(--ok);color:var(--ok)}
 .mesub{color:var(--muted);font-size:12.5px;margin:2px 0 0}ul.mesub{padding-left:18px;margin:0 0 4px}ul.mesub li{margin:0;list-style:circle}
+a.wcl{font-weight:700;text-decoration:none}a.wcl:hover{text-decoration:underline}
