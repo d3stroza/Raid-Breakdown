@@ -97,7 +97,7 @@ const clock = (t) => { const d = new Date(t * 1000); return d.toISOString().slic
 function newSeg(kind, name, start) {
   return { kind, name, start, end: start, lastev: start, kill: null, dmg: new Map(), heal: new Map(), taken: new Map(), takenAb: new Map(), takenPrim: new Map(), abSrc: new Map(),
     npcTaken: new Map(), npcNames: new Map(), deaths: [], casts: new Map(), active: new Map(), swing: new Map(), blocked: new Map(), meleeTaken: new Map(),
-    interrupts: new Map(), dispels: new Map(), cc: [], kicks: [], kickCasts: [], mana: new Map(), auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), recentHeal: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [], npcs: new Set() };
+    interrupts: new Map(), dispels: new Map(), cc: [], kicks: [], kickCasts: [], mana: new Map(), auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), recentHeal: new Map(), manaEv: [], diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [], npcs: new Set() };
 }
 const inc = (m, k, v = 1) => m.set(k, (m.get(k) || 0) + v);
 const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } return l; };
@@ -197,6 +197,9 @@ function analyse(text, progress, CONS) {
     if (ev.startsWith('SPELL_') && p[12] && isP(p[12]) && p[25] && !isNaN(+p[25])) lastPos.set(p[12], [t, +p[25], +p[26]]);
     // raid buffs on players: on/off intervals per player and buff group, who applied them; Windfury Totem by its casts
     if (t0 == null) t0 = t;
+    // mana sources for the mana chart: Innervate / Mana Tide received, runes and mana potions used
+    if (cur && isP(dst) && (p[10] === 'Innervate' || p[10] === 'Mana Tide Totem' || p[10] === 'Mana Tide') && ev === 'SPELL_AURA_APPLIED') cur.manaEv.push([t, dst, p[10], isP(src) ? src : (owner.get(src) || '')]);
+    if (cur && isP(src) && ev === 'SPELL_CAST_SUCCESS' && (p[10] === 'Demonic Rune' || p[10] === 'Dark Rune' || /Mana Potion|^Restore Mana$/.test(p[10]))) cur.manaEv.push([t, src, p[10], '']);
     if (TRACK_DEBUFFS.has(p[10]) && p[12] === 'DEBUFF' && !isP(dst) && ev.startsWith('SPELL_AURA_')) { const k = dst + '|' + p[10];
       if (ev === 'SPELL_AURA_REMOVED') dbState.delete(k);
       else { const o = dbState.get(k) || [1, null]; if (/^\d+$/.test(p[13] || '') && ev.endsWith('_DOSE')) o[0] = +p[13]; if (ev === 'SPELL_AURA_APPLIED') o[0] = 1; const w = isP(src) ? src : (owner.get(src) || null); if (w) o[1] = w; dbState.set(k, o); } }
@@ -463,7 +466,7 @@ function build(A) {
         const act = [...wins.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0);
         const sum = (m) => [...m.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0); const tw = new Map(); for (const [g, ts] of s.tankSw) { const w = presence(ts, s.end).map(([a, b]) => [Math.max(a - 2, s.start), b]); if (w.length) tw.set(g, w); }
         return { tankTime: sum(tw), debuffs: wins.size ? uptimeW(s.debuffs, wins, s.start, tw) : {}, actDur: Math.round(act * 10) / 10, boss: s.name }; })() : {}),
-      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), kicks: s.kicks, kickCasts: s.kickCasts, mana: s.mana, active: s.active, gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
+      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), kicks: s.kicks, kickCasts: s.kickCasts, mana: s.mana, active: s.active, manaEv: s.manaEv, gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
   }
   // specs
   for (const [g, v] of players) {
@@ -587,7 +590,8 @@ function rowsOut(A, pulls) {
       for (const [g, sm] of bp.mana || []) { if (!P.has(g) || !raidN.has(nm(g))) continue; const l = sm.filter(x => x[0] >= a - 1 && x[0] <= b).sort((m, n) => m[0] - n[0]); if (l.length < 3) continue;
         const d = (died.get(g) || []).find(x => x >= a && x <= b), v = []; let i = 0, cur = l[0][1];
         for (let t = a; t <= b + 0.01; t += 5) { if (d != null && t > d) { v.push(null); continue; } while (i < l.length && l[i][0] <= t) cur = l[i++][1]; v.push(cur); }
-        out.manaSeries.push({ pull: String(bp.id), player: nm(g), v }); } } }
+        const marks = (bp.manaEv || []).filter(x => x[1] === g).map(x => [Math.round((x[0] - a) * 10) / 10, x[2], x[3] && P.has(x[3]) ? nm(x[3]) : '']);
+        out.manaSeries.push({ pull: String(bp.id), player: nm(g), v, marks }); } } }
   // raid buffs: uptime on the players who got the buff in that pull (Thorns: on the tanks), until the player's death; Windfury Totem: 5 min per cast while its shaman lives
   { // one interval list per player and group: union of the auras of that group (Mark and Gift of the Wild together)
     const BI = new Map(); for (const [k, iv] of A.buffIv || []) { const [g, grp] = k.split('|'); const l = listOf(BI, g + '|' + grp); for (const x of iv) l.push(x.slice()); }
