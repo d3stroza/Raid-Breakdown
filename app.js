@@ -103,6 +103,11 @@ function head(name, cols) { // cols: [label, field|null, numeric]
   const st = S.sort[name] || {};
   return '<thead><tr>' + cols.map(([l, f, n]) => `<th class="${n ? 'n' : ''}${f ? '' : ' nosort'}${f && st.field === f ? ' sorted' : ''}" ${f ? `data-sort="${name}" data-field="${f}" data-num="${n ? 1 : 0}"` : ''} ${f && st.field === f ? `aria-sort="${st.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${l}</th>`).join('') + '</tr></thead>';
 }
+// class cooldowns in the Potions & Cooldowns table: offensive, defensive, utility (everything else counts as offensive)
+const CD_CAT = Object.fromEntries([
+  ...['Shield Wall', 'Last Stand', "Templar's Bulwark", 'Divine Shield', 'Divine Protection', 'Ice Block', 'Evasion', 'Frenzied Regeneration', 'Retaliation'].map(x => [x, 'CdDef']),
+  ...['Innervate', 'Mana Tide Totem', 'Evocation', 'Blessing of Protection', 'Rebirth', 'Power Infusion', 'Divine Favor', "Nature's Swiftness", 'Inner Focus', 'Tranquility',
+    'Death Coil', 'Lay on Hands', 'Insight', 'Reincarnation'].map(x => [x, 'CdUtil'])]);
 function cost(player, grp) { return S.D.costs.find(x => x.pull === S.pull && x.player === player && x.grp === grp) || { gold: 0, detail: '' }; }
 const goldCell = (c, cls = '') => c.gold ? `<td class="n gold ${cls}" title="${esc(c.detail.split(' · ').join('\n'))}"><span class="coin"></span>${fmt(Math.round(c.gold))} g</td>` : `<td class="n muted ${cls}">·</td>`;
 const sec = (t) => t < 0 ? `<span class="pre">Pre-Pull ${fmt(t)} s</span>` : fmt(t);
@@ -391,14 +396,14 @@ DRAW.consumables = () => {
 };
 const TOTALS = { 'Σ Potions': 'Potion', 'Σ Runes & Healthstone': 'Rune' };
 DRAW.cooldowns = () => {
-  const ev = S.D.events.filter(inPullEv), kindOf = new Map(S.D.events.map(e => [e.spell, e.kind])); for (const [k, v] of Object.entries(TOTALS)) kindOf.set(k, v);
+  const ev = S.D.events.filter(inPullEv).filter(e => e.spell !== 'Holy Power'), kindOf = new Map(S.D.events.map(e => [e.spell, e.kind === 'Cooldown' ? CD_CAT[e.spell] || 'CdOff' : e.kind])); for (const [k, v] of Object.entries(TOTALS)) kindOf.set(k, v);
   const by = new Map();
   for (const e of ev) { const r = by.get(e.player) || { player: e.player }; r[e.spell] = (r[e.spell] || 0) + 1;
     if (e.kind === 'Potion') r['Σ Potions'] = (r['Σ Potions'] || 0) + 1; if (e.kind === 'Rune') r['Σ Runes & Healthstone'] = (r['Σ Runes & Healthstone'] || 0) + 1; by.set(e.player, r); }
   const tot = new Map(); for (const r of by.values()) for (const k of Object.keys(r)) if (k !== 'player') tot.set(k, (tot.get(k) || 0) + r[k]);
-  const order = { Potion: 0, Rune: 1, Other: 2, Engineering: 3, Racial: 4, Trinket: 5, Cooldown: 6 };
+  const order = { Potion: 0, Rune: 1, Other: 2, Engineering: 3, Racial: 4, Trinket: 5, CdOff: 6, CdDef: 7, CdUtil: 8 };
   const cols = [...tot.keys()].sort((a, b) => (order[kindOf.get(a)] ?? 9) - (order[kindOf.get(b)] ?? 9) || (TOTALS[a] ? 1 : 0) - (TOTALS[b] ? 1 : 0) || tot.get(b) - tot.get(a));
-  const names = { Potion: 'Potions (geteilter CD)', Rune: 'Runes & Healthstone (geteilter CD)', Other: 'Other', Engineering: 'Engineering', Racial: 'Racials', Trinket: 'Trinkets', Cooldown: 'Cooldowns' };
+  const names = { Potion: 'Potions (geteilter CD)', Rune: 'Runes & Healthstone (geteilter CD)', Other: 'Other', Engineering: 'Engineering', Racial: 'Racials', Trinket: 'Trinkets', CdOff: 'Offensive Cooldowns', CdDef: 'Defensive Cooldowns', CdUtil: 'Utility Cooldowns' };
   const rows = sorted('cd', [...by.values()].map(r => { const o = { ...r, cost: cost(r.player, 'pot').gold }; for (const c of cols) { o[c] = o[c] || 0; if (!TOTALS[c]) { const g = '__g:' + kindOf.get(c); o[g] = (o[g] || 0) + o[c]; } } return o; }), (a, b) => a.player.localeCompare(b.player));
   for (const p of S.D.perf.filter(r => r.pull === NIGHT)) if (!by.has(p.player) && S.pull === NIGHT) { /* nobody without uses is listed */ }
   const st = S.sort.cd || {}, sf = st.field;

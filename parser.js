@@ -27,10 +27,10 @@ const SPEC_SIG = {
 };
 const HEAL_SPECS = new Set(['Restoration','Holy','Discipline']), TANK_SPECS = new Set(['Protection','Feral']);
 const BIG_CDS = new Set(['Blood Fury','Berserking','Stoneform','Perception','Analyzing Weaknesses','Lightning Mastery',"Nature's Swiftness",'Serenity',
-  'Cold Blood','Innervate','Death Wish','Amplify Curse','Divine Favor','Divine Shield','Blade Flurry','Adrenaline Rush','Holy Power','Rage of the Farseer',
+  'Cold Blood','Innervate','Death Wish','Amplify Curse','Divine Favor','Divine Shield','Blade Flurry','Adrenaline Rush','Rage of the Farseer',
   'Mana Tide Totem','Blessing of Protection','Death Coil','Rapid Fire','Evasion','Arcane Power','Combustion','Insight','Last Stand','Presence of Mind',
   'Shield Wall',"Templar's Bulwark",'Evocation','Lay on Hands','Rebirth','Recklessness','Retaliation','Premeditation','Frenzied Regeneration',
-  'Tranquility','Elemental Mastery','Bestial Wrath','Readiness','Power Infusion','Inner Focus','Ice Block','Icy Veins','Divine Protection']);
+  'Tranquility','Reincarnation','Elemental Mastery','Bestial Wrath','Readiness','Power Infusion','Inner Focus','Ice Block','Icy Veins','Divine Protection']);
 const RACIALS = new Set(['Blood Fury','Berserking','Stoneform','Perception','Shadowmeld','Escape Artist','Cannibalize']);
 const DROP = new Set(['Will of the Forsaken','War Stomp','Vanish','Evasion']);
 const POTION_RE = /^(?!Create ).*(?:Potion|^Restore Mana$|Stoneshield|Mighty Rage|Great Rage|^Rage$|Invulnerability|Free Action|Living Action|Healthstone|Demonic Rune|Dark Rune|Restore Energy|Purging|Nightmare)/;
@@ -643,7 +643,7 @@ function rowsOut(A, pulls) {
   const possibleFor = (pl, sp) => { const items = A.trinketItem && A.trinketItem.get(sp); if (!items) return possible(cd[sp]); const g = gOf.get(pl);
     const ws = bossPulls.filter(p => { const gl = p.gear.get(g); if (!gl) return true; return [gl[12], gl[13]].some(x => x && items.has(x[0])); }).map(p => [p.startT, p.endT]);
     let n = 0, ready = -1e18; for (const [s0, e0] of ws) while (ready <= e0) { const use = Math.max(ready, s0); n++; ready = use + cd[sp]; } return n; };
-  for (const [k, n] of [...used].sort()) { const [pl, sp] = k.split('|'); if (!thr.has(sp)) continue; const ps = possibleFor(pl, sp);
+  for (const [k, n] of [...used].sort()) { const [pl, sp] = k.split('|'); if (!thr.has(sp) || sp === 'Reincarnation') continue; const ps = possibleFor(pl, sp);
     if (ps) (out.cdUse = out.cdUse || []).push({ player: pl, spell: sp, n, possible: ps });
     if (ps && n / ps < 0.6) out.flags.push({ player: pl, area: 'cd', item: sp, text: `${sp}: ${n} von möglichen ${ps} Nutzungen auf Boss-Pulls` }); }
   const nboss = bossPulls.length;
