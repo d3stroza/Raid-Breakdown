@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const CLS = { WARRIOR: '#C69B6D', PALADIN: '#F48CBA', HUNTER: '#AAD372', ROGUE: '#FFF468', PRIEST: '#FFFFFF', SHAMAN: '#0070DD', MAGE: '#3FC7EB', WARLOCK: '#8788EE', DRUID: '#FF7C0A' };
 const PRETTY_BACK = { 'Mana Potion': 'Restore Mana', 'Thistle Tea': 'Restore Energy', 'Limited Invulnerability Potion': 'Invulnerability',
   'Greater Stoneshield Potion': 'Greater Stoneshield', 'Mighty Rage Potion': 'Mighty Rage', 'Great Rage Potion': 'Great Rage' };
-const NIGHT = 'night', KILLS = 'kills', WIPES = 'wipes';
+const NIGHT = 'night', KILLS = 'kills', WIPES = 'wipes', TRASH = 'trash';
 const S = { D: null, pull: NIGHT, sort: {}, cdp: null, cds: null, ccp: null, dp: '', open: new Set(), gp: null, gear: null, data: {} };
 const fmt = (n) => (n == null || n === '') ? '' : Number(n).toLocaleString('de-DE');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -92,9 +92,9 @@ function bossIds() { return new Set(S.D.pulls.filter(r => r.kind === 'boss').map
 // whole night or "kills only" selected; selBoss = the boss pulls of that selection
 const pullCls = () => { const o = $('pullsel').selectedOptions[0]; $('pullsel').className = o ? o.className : '';
   const seg = $('pullseg'); if (!seg) return; const has = (id) => S.D.pulls.some(p => p.pull === id);
-  seg.innerHTML = [[NIGHT, 'Alle Boss-Pulls'], [KILLS, 'Nur Kills'], [WIPES, 'Nur Wipes']].filter(([id]) => has(id)).map(([id, l]) => `<button class="segb${S.pull === id ? ' on' : ''}" data-seg="${id}">${l}</button>`).join(''); };
-const allSel = () => S.pull === NIGHT || S.pull === KILLS || S.pull === WIPES;
-function selBoss() { return new Set(S.D.pulls.filter(r => r.kind === 'boss' && (S.pull === KILLS ? r.kill : S.pull === WIPES ? !r.kill : true)).map(r => r.pull)); }
+  seg.innerHTML = [[KILLS, 'Boss-Kills'], [NIGHT, 'Alle Boss-Pulls'], [WIPES, 'Nur Wipes'], [TRASH, 'Nur Trash']].filter(([id]) => has(id) || (id === KILLS && !has(KILLS))).map(([id, l]) => `<button class="segb${S.pull === (id === KILLS && !has(KILLS) ? NIGHT : id) ? ' on' : ''}" data-seg="${id === KILLS && !has(KILLS) ? NIGHT : id}">${l}</button>`).join(''); };
+const allSel = () => S.pull === NIGHT || S.pull === KILLS || S.pull === WIPES || S.pull === TRASH;
+function selBoss() { if (S.pull === TRASH) return new Set(S.D.pulls.filter(r => r.kind === 'trash').map(r => r.pull)); return new Set(S.D.pulls.filter(r => r.kind === 'boss' && (S.pull === KILLS ? r.kill : S.pull === WIPES ? !r.kill : true)).map(r => r.pull)); }
 const inPullEv = (r) => allSel() ? selBoss().has(r.pull) : r.pull === S.pull;
 const pullLabel = (id) => (S.D.pulls.find(r => r.pull === id) || {}).label || id;
 function flags(player, area) { return S.D.flags.filter(f => f.player === player && f.area === area); }
@@ -299,7 +299,7 @@ function mePicker(names, me) {
 }
 function drawMe() {
   const names = S.D.perf.filter(r => r.pull === NIGHT).map(r => r.player).sort((a, b) => a.localeCompare(b));
-  let me = S.me; if (me == null) { try { me = localStorage.getItem('rb-me') || ''; } catch (e) { me = ''; } }
+  let me = S.me || '';
   if (!names.includes(me)) me = ''; S.me = me;
   $('mesel').innerHTML = mePicker(names, me);
   if (!me) { $('melist').innerHTML = '<span class="muted">Wähl deinen Namen, dann steht hier, was an diesem Abend gut lief und wo noch Potential liegt.</span>'; return; }
@@ -315,7 +315,7 @@ document.addEventListener('click', (e) => { const sg = e.target.closest('[data-s
 document.addEventListener('click', (e) => {
   const b = e.target.closest('#mebtn'), o = e.target.closest('[data-me]'), box = $('melistbox');
   if (b) { box.hidden = !box.hidden; b.setAttribute('aria-expanded', String(!box.hidden)); return; }
-  if (o) { S.me = o.dataset.me; try { localStorage.setItem('rb-me', S.me); } catch (x) {} drawMe(); return; }
+  if (o) { S.me = o.dataset.me; drawMe(); return; }
   if (box && !box.hidden && !e.target.closest('.mepick')) box.hidden = true;
 });
 // Warcraft Logs parses (data/wcl/<raid>, filled by a GitHub Action): average over the boss kills, or the parse of the chosen pull
@@ -985,7 +985,7 @@ async function draw() {
   const p = S.D.pulls.find(r => r.pull === S.pull);
   if (p) { const m = Math.floor(p.dur / 60), s = Math.round(p.dur % 60); $('pullinfo').textContent = (p.kind === 'night' ? 'Boss-Kampfzeit ' : 'Dauer ') + m + ':' + String(s).padStart(2, '0') + ' min · ' + p.deaths + ' Tode' + (p.boss ? ' · Haupt-Gegner: ' + p.boss : ''); }
   await DRAW[tab]();
-  if (!S.own && S.raid) { const q = new URLSearchParams({ raid: S.raid, tab }); if (S.pull !== NIGHT) q.set('pull', S.pull); if (S.hl) q.set('p', S.hl); history.replaceState(null, '', '#' + q); }
+  if (!S.own && S.raid) { const q = new URLSearchParams({ raid: S.raid, tab }); if (S.pull !== (S.D.pulls.some(r => r.pull === KILLS) ? KILLS : NIGHT)) q.set('pull', S.pull); if (S.hl) q.set('p', S.hl); history.replaceState(null, '', '#' + q); }
   markSorted(); refreshTips(); hideMarks();
   if (S.flash) { S.flash = false; const r = document.querySelector('main section:not([hidden]) tr.hl'); if (r) { r.scrollIntoView({ block: 'center', behavior: 'smooth' }); for (const x of document.querySelectorAll('main section:not([hidden]) tr.hl')) { x.classList.add('flash'); setTimeout(() => x.classList.remove('flash'), 1600); } } }
 }
@@ -995,7 +995,7 @@ function start(st) {
   const nf = S.D.perf.filter(r => r.pull === NIGHT);
   $('summary').textContent = `${zones || 'Raid'}: ${bp.length} Boss-Pulls, ${bp.filter(r => r.kill).length} Kills, ${bp.filter(r => !r.kill).length} Wipes, ${bp.reduce((a, r) => a + r.deaths, 0)} Tode. Mit Flask auf allen Boss-Pulls: ${nf.filter(r => r.flaskpct === 100).length} von ${nf.length} Spielern.`;
   $('pullsel').innerHTML = S.D.pulls.map(r => `<option value="${r.pull}" class="${r.kind === 'trash' ? 'ptrash' : r.kind === 'night' ? 'pnight' : r.kill ? 'pkill' : 'pwipe'}">${esc((r.kind === 'trash' ? 'Trash: ' : '') + r.label + (r.kind === 'night' ? '' : '  ·  ' + r.start))}</option>`).join('');
-  $('start').hidden = true; $('app').hidden = false; $('savebar').hidden = !S.own; tab = 'overview'; S.pull = NIGHT; S.gear = null; S.elixFl = null; S.playFl = null;
+  $('start').hidden = true; $('app').hidden = false; $('savebar').hidden = !S.own; tab = 'overview'; S.pull = S.D.pulls.some(r => r.pull === KILLS) ? KILLS : NIGHT; S.me = ''; S.gear = null; S.elixFl = null; S.playFl = null;
   if (st) { if (st.tab && DRAW[st.tab]) tab = st.tab; if (st.pull && S.D.pulls.some(r => r.pull === st.pull)) S.pull = st.pull; if (st.p) { S.hl = st.p; S.flash = true; if (tab === 'gear') S.gp = st.p; if (tab === 'healers') S.hp = st.p; if (tab === 'deaths') S.dp = st.p; } }
   $('pullsel').value = S.pull; pullCls(); $('sharebtn').hidden = S.own; S.gearP = buildGear(); draw();
   S.gearP.then(() => { if (tab === 'overview') draw(); }).catch(() => {});

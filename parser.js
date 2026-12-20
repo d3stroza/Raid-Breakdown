@@ -722,16 +722,22 @@ let A = null;
 // whole night plus "kills only": the night rows of a second pass over trash and kill pulls, stored as pull 'kills'
 function rowsOutAll(A, pulls) {
   const out = rowsOut(A, pulls), bp = pulls.filter(p => p.kind === 'boss');
+  let at = 1;
   if (bp.some(p => p.kill) && bp.some(p => !p.kill)) {
-    let at = 1;
     for (const [id, label, keep] of [['kills', 'Ganzer Abend – nur Boss-Kills', p => p.kill], ['wipes', 'Ganzer Abend – nur Wipes', p => !p.kill]]) {
       const o2 = rowsOut(A, pulls.filter(p => p.kind !== 'boss' || keep(p)));
+      merge(o2, id, label);
+    }
+  }
+  // trash: the trash pulls treated as the "boss" pulls of a pass of their own
+  const tp = pulls.filter(p => p.kind === 'trash');
+  if (tp.length) merge(rowsOut(A, tp.map(p => ({ ...p, kind: 'boss', kill: true }))), 'trash', 'Ganzer Abend – nur Trash');
+  return out;
+  function merge(o2, id, label) {
       for (const [k, v] of Object.entries(o2)) { if (!Array.isArray(v) || ['pulls', 'flags', 'cdUse', 'mana'].includes(k) || !Array.isArray(out[k])) continue;
         for (const r of v) if (r && r.pull === 'night') out[k].push({ ...r, pull: id }); }
       const n2 = o2.pulls.find(p => p.pull === 'night'); out.pulls.splice(at++, 0, { ...n2, pull: id, label });
-    }
   }
-  return out;
 }
 if (typeof module !== 'undefined') module.exports = { analyse, build, rowsOut, rowsOutAll };
 if (typeof self !== 'undefined') self.onmessage = async (msg) => {
