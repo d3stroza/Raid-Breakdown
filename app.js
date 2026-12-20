@@ -264,6 +264,12 @@ function strengths(me) {
   if (r.role === 'Healer') { const oh = (pl) => { let e = 0, o = 0; for (const h of (S.D.heal || []).filter(x => x.pull === NIGHT && x.player === pl)) for (const [, eff, over] of h.spells || []) { e += eff; o += over; } return e + o > 0 ? o / (e + o) : null; };
     const hs = same.map(x => [x.player, oh(x.player)]).filter(x => x[1] != null).sort((a, b) => a[1] - b[1]);
     if (hs.length > 1 && hs[0][0] === me) out.push({ area: 'top', go: 'healers', text: `Wenigster Overheal unter den Heilern (${Math.round(100 * hs[0][1])} %)` }); }
+  // Warcraft Logs: parses from 95 (orange) on single bosses, average of the night from 90
+  { const w = S.wcl && S.wcl.players[me];
+    if (w && w.fights.length) { const top = w.fights.filter(f => f[1] >= 95).sort((a, b) => b[1] - a[1]);
+      if (top.length === 1) out.push({ area: 'wcl', go: 'overview', text: `Sehr guter Parse: ${top[0][0]} ${top[0][1]}` });
+      else if (top.length > 1) out.push({ area: 'wcl', go: 'overview', text: `Sehr gute Parses auf ${top.length} Bossen (ab 95)`, list: top.map(f => `${f[0]}: ${f[1]}`), ll: 'Bosse' });
+      if (w.avg >= 90) out.push({ area: 'wcl', go: 'overview', text: `Starker Abend bei Warcraft Logs: Ø ${w.avg} über ${w.fights.length} Boss-Kills` }); } }
   // healers: kept mana up with runes and potions when it was low
   { const m = (S.D.mana || []).find(x => x.player === me); if (m && m.used >= 5 && m.missed <= m.used * 0.25) out.push({ area: 'cd', go: 'cooldowns', text: `Bei wenig Mana konsequent nachgelegt (${m.used} Runes/Mana Potions unter 50 % Mana)` }); }
   // preparation
@@ -288,9 +294,9 @@ function drawMe() {
   if (!me) { $('melist').innerHTML = '<span class="muted">Wähl deinen Namen, dann steht hier, was an diesem Abend gut lief und wo noch Potential liegt.</span>'; return; }
   const lab = Object.fromEntries(AREAS);
   const fl = allFlags(me).slice().sort((a, b) => (!!a.sub - !!b.sub) || ME_ORDER.indexOf(a.area) - ME_ORDER.indexOf(b.area));
-  const good = strengths(me), GL = { top: 'Top im Raid', prep: 'Vorbereitung', cd: 'Cooldowns', debuff: 'Debuffs' };
+  const good = strengths(me), GL = { top: 'Top im Raid', prep: 'Vorbereitung', cd: 'Cooldowns', debuff: 'Debuffs', wcl: 'Warcraft Logs' };
   const li = (go, label, text, area, list, ll) => `<li><button class="melink" data-go="${go}" data-player="${esc(me)}" data-ccp="${area === 'cc' ? esc(me) : ''}" data-dp="${area === 'death' ? esc(me) : ''}"><b>${esc(label)}</b> ${esc(text)}</button>${list && list.length ? `<div class="mesub">${esc(ll || '')}:</div><ul class="mesub">${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</li>`;
-  $('melist').innerHTML = '<div class="mecols"><div><h4 class="megood">Das lief gut</h4>' + (good.length ? '<ul class="melist">' + good.map(g => li(g.go, GL[g.area], g.text, g.area)).join('') + '</ul>' : '<span class="muted">Diesmal nichts Herausragendes.</span>') + '</div>' +
+  $('melist').innerHTML = '<div class="mecols"><div><h4 class="megood">Das lief gut</h4>' + (good.length ? '<ul class="melist">' + good.map(g => li(g.go, GL[g.area], g.text, g.area, g.list, g.ll)).join('') + '</ul>' : '<span class="muted">Diesmal nichts Herausragendes.</span>') + '</div>' +
     '<div><h4>Baustellen</h4>' + (fl.length ? '<ul class="melist">' + fl.map(f => li(AREA_GO[f.area], lab[f.area] || '', f.text, f.area, f.list, f.listLabel)).join('') + '</ul>' : '<span class="muted">Nichts gefunden. Sauber gespielt!</span>') + '</div></div>' +
     (S.gear ? '' : '<span class="muted small">Gear wird noch ausgewertet …</span>');
 }
