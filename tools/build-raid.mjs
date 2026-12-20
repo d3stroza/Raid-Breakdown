@@ -38,7 +38,7 @@ if (!out.pulls.some(p => p.kind === 'boss')) { console.error('Kein Boss-Pull im 
 // name: date of the first boss pull's log line, zone from the bosses
 const ZONES = {
   'Hyjal-Summit': ['Bandalar, Summit Guardian', 'Old Gloomlurker', 'Gharalis the Abyssal', 'Kathris the Haunted', 'Ancient of Decay', 'Elder Minderel', 'Time-Lost Battalion', 'Sylvestris and Stormwraith', 'Priestess of the Eclipse', "The Restoration of Ala'ro", 'Tracker Stillwind'],
-  'Barrow-Deeps': ['Chillhowl', 'Amethrax', 'Elder Tangleclaw', 'Khalith the Dreadspinner', 'Well of Sorrow', "Del'lynar Songwood", 'Torment of the Sayaad', 'Sonya Darkhallow'],
+  'Barrow-Deeps': ['Chillhowl', 'Amethrax', 'Elder Tangleclaw', 'Khalith the Dreadspinner', 'Well of Sorrow', "Del'lynar Songwood", 'Torment of the Sayaad', 'Sonya Darkhallow', 'Umbrinoth'],
 };
 const bosses = new Set(out.pulls.filter(p => p.kind === 'boss').map(p => p.label.replace(/ #\d+.*$/, '')));
 let zone = 'Raid', best = 0; for (const [z, l] of Object.entries(ZONES)) { const n = l.filter(b => bosses.has(b)).length; if (n > best) { best = n; zone = z; } }
