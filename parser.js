@@ -116,6 +116,7 @@ function analyse(text, progress, CONS) {
   // Chaotic Attack (Vaelorian) hits a target and everyone around it with the same damage; the target is the hit player
   // closest to all others (smallest largest distance), and only the others count as splash
   const chaos = [], sealFury = new Set(), castStart = new Map(), npcCast = new Map(), castDur = new Map();
+  const dbState = new Map(); // debuffs currently on enemies (also outside fights), to seed a pull with what was applied before it
   const buffOn = new Map(), buffIv = new Map(), buffBy = new Map(), wfCasts = [], diedAt = new Map(); let t0 = null, tLast = 0;
   function flushChaos() {
     const l = chaos.splice(0); if (!l.length) return;
@@ -157,6 +158,7 @@ function analyse(text, progress, CONS) {
     if (ev === 'ENCOUNTER_START') {
       if (trash) { trash.end = trash.lastev; segs.push(trash); trash = null; }
       cur = newSeg('boss', p[2], t); cur.zone = zone;
+      for (const [k, [st, who]] of dbState) { const i = k.lastIndexOf('|'); cur.debuffs.push([t, k.slice(0, i), k.slice(i + 1), 'SPELL_AURA_APPLIED', st, who]); }
       cur.tracked = new Map([...buffs].map(([g, b]) => [g, new Set(b)]));
       cur.pre = precast.filter(x => t - x[0] <= PRE).map(x => [x[1], Math.round((x[0] - t) * 10) / 10, x[2]]);
       continue;
@@ -195,6 +197,10 @@ function analyse(text, progress, CONS) {
     if (ev.startsWith('SPELL_') && p[12] && isP(p[12]) && p[25] && !isNaN(+p[25])) lastPos.set(p[12], [t, +p[25], +p[26]]);
     // raid buffs on players: on/off intervals per player and buff group, who applied them; Windfury Totem by its casts
     if (t0 == null) t0 = t;
+    if (TRACK_DEBUFFS.has(p[10]) && p[12] === 'DEBUFF' && !isP(dst) && ev.startsWith('SPELL_AURA_')) { const k = dst + '|' + p[10];
+      if (ev === 'SPELL_AURA_REMOVED') dbState.delete(k);
+      else { const o = dbState.get(k) || [1, null]; if (/^\d+$/.test(p[13] || '') && ev.endsWith('_DOSE')) o[0] = +p[13]; if (ev === 'SPELL_AURA_APPLIED') o[0] = 1; const w = isP(src) ? src : (owner.get(src) || null); if (w) o[1] = w; dbState.set(k, o); } }
+    if (ev === 'UNIT_DIED' && !isP(dst)) for (const k of [...dbState.keys()]) if (k.startsWith(dst + '|')) dbState.delete(k);
     if (isP(dst) && BUFF_GROUP[p[10]] && p[12] === 'BUFF' && ev.startsWith('SPELL_AURA_')) { const k = dst + '|' + BUFF_GROUP[p[10]];
       if (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') { if (!buffOn.has(k)) buffOn.set(k, t); if (isP(src)) { const b = listOf(buffBy, BUFF_GROUP[p[10]]); b.push(src); } }
       else if (ev === 'SPELL_AURA_REMOVED') { listOf(buffIv, k).push([buffOn.has(k) ? buffOn.get(k) : t0, t]); buffOn.delete(k); } }
