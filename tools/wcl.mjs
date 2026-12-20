@@ -50,7 +50,8 @@ for (const file of raids) {
   const players = {};
   for (const f of rk) { const boss = (f.encounter && f.encounter.name) || '';
     for (const role of ['tanks', 'healers', 'dps']) for (const c of ((f.roles || {})[role] || {}).characters || []) {
-      if (c.rankPercent == null) continue; const p = players[c.name] || (players[c.name] = { id: c.id, fights: [] });
+      if (c.rankPercent == null) continue; const nm = String(c.name).split(/[ -]/)[0]; // WCL names carry the realm ("Dy La"), the site uses the bare name
+      const p = players[nm] || (players[nm] = { id: c.id, fights: [] });
       p.fights.push([boss, Math.round(c.rankPercent), f.fightID, role === 'healers' ? 'hps' : 'dps']); } }
   for (const p of Object.values(players)) p.avg = Math.round(p.fights.reduce((a, x) => a + x[1], 0) / p.fights.length);
   fs.writeFileSync(path.join(ROOT, 'data/wcl', file), JSON.stringify({ host: cfg.host, code, players, fetched: new Date().toISOString() }));
