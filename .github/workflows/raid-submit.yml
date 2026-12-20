@@ -1,15 +1,19 @@
 name: Raid einreichen
-# Runs when someone with write access adds the label "freigeben" to a "Raid einreichen" issue.
+# Runs when someone with write access adds the label "freigeben" to a "Raid einreichen" issue,
+# or right away when the issue comes from a trusted submitter (list below, GitHub user names).
 on:
   issues:
-    types: [labeled]
+    types: [labeled, opened]
 permissions:
   contents: write
   issues: write
 concurrency: offi
 jobs:
   build:
-    if: github.event.label.name == 'freigeben' && startsWith(github.event.issue.title, 'Raid einreichen')
+    if: >-
+      startsWith(github.event.issue.title, 'Raid einreichen') && (
+        (github.event.action == 'labeled' && github.event.label.name == 'freigeben') ||
+        (github.event.action == 'opened' && contains(fromJSON('["d3stroza","coolmodi"]'), github.event.issue.user.login)))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
