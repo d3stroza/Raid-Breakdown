@@ -13,7 +13,7 @@ jobs:
     if: >-
       startsWith(github.event.issue.title, 'Raid einreichen') && (
         (github.event.action == 'labeled' && github.event.label.name == 'freigeben') ||
-        (github.event.action == 'opened' && contains(fromJSON('["d3stroza","coolmodi"]'), github.event.issue.user.login)))
+        (github.event.action == 'opened' && contains(fromJSON('["d3stroza","coolmodi","Nibbelz"]'), github.event.issue.user.login)))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
