@@ -109,7 +109,7 @@ function analyse(text, progress, CONS) {
   const addUse = (g, t, name, price, spell) => listOf(uses, g).push([t, COST_POT.test(spell || '') || COST_POT.test(name) ? 'pot' : 'cons', name, price]);
   const pickItem = (sid, name) => { const l = CONS.cons[sid]; if (!l) return null; return l.find(x => x[0] === name) || l[0]; };
   const names = new Map(Object.entries(EXTRA_NAMES).map(([k, v]) => [String(k), v]));
-  const nameId = new Map();
+  const nameId = new Map(), hostId = new Map();
   const players = new Map(), owner = new Map(), buffs = new Map(), npcLast = new Map(), feign = new Map(), specCount = new Map();
   const precast = []; const segs = []; let cur = null, trash = null; let t = 0;
   let pos = 0; const len = text.length; let lineNo = 0; let zone = '';
@@ -210,7 +210,9 @@ function analyse(text, progress, CONS) {
     if (ev === 'SPELL_DAMAGE' || ev === 'SPELL_PERIODIC_DAMAGE' || ev === 'RANGE_DAMAGE' || ev === 'SWING_DAMAGE' || ev === 'DAMAGE_SHIELD') {
       let amt, over, blocked, crush, ab, info, own;
       if (ev === 'SWING_DAMAGE') { amt = +p[28]; over = +p[30]; blocked = p[33]; crush = p[37]; ab = 'Melee'; info = p[9]; own = p[10]; }
-      else { amt = +p[31]; over = +p[33]; blocked = p[36]; crush = p[40]; ab = p[10]; info = p[12]; own = p[13]; if (!nameId.has(ab)) nameId.set(ab, p[9]); }
+      else { amt = +p[31]; over = +p[33]; blocked = p[36]; crush = p[40]; ab = p[10]; info = p[12]; own = p[13]; if (!nameId.has(ab)) nameId.set(ab, p[9]);
+        // enemy abilities that share a name with a player spell (Multi-Shot) get the enemy's spell id for icon and tooltip, a boss's id before trash
+        if (isP(dst) && !isP(src) && !owner.has(src) && hostile(sflags)) { const pr = cur && cur.kind === 'boss' ? 2 : 1; if ((hostId.get(ab) || 0) < pr) { hostId.set(ab, pr); nameId.set(ab, p[9]); } } }
       if (info === src && own && own !== '0000000000000000' && isP(own)) owner.set(src, own);
       const who = isP(src) ? src : owner.get(src);
       if (who && hostile(dflags) && !isP(dst)) {
