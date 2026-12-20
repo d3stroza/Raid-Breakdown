@@ -590,6 +590,8 @@ function rowsOut(A, pulls) {
     for (const [grp, l] of A.buffBy || []) { const m = new Map(); for (const g of l) if (P.has(g) && raidN.has(nm(g))) m.set(nm(g), (m.get(nm(g)) || 0) + 1); byN.set(grp, m); }
     if (A.wfCasts) { const m = new Map(); for (const [, g] of A.wfCasts) if (P.has(g) && raidN.has(nm(g))) m.set(nm(g), (m.get(nm(g)) || 0) + 1); byN.set('Windfury Totem', m); }
     for (const [grp, [on, tot]] of acc) out.buffs.push({ pull: NIGHT, buff: grp, up: Math.round(100 * on / tot), by: [...(byN.get(grp) || [])].sort((x, y) => y[1] - x[1]) });
+    // only buffs that someone in the raid gave
+    const given = new Set(out.buffs.filter(r => r.pull === NIGHT && r.by && r.by.length).map(r => r.buff)); out.buffs = out.buffs.filter(r => given.has(r.buff));
     out.buffs.sort((x, y) => BUFF_ORDER.indexOf(x.buff) - BUFF_ORDER.indexOf(y.buff)); }
   const tk = new Map();
   for (const r of out.tank) if (bossIds.has(r.pull) && r.role === 'Tank') { const c = tk.get(r.player) || {}; for (const k of ['swings', 'hits', 'dodge', 'parry', 'miss', 'block', 'crush', 'melee', 'blocked', 'taken']) c[k] = (c[k] || 0) + r[k]; tk.set(r.player, c); }
