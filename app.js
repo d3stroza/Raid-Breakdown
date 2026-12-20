@@ -310,10 +310,11 @@ function wclOf(player) {
 }
 function wclCell(player) {
   const w = wclOf(player); if (!w) return '<td class="n muted">–</td>';
-  const tip = (S.pull === NIGHT ? `Ø Parse über ${w.fights.length} Boss-Kill${w.fights.length === 1 ? '' : 's'}:\n` : 'Parse:\n') + w.fights.map(f => `${f[0]}: ${f[1]}`).join('\n') + '\nKlick: bei Warcraft Logs öffnen';
+  const tip = `<div class="wtt">${S.pull === NIGHT ? `Ø Parse über ${w.fights.length} Boss-Kill${w.fights.length === 1 ? '' : 's'}` : 'Parse'}</div><div class="wtg">` +
+    w.fights.map(f => `<span>${esc(f[0])}</span><b style="color:${WCL_COL(f[1])}">${f[1]}</b>`).join('') + (w.fights.length > 1 ? `<span class="wtsum">Durchschnitt</span><b class="wtsum" style="color:${WCL_COL(w.v)}">${w.v}</b>` : '') + '</div><div class="wtf">Klick: bei Warcraft Logs öffnen</div>';
   const fight = w.fights.length === 1 ? `&fight=${w.fights[0][2]}` : '';
   const url = `${S.wcl.host}/reports/${encodeURIComponent(S.wcl.code)}#${fight ? fight.slice(1) + '&' : ''}source=${w.id}`;
-  return `<td class="n"><a class="wcl" href="${esc(url)}" target="_blank" rel="noopener" style="color:${WCL_COL(w.v)}" data-tip="${esc(tip)}">${w.v}</a></td>`;
+  return `<td class="n"><a class="wcl hastip" href="${esc(url)}" target="_blank" rel="noopener" style="color:${WCL_COL(w.v)}">${w.v}<span class="tip">${tip}</span></a></td>`;
 }
 DRAW.overview = () => {
   drawMe();
