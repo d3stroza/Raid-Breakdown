@@ -2,5 +2,7 @@
  "host": "https://forever.warcraftlogs.com",
  "guild": "Damaged",
  "seed": ["K2MV7hHQyNPWZJkv"],
- "reports": {}
+ "reports": {
+  "raid-2026-12-16-Hyjal-Summit.json": "K2MV7hHQyNPWZJkv"
+ }
 }
