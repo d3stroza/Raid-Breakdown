@@ -13,14 +13,21 @@ const tok = await (await fetch('https://www.warcraftlogs.com/oauth/token', { met
   headers: { Authorization: 'Basic ' + Buffer.from(ID + ':' + SECRET).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' },
   body: 'grant_type=client_credentials' })).json();
 if (!tok.access_token) { console.error('Kein Token von Warcraft Logs:', JSON.stringify(tok).slice(0, 200)); process.exit(1); }
+// the API endpoint for Forever is not documented: try the Forever host first, then the others
+const ENDPOINTS = [cfg.api, cfg.host + '/api/v2/client', 'https://www.warcraftlogs.com/api/v2/client', 'https://classic.warcraftlogs.com/api/v2/client', 'https://fresh.warcraftlogs.com/api/v2/client'].filter(Boolean);
+let api = null;
+const call = async (url, query, variables) => { const r = await fetch(url, { method: 'POST', headers: { Authorization: 'Bearer ' + tok.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }) });
+  const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {} return { status: r.status, j, t }; };
 const gql = async (query, variables = {}) => {
-  const r = await fetch(cfg.host + '/api/v2/client', { method: 'POST', headers: { Authorization: 'Bearer ' + tok.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }) });
-  const j = await r.json(); if (j.errors) throw new Error(JSON.stringify(j.errors).slice(0, 300)); return j.data;
+  for (const url of api ? [api] : ENDPOINTS) { const { status, j, t } = await call(url, query, variables);
+    if (j && j.data && !j.errors) { if (!api) { api = url; console.log('API:', url); } return j.data; }
+    console.log('Antwort von', url, status, (t || '').slice(0, 300)); if (api) throw new Error('API-Fehler'); }
+  throw new Error('Keine API-Adresse hat geantwortet.');
 };
 
 // learn the guild's server slug and region from a known report
 if (!cfg.server) for (const code of [...(cfg.seed || []), ...Object.values(cfg.reports || {})]) {
-  const d = await gql('query($c:String){reportData{report(code:$c){guild{id name server{slug region{slug}}}}}}', { c: code });
+  let d; try { d = await gql('query($c:String){reportData{report(code:$c){guild{id name server{slug region{slug}}}}}}', { c: code }); } catch (e) { console.log(e.message); continue; }
   const g = d.reportData.report && d.reportData.report.guild; if (g) { cfg.guildId = g.id; cfg.server = g.server.slug; cfg.region = g.server.region.slug; break; }
 }
 
