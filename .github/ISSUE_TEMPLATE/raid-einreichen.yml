@@ -1,0 +1,27 @@
+name: Raid einreichen
+description: Combat Log eines Raids einreichen, damit er für alle auf der Seite erscheint.
+title: "Raid einreichen"
+labels: ["raid-einreichung"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke fürs Einreichen! Die `.gz`-Datei hat die Seite gerade heruntergeladen. Zieh sie unten in das Feld **Log-Datei** (max. 25 MB).
+        Der Raid erscheint auf der Seite, sobald ein Offi ihn freigegeben hat.
+  - type: input
+    id: raid
+    attributes:
+      label: Raid
+      description: Wird von der Seite ausgefüllt.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log-Datei
+      description: Die heruntergeladene WoWCombatLog-…txt.gz hier hineinziehen.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anmerkungen
+      description: Optional, z. B. wer geloggt hat oder was am Abend besonders war.

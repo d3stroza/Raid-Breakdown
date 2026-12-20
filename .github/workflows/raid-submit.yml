@@ -1,0 +1,64 @@
+name: Raid einreichen
+# Runs when someone with write access adds the label "freigeben" to a "Raid einreichen" issue.
+on:
+  issues:
+    types: [labeled]
+permissions:
+  contents: write
+  issues: write
+concurrency: offi
+jobs:
+  build:
+    if: github.event.label.name == 'freigeben' && startsWith(github.event.issue.title, 'Raid einreichen')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Log herunterladen
+        env:
+          BODY: ${{ github.event.issue.body }}
+        run: |
+          url=$(printf '%s' "$BODY" | grep -oE 'https://github\.com/user-attachments/(files|assets)/[^ )"]+' | head -1)
+          if [ -z "$url" ]; then echo "Keine angehängte Datei gefunden." > /tmp/err; exit 1; fi
+          curl -sSfL --max-filesize 30000000 "$url" -o /tmp/log.gz
+          name=$(basename "${url%%\?*}")
+          case "$name" in *.gz) ;; *) name="$name.gz";; esac
+          echo "LOGNAME=$name" >> "$GITHUB_ENV"
+          gunzip -c /tmp/log.gz > /tmp/log.txt
+          head -c 200 /tmp/log.txt | grep -q 'COMBAT_LOG_VERSION\|ENCOUNTER\|SPELL_' || { echo "Die Datei sieht nicht wie ein Combat Log aus." > /tmp/err; exit 1; }
+      - name: Raid auswerten
+        run: |
+          node --max-old-space-size=6144 tools/build-raid.mjs /tmp/log.txt > /tmp/res.json 2>/tmp/err || exit 1
+          cat /tmp/res.json
+      - name: Original-Log für spätere Neuauswertungen sichern
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view logs >/dev/null 2>&1 || gh release create logs --title "Combat Logs" --notes "Eingereichte Combat Logs (gzip), für Neuauswertungen."
+          cp /tmp/log.gz "/tmp/$LOGNAME"
+          gh release upload logs "/tmp/$LOGNAME" --clobber
+      - name: Offi-Ecke aktualisieren
+        env:
+          OFFI_PASSWORD: ${{ secrets.OFFI_PASSWORD }}
+        run: node tools/offi-build.mjs
+      - name: Commit
+        run: |
+          git add raids offi
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -m "Raid eingereicht: #${{ github.event.issue.number }}"
+          git pull --rebase origin main
+          git push
+      - name: Rückmeldung
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NR: ${{ github.event.issue.number }}
+          OK: ${{ job.status }}
+        run: |
+          if [ "$OK" = "success" ]; then
+            n=$(node -e "console.log(require('/tmp/res.json').name)")
+            gh issue comment "$NR" --body "Der Raid ist online: https://d3stroza.github.io/Raid-Breakdown/#raid=$n (nach etwa einer Minute, dann Strg + F5). Danke fürs Einreichen!"
+            gh issue close "$NR"
+          else
+            gh issue comment "$NR" --body "Das hat nicht geklappt: $(cat /tmp/err 2>/dev/null | tail -3)"
+          fi

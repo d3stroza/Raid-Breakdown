@@ -24,6 +24,7 @@ async function wh(kind, id) {
 async function pool(items, n, fn) { const out = []; let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } })); return out; }
 
 function run(file) {
+  S.file = file;
   $('err').hidden = true; $('progress').hidden = false;
   const w = new Worker('parser.js');
   const status = (t, p) => { $('ptext').textContent = t; $('bar').style.width = Math.round(100 * p) + '%'; };
@@ -36,7 +37,7 @@ function run(file) {
       const tips = await pool(d.itemIds, 8, (id) => wh('item', id));
       const spellIds = [], pairs = []; tips.forEach((t, i) => { for (const m2 of String(t.tooltip || '').matchAll(/Use: <!--useEffect:[^>]*--><a href="\/forever\/spell=(\d+)/g)) { spellIds.push(+m2[1]); pairs.push([d.itemIds[i], +m2[1]]); } });
       w.postMessage({ type: 'trinkets', spellIds, pairs });
-    } else if (d.type === 'done') { w.terminate(); S.D = d.out; S.D.meta = { file: file.name, built: new Date().toISOString() }; S.own = true; $('progress').hidden = true; start(); }
+    } else if (d.type === 'done') { w.terminate(); S.D = d.out; S.D.meta = { file: file.name, built: new Date().toISOString() }; S.own = true; $('submitbtn').hidden = false; $('progress').hidden = true; start(); }
   };
   w.postMessage({ type: 'file', file, cons: { ...S.data.cons, castTimes: S.data.cast } });
 }
@@ -54,6 +55,7 @@ async function listRaids() {
   } catch (e) { $('raidlist').innerHTML = '<li class="muted">Die Raid-Liste konnte gerade nicht geladen werden.</li>'; }
 }
 async function openRaid(name, st) {
+  $('submitbtn').hidden = true; S.file = null;
   $('raidlist').classList.add('busy');
   try { S.D = await fetchJson('raids/' + encodeURIComponent(name)); S.own = false; S.raid = name; start(st); }
   catch (e) { $('err').textContent = 'Der Raid konnte nicht geladen werden.'; $('err').hidden = false; }
@@ -1004,6 +1006,21 @@ const OFFI_M = [
 const O = { data: null, m: 'flask' };
 const isOffi = () => !!O.data;
 // without the Offi unlock the ⚠ / ! marks disappear; their text stays readable on mouse-over of the cell
+// own log -> gzip download + prefilled GitHub issue; an officer adds the label "freigeben", then a GitHub Action puts the raid online
+async function submitRaid() {
+  const f = S.file; if (!f) return; const b = $('submitbtn'); b.disabled = true; b.textContent = 'Wird gepackt …';
+  try {
+    const gz = await new Response(f.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+    if (gz.size > 25e6) { alert(`Die gepackte Datei ist ${Math.round(gz.size / 1e6)} MB groß, GitHub erlaubt nur 25 MB. Lösch im Logs-Ordner vorher den Teil von anderen Abenden oder schick den Log direkt einem Offi.`); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(gz); a.download = f.name + '.gz'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    const bosses = [...new Set(S.D.pulls.filter(p => p.kind === 'boss').map(p => p.label.replace(/ #\d+.*$/, '')))];
+    const raid = `${f.name}: ${bosses.slice(0, 4).join(', ')}${bosses.length > 4 ? ' …' : ''}`;
+    const u = 'https://github.com/d3stroza/Raid-Breakdown/issues/new?template=raid-einreichen.yml&title=' + encodeURIComponent('Raid einreichen: ' + f.name) + '&raid=' + encodeURIComponent(raid);
+    window.open(u, '_blank', 'noopener');
+  } catch (e) { alert('Das Packen hat nicht geklappt: ' + e.message); }
+  finally { b.disabled = false; b.textContent = 'Für die Gilde einreichen'; }
+}
+$('submitbtn').onclick = submitRaid;
 function hideMarks() {
   document.body.classList.toggle('offi', isOffi()); $('offibar').hidden = !isOffi(); if (isOffi()) return;
   for (const m of document.querySelectorAll('#app .flag, #app .ex')) {
