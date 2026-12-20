@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const { analyse, build, rowsOut } = require(path.join(ROOT, 'parser.js'));
+const { analyse, build, rowsOut, rowsOutAll } = require(path.join(ROOT, 'parser.js'));
 
 const LOG = process.argv[2];
 if (!LOG) { console.error('usage: build-raid.mjs <log> [out]'); process.exit(1); }
@@ -28,7 +28,7 @@ for (const id of ids) {
 A.trinkets = new Set(spellIds.map(id => A.names.get(String(id))).filter(Boolean));
 A.trinketItem = new Map(); for (const [iid, sid] of pairs) { const n = A.names.get(String(sid)); if (!n) continue; let x = A.trinketItem.get(n); if (!x) { x = new Set(); A.trinketItem.set(n, x); } x.add(String(iid)); }
 
-const out = rowsOut(A, build(A));
+const out = rowsOutAll(A, build(A));
 const gear = {}; for (const s of A.segs) if (s.kind === 'boss') for (const [g, gl] of s.gear) gear[g] = gl; for (const [g, gl] of A.lastGear) if (!gear[g]) gear[g] = gl;
 out.gearRaw = gear; out.playersRaw = Object.fromEntries([...A.players].map(([g, v]) => [g, { name: v.name, cls: v.cls }]));
 const nid = Object.fromEntries(A.nameId); for (const [id, n] of A.names) if (!(n in nid) && /^\d+$/.test(id)) nid[n] = id; out.nameId = nid;

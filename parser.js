@@ -719,7 +719,21 @@ function rowsOut(A, pulls) {
 }
 
 let A = null;
-if (typeof module !== 'undefined') module.exports = { analyse, build, rowsOut };
+// whole night plus "kills only": the night rows of a second pass over trash and kill pulls, stored as pull 'kills'
+function rowsOutAll(A, pulls) {
+  const out = rowsOut(A, pulls), bp = pulls.filter(p => p.kind === 'boss');
+  if (bp.some(p => p.kill) && bp.some(p => !p.kill)) {
+    let at = 1;
+    for (const [id, label, keep] of [['kills', 'Ganzer Abend – nur Boss-Kills', p => p.kill], ['wipes', 'Ganzer Abend – nur Wipes', p => !p.kill]]) {
+      const o2 = rowsOut(A, pulls.filter(p => p.kind !== 'boss' || keep(p)));
+      for (const [k, v] of Object.entries(o2)) { if (!Array.isArray(v) || ['pulls', 'flags', 'cdUse', 'mana'].includes(k) || !Array.isArray(out[k])) continue;
+        for (const r of v) if (r && r.pull === 'night') out[k].push({ ...r, pull: id }); }
+      const n2 = o2.pulls.find(p => p.pull === 'night'); out.pulls.splice(at++, 0, { ...n2, pull: id, label });
+    }
+  }
+  return out;
+}
+if (typeof module !== 'undefined') module.exports = { analyse, build, rowsOut, rowsOutAll };
 if (typeof self !== 'undefined') self.onmessage = async (msg) => {
   try {
     const d = msg.data;
@@ -738,7 +752,7 @@ if (typeof self !== 'undefined') self.onmessage = async (msg) => {
       A.trinketItem = new Map(); for (const [iid, sid] of d.pairs || []) { const n = A.names.get(String(sid)); if (!n) continue; let x = A.trinketItem.get(n); if (!x) { x = new Set(); A.trinketItem.set(n, x); } x.add(String(iid)); }
       self.postMessage({ type: 'status', text: 'Baue Tabellen …', p: 1 });
       const pulls = build(A);
-      const out = rowsOut(A, pulls);
+      const out = rowsOutAll(A, pulls);
       out.gearRaw = A.gearRaw;
       out.playersRaw = Object.fromEntries([...A.players].map(([g, v]) => [g, { name: v.name, cls: v.cls }]));
       const ids = Object.fromEntries(A.nameId); for (const [id, n] of A.names) if (!(n in ids) && /^\d+$/.test(id)) ids[n] = id;
