@@ -213,3 +213,13 @@ a.wcl .tip{display:none}#rbtip .wtt{font-weight:600;margin-bottom:4px}#rbtip .wt
 #manactl{flex-wrap:wrap;gap:6px}#manactl select{margin-right:6px}
 .recap .rsum{margin:6px 0;font-size:13px}.hits.recapl{grid-template-columns:48px minmax(14rem,18rem) 1fr auto}.rdt{color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}.hheal{background:#5fbf6a99!important}
 .mmkt{fill:#111;font-size:10px;font-weight:700;pointer-events:none}.mmk{cursor:help}.mlegend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;margin:2px 0 8px}.mlegend i{display:inline-block;width:16px;height:16px;border-radius:50%;text-align:center;font-style:normal;font-weight:700;font-size:10px;line-height:16px;color:#111;margin-right:4px}
+/* phones: pickers open inline under the button instead of floating off-screen, death recap stays in view and wraps */
+.recap{white-space:normal}
+@media (max-width:700px){
+  .melistbox{position:static;margin-top:6px;min-width:0;width:calc(100vw - 72px);grid-template-columns:repeat(2,minmax(0,1fr));box-shadow:none}
+  .mepick{display:block}
+  .recap{position:sticky;left:0;width:calc(100vw - 96px)}
+  .hits.recapl{grid-template-columns:44px minmax(0,1fr) auto}
+  .hits.recapl .hbar{display:none}
+  .hits.recapl .muted{display:block;font-size:11px}
+}
