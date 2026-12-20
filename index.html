@@ -83,6 +83,9 @@
       <p class="note">Klick auf eine Spaltenüberschrift sortiert. Klick auf Tode oder Interrupts &amp; Stuns springt zu den Details. Spec ist aus den benutzten Fähigkeiten geschätzt. Activity: Anteil der eigenen Lebenszeit, in dem der Spieler beschäftigt war – Casts mit Cast-Zeit vom Start bis zum Ende, sonst 1,5 s pro Aktion; eigene Auto-Attacks und Wand-Schüsse bis zum nächsten Schlag (max. 3,8 s), Ticks kanalisierter Spells, Pet-Angriffe je 1,5 s. HPS = effektive Heilung plus Absorbs.</p>
       <div class="mebox"><div class="mehead"><b>Mein Abend</b> <span id="mesel"></span></div><div id="melist"></div></div>
       <div class="wrap"><table id="t_overview"></table></div>
+      <div id="tlbox" class="tlbox" hidden><div class="bar-row"><h3 id="tltitle" style="margin:0"></h3><button class="btn small" id="tlclose">Schließen</button></div>
+        <p class="note">Ein Balken pro Boss-Pull. Rot = mindestens 2,5 s ohne Aktion (kein Cast, kein Auto-Attack, kein Channel-Tick), dunkel = tot. Mouse-over zeigt Länge und Zeitpunkt.</p>
+        <div id="tlbody"></div></div>
     </section>
 
     <section id="consumables" class="card" hidden>
@@ -195,6 +198,15 @@
       <div class="wrap"><table id="t_heal"></table></div>
       <div class="bar-row" style="margin-top:12px"><h3 style="margin:0">Spells von</h3><div id="healsel" class="pick" role="group" aria-label="Heiler"></div></div>
       <div class="wrap"><table id="t_healspells"></table></div>
+      <div id="manabox" hidden>
+        <h2 style="margin-top:16px">Mana-Verlauf</h2>
+        <p class="note">Mana in Prozent während eines Boss-Pulls, aus den eigenen Aktionen im Log (alle 5 s). Der dunkle Streifen unten ist der Bereich unter 20 %. Filter nach Rolle oder Klasse. Die zweite Tabelle zeigt für jeden Kill, wie viel Mana die Heiler am Ende noch hatten: Bleibt da regelmäßig viel übrig, ginge es eventuell auch mit weniger Heilern.</p>
+        <div class="bar-row" id="manactl"></div>
+        <div id="manachart"></div>
+        <div class="wrap"><table id="t_mana"></table></div>
+        <h3 style="margin-top:12px">Heiler-Mana am Ende jedes Kills</h3>
+        <div class="wrap"><table id="t_manakill"></table></div>
+      </div>
     </section>
 
     <section id="gear" class="card" hidden>

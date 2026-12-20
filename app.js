@@ -342,7 +342,7 @@ function ffOf(player) { return (S.D.ff || []).filter(x => x.culprit === player &
 function avOf(player) { const A = avList(), r = S.D.perf.find(x => x.player === player && x.pull === NIGHT), bp = bossIds();
   return S.D.taken.filter(t => t.player === player && (allSel() ? selBoss().has(t.pull) : t.pull === S.pull)).reduce((a, t) => a + avAmount(t, A[t.ability], r ? r.role : 'DPS'), 0); }
 DRAW.overview = () => {
-  drawMe();
+  drawMe(); drawTimeline();
   const rows = sorted('ov', S.D.perf.filter(inPull).map(r => ({ ...r, wcl: wclOf(r.player) ? wclOf(r.player).v : -1, ffd: ffOf(r.player), avd: Math.round(avOf(r.player)) })), (a, b) => S.wcl ? b.wcl - a.wcl || b.dps - a.dps : b.dps - a.dps);
   const maxd = Math.max(1, ...rows.map(r => r.dps)), maxh = Math.max(1, ...rows.map(r => r.hps));
   const bar = (v, m, c) => `<td class="n barcell"><span>${fmt(v)}</span><div class="bartrack"><div class="barfill" style="width:${Math.max(0, Math.min(100, 100 * v / m))}%;background:${c}"></div></div></td>`;
@@ -350,7 +350,7 @@ DRAW.overview = () => {
     rows.map(r => prow(r.player) + `<td>${esc(r.player)}</td><td class="muted">${r.cls ? r.cls[0] + r.cls.slice(1).toLowerCase() : ''}</td><td class="muted">${esc(r.spec)}</td><td class="rolec">${roleIcon(r.role)}</td>` +
       bar(r.dps, maxd, clsOf(r.player) || '#c9a25d') + bar(r.hps, maxh, clsOf(r.player) || '#5fbf6a') + (S.wcl ? wclCell(r.player) : '') + `<td class="n"><button class="cnt" data-go="damage" data-player="${esc(r.player)}" title="Zu Damage Taken">${fmt(r.taken)}</button></td>` +
       `<td class="n">${r.avd ? `<button class="cnt" data-go="damage" data-player="${esc(r.player)}" title="Zu Damage Taken: vermeidbarer Schaden">${fmt(r.avd)}</button>` : '<span class="muted">0</span>'}</td>` +
-      `<td class="n">${r.ffd ? `<button class="cnt" data-go="damage" data-player="${esc(r.player)}" data-ff="1" title="Zu Friendly Fire">${fmt(Math.round(r.ffd))}</button>` : '<span class="muted">0</span>'}</td><td class="n ${r.act < 60 ? 'bad' : r.act < 75 ? 'warn' : ''}">${r.act} %</td>` +
+      `<td class="n">${r.ffd ? `<button class="cnt" data-go="damage" data-player="${esc(r.player)}" data-ff="1" title="Zu Friendly Fire">${fmt(Math.round(r.ffd))}</button>` : '<span class="muted">0</span>'}</td><td class="n"><button class="cnt ${r.act < 60 ? 'bad' : r.act < 75 ? 'warn' : ''}" data-tl="${esc(r.player)}" title="Zeitleiste: wann war der Spieler untätig?">${r.act} %</button></td>` +
       `<td class="n">${r.deaths ? `<button class="cnt bad" data-go="deaths" data-dp="${esc(r.player)}">${r.deaths}</button>` : '0'}</td><td class="n">${r.pots ? `<button class="cnt" data-go="cooldowns" data-player="${esc(r.player)}" data-cdg="__pot" title="Zu Potions & Cooldowns">${r.pots}</button>` : '<span class="muted">0</span>'}</td><td class="n">${r.cds ? `<button class="cnt" data-go="cooldowns" data-player="${esc(r.player)}" data-cdg="__cd" title="Zu Potions & Cooldowns">${r.cds}</button>` : '<span class="muted">0</span>'}</td>` +
       `<td class="n">${r.cc || ccLate(r.player) ? ccIcons(r) : '<span class="muted">0</span>'}</td><td class="n">${r.disp}</td>${isOffi() ? `<td class="chips">${flagChips(r.player)}</td>` : ''}</tr>`).join('') + '</tbody>';
 };
@@ -751,7 +751,55 @@ DRAW.tanks = () => {
 
 };
 
+// activity timeline: one bar per boss pull, idle gaps (≥ 2.5 s) red, time after death dark
+function drawTimeline() {
+  const box = $('tlbox'), pl = S.tl; if (!pl) { box.hidden = true; return; } box.hidden = false;
+  const ids = allSel() ? [...selBoss()] : [S.pull], rows = (S.D.timeline || []).filter(x => x.player === pl && ids.includes(x.pull));
+  const lab = (id) => (S.D.pulls.find(p => p.pull === id) || {}).label || id, mx = Math.max(1, ...rows.map(r => r.dur));
+  $('tltitle').innerHTML = `Activity-Zeitleiste – <span style="color:${clsOf(pl) || 'inherit'}">${esc(pl)}</span>`;
+  $('tlbody').innerHTML = rows.length ? rows.map(r => { const idle = r.gaps.reduce((a, [x, y]) => a + y - x, 0);
+    return `<div class="tlrow"><div class="tllab">${esc(lab(r.pull))}<span class="muted small"> · ${Math.round(idle)} s untätig</span></div><div class="tlbar" style="width:${100 * r.dur / mx}%">` +
+      r.gaps.map(([x, y]) => `<span class="tlgap" style="left:${100 * x / r.dur}%;width:${100 * (y - x) / r.dur}%" data-tip="${esc(`Untätig ${fmt(Math.round((y - x) * 10) / 10)} s (Sekunde ${Math.round(x)} bis ${Math.round(y)})`)}"></span>`).join('') +
+      (r.dead != null ? `<span class="tldead" style="left:${100 * r.dead / r.dur}%;width:${100 * (r.dur - r.dead) / r.dur}%" data-tip="Tot ab Sekunde ${Math.round(r.dead)}"></span>` : '') + '</div></div>'; }).join('')
+    : '<p class="muted">Keine Boss-Pulls in dieser Auswahl.</p>';
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-tl]'); if (b) { S.tl = b.dataset.tl; drawTimeline(); $('tlbox').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  if (e.target.closest('#tlclose')) { S.tl = null; drawTimeline(); } });
+
+// mana per boss pull: lines per player in class colour, filter by role or class; healer mana at the end of each kill
+const MANA_CLS = new Set(['PRIEST', 'MAGE', 'WARLOCK', 'DRUID', 'PALADIN', 'SHAMAN', 'HUNTER']);
+function drawMana() {
+  const MS = S.D.manaSeries || []; if (!MS.length) { $('manabox').hidden = true; return; } $('manabox').hidden = false;
+  const ids = allSel() ? [...selBoss()] : [S.pull], avail = S.D.pulls.filter(p => ids.includes(p.pull) && MS.some(m => m.pull === p.pull));
+  if (!avail.some(p => p.pull === S.mpull)) S.mpull = avail.length ? avail[0].pull : null;
+  const role = (pl) => (S.D.perf.find(r => r.player === pl && r.pull === NIGHT) || {}).role, cls = (pl) => (S.D.perf.find(r => r.player === pl && r.pull === NIGHT) || {}).cls;
+  const f = S.mfilter || 'Healer';
+  const pass = (pl) => f === 'all' || f === role(pl) || f === cls(pl);
+  const classes = [...new Set(MS.map(m => cls(m.player)).filter(Boolean))].sort();
+  $('manactl').innerHTML = `<select id="mpull" aria-label="Pull">${avail.map(p => `<option value="${p.pull}"${p.pull === S.mpull ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select> ` +
+    [['Healer', 'Heiler'], ['DPS', 'DPS'], ['Tank', 'Tanks'], ['all', 'Alle']].map(([k, l]) => `<button class="segb seg-t${f === k ? ' on' : ''}" data-mf="${k}">${l}</button>`).join('') +
+    classes.map(c => `<button class="segb seg-t${f === c ? ' on' : ''}" data-mf="${c}" style="color:${CLS[c] || 'inherit'}">${esc(c[0] + c.slice(1).toLowerCase())}</button>`).join('');
+  const L = MS.filter(m => m.pull === S.mpull && pass(m.player));
+  const W = 900, H = 240, n = Math.max(2, ...L.map(m => m.v.length)), X = (i) => 40 + (W - 50) * i / (n - 1), Y = (v) => 10 + (H - 30) * (1 - v / 100);
+  const grid = [0, 25, 50, 75, 100].map(v => `<line x1="40" x2="${W - 10}" y1="${Y(v)}" y2="${Y(v)}" class="mgrid"/><text x="34" y="${Y(v) + 4}" class="maxis" text-anchor="end">${v} %</text>`).join('') +
+    Array.from({ length: Math.floor((n - 1) * 5 / 60) + 1 }, (_, k) => `<text x="${X(k * 12)}" y="${H - 4}" class="maxis" text-anchor="middle">${k} min</text>`).join('');
+  const lines = L.map(m => { let d = '', pen = false; m.v.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; });
+    return `<path d="${d}" fill="none" stroke="${clsOf(m.player) || '#ccc'}" stroke-width="2" opacity=".9"><title>${esc(m.player)}</title></path>`; }).join('');
+  $('manachart').innerHTML = L.length ? `<svg viewBox="0 0 ${W} ${H}" class="mchart">${grid}<rect x="40" y="${Y(20)}" width="${W - 50}" height="${Y(0) - Y(20)}" class="mlow"/>${lines}</svg>` : '<p class="muted">Keine Daten für diese Auswahl.</p>';
+  const stat = (m) => { const v = m.v.filter(x => x != null); return { end: v[v.length - 1], min: Math.min(...v), low: v.filter(x => x < 20).length * 5, dead: m.v.includes(null) }; };
+  $('t_mana').innerHTML = '<thead><tr><th>Spieler</th><th class="n">Mana am Ende</th><th class="n">Minimum</th><th class="n">Zeit unter 20 %</th></tr></thead><tbody>' +
+    L.map(m => [m, stat(m)]).sort((a, b) => a[1].end - b[1].end).map(([m, x]) => `<tr><td style="color:${clsOf(m.player) || 'inherit'}">${esc(m.player)}</td><td class="n ${x.end < 10 ? 'bad' : x.end < 30 ? 'warn' : ''}">${x.end} %${x.dead ? ' <span class="muted small">(gestorben)</span>' : ''}</td><td class="n">${x.min} %</td><td class="n ${x.low ? 'warn' : 'muted'}">${x.low} s</td></tr>`).join('') + '</tbody>';
+  // healer mana at the end of every kill (whole night): helps to judge whether fewer healers would do
+  const kills = S.D.pulls.filter(p => p.kind === 'boss' && p.kill && MS.some(m => m.pull === p.pull));
+  $('t_manakill').innerHTML = '<thead><tr><th>Kill</th><th class="n">Heiler</th><th class="n">Ø Heiler-Mana am Ende</th><th class="n">Niedrigster Heiler</th><th class="n">Heiler-Zeit unter 20 %</th></tr></thead><tbody>' +
+    kills.map(p => { const h = MS.filter(m => m.pull === p.pull && role(m.player) === 'Healer').map(m => [m.player, stat(m)]); if (!h.length) return '';
+      const avg = Math.round(h.reduce((a, [, x]) => a + x.end, 0) / h.length), lo = h.slice().sort((a, b) => a[1].end - b[1].end)[0];
+      return `<tr><td>${esc(p.label)}</td><td class="n">${h.length}</td><td class="n ${avg < 20 ? 'bad' : avg < 40 ? 'warn' : 'ok'}">${avg} %</td><td class="n"><span style="color:${clsOf(lo[0]) || 'inherit'}">${esc(lo[0])}</span> ${lo[1].end} %</td><td class="n">${Math.round(h.reduce((a, [, x]) => a + x.low, 0) / h.length)} s</td></tr>`; }).join('') + '</tbody>';
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-mf]'); if (b) { S.mfilter = b.dataset.mf; drawMana(); } });
+document.addEventListener('change', (e) => { if (e.target.id === 'mpull') { S.mpull = e.target.value; drawMana(); } });
 DRAW.healers = () => {
+  drawMana();
   const rows = sorted('hl', (S.D.heal || []).filter(inPull), (a, b) => b.total - a.total);
   const tot = rows.reduce((a, r) => a + r.total, 0) || 1, mx = Math.max(1, ...rows.map(r => r.total));
   const ev = S.D.events.filter(inPullEv), cnt = (pl, f) => ev.filter(e => e.player === pl && f(e)).length;

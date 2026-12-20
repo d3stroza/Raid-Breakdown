@@ -461,7 +461,7 @@ function build(A) {
         const act = [...wins.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0);
         const sum = (m) => [...m.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0); const tw = new Map(); for (const [g, ts] of s.tankSw) { const w = presence(ts, s.end).map(([a, b]) => [Math.max(a - 2, s.start), b]); if (w.length) tw.set(g, w); }
         return { tankTime: sum(tw), debuffs: wins.size ? uptimeW(s.debuffs, wins, s.start, tw) : {}, actDur: Math.round(act * 10) / 10, boss: s.name }; })() : {}),
-      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), kicks: s.kicks, kickCasts: s.kickCasts, mana: s.mana, gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
+      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), kicks: s.kicks, kickCasts: s.kickCasts, mana: s.mana, active: s.active, gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
   }
   // specs
   for (const [g, v] of players) {
@@ -570,6 +570,20 @@ function rowsOut(A, pulls) {
   const tdur = new Map(pulls.map(p => [String(p.id), p.tankTime ?? p.actDur ?? p.dur])), btT = bossPulls.reduce((a, p) => a + (p.tankTime ?? p.actDur ?? p.dur), 0) || 1;
   for (const r of out.debuffs) if (bossIds.has(r.pull)) { const a = acc.get(r.debuff) || [0, 0, {}]; a[0] += r.up * (TANK_ONLY.has(r.debuff) ? tdur : durs).get(r.pull); a[1] += (r.full || 0) * durs.get(r.pull); for (const [pl, c] of r.by || []) a[2][pl] = (a[2][pl] || 0) + c; acc.set(r.debuff, a); }
   for (const [n, a] of acc) out.debuffs.push({ pull: NIGHT, debuff: n, up: Math.round(a[0] / (TANK_ONLY.has(n) ? btT : bt)), full: SUNDER.has(n) ? Math.round(a[1] / bt) : null, first: null, by: Object.entries(a[2]).sort((x, y) => y[1] - x[1]) });
+  // per boss pull and player: idle gaps of at least 2.5 s (activity timeline) and mana in % every 5 s
+  out.timeline = []; out.manaSeries = [];
+  { const raidN = new Set(out.perf.filter(r => r.pull === NIGHT).map(r => r.player)), died = A.diedAt || new Map();
+    for (const bp of bossPulls) { if (bp.dur < 20) continue; const a = bp.startT, b = bp.endT;
+      for (const [g, list] of bp.active || []) { if (!P.has(g) || !raidN.has(nm(g))) continue;
+        const d = (died.get(g) || []).find(x => x >= a && x <= b), end = d ?? b;
+        const iv = list.map(x => Array.isArray(x) ? x : [x, 1.5]).filter(([x]) => x >= a - 2 && x <= end).map(([x, l]) => [x, Math.min(x + l, end)]).sort((m, n) => m[0] - n[0]);
+        const gaps = []; let last = a; for (const [x, y] of iv) { if (x - last >= 2.5) gaps.push([Math.round((last - a) * 10) / 10, Math.round((x - a) * 10) / 10]); last = Math.max(last, y); }
+        if (end - last >= 2.5) gaps.push([Math.round((last - a) * 10) / 10, Math.round((end - a) * 10) / 10]);
+        out.timeline.push({ pull: String(bp.id), player: nm(g), gaps, dead: d != null ? Math.round((d - a) * 10) / 10 : null, dur: Math.round((b - a) * 10) / 10 }); }
+      for (const [g, sm] of bp.mana || []) { if (!P.has(g) || !raidN.has(nm(g))) continue; const l = sm.filter(x => x[0] >= a - 1 && x[0] <= b).sort((m, n) => m[0] - n[0]); if (l.length < 3) continue;
+        const d = (died.get(g) || []).find(x => x >= a && x <= b), v = []; let i = 0, cur = l[0][1];
+        for (let t = a; t <= b + 0.01; t += 5) { if (d != null && t > d) { v.push(null); continue; } while (i < l.length && l[i][0] <= t) cur = l[i++][1]; v.push(cur); }
+        out.manaSeries.push({ pull: String(bp.id), player: nm(g), v }); } } }
   // raid buffs: uptime on the players who got the buff in that pull (Thorns: on the tanks), until the player's death; Windfury Totem: 5 min per cast while its shaman lives
   { // one interval list per player and group: union of the auras of that group (Mark and Gift of the Wild together)
     const BI = new Map(); for (const [k, iv] of A.buffIv || []) { const [g, grp] = k.split('|'); const l = listOf(BI, g + '|' + grp); for (const x of iv) l.push(x.slice()); }
