@@ -616,8 +616,8 @@ DRAW.ff = () => {
         return `<td class="mcol hastip">${vtip(`${o.player}: ${k} · ${s.hits} Treffer auf ${vm.size} Spieler`, vm, o.player, k)}<div class="mc"><span class="tv">${fmt(s.amount)}</span><span class="tb"><i style="width:${w}%;background:${col(k)}"></i></span></div></td>`; }).join('');
       return prow(o.player) + `<td>${esc(o.player)}</td><td class="n"><b>${fmt(o.amount)}</b></td><td class="n">${o.hits}</td><td class="n hastip">${vtip(`${o.player} hat ${o.n} Spieler getroffen`, o.victims, o.player)}<span class="dotted">${o.n}</span></td>${cells}</tr>`; }).join('') || `<tr><td colspan="${4 + mcols.length}" class="muted">Kein Friendly Fire.</td></tr>`) + '</tbody>';
 };
-const dbLink = (n) => n === 'Minor Armor Reduction' ? `<span data-tip="Faerie Fire, Faerie Fire (Feral) oder Curse of Recklessness – zählt zusammen">${link('Faerie Fire')} / ${link('Curse of Recklessness')} <span class="muted small">Minor Armor Reduction</span></span>` : link(n);
-const HIDE_DEBUFF = new Set(['Stormstrike', 'Faerie Fire', 'Faerie Fire (Feral)', 'Curse of Recklessness', 'Demoralizing Shout', 'Demoralizing Roar']); // the last three are shown together as Minor Armor Reduction
+const dbLink = (n) => n === 'Demoralizing Shout / Roar' ? `<span data-tip="Demoralizing Shout (Warrior) oder Demoralizing Roar (Druid) – zählt zusammen">${link('Demoralizing Shout')} / ${link('Demoralizing Roar')}</span>` : n === 'Minor Armor Reduction' ? `<span data-tip="Faerie Fire, Faerie Fire (Feral) oder Curse of Recklessness – zählt zusammen">${link('Faerie Fire')} / ${link('Curse of Recklessness')} <span class="muted small">Minor Armor Reduction</span></span>` : link(n);
+const HIDE_DEBUFF = new Set(['Stormstrike', 'Faerie Fire', 'Faerie Fire (Feral)', 'Curse of Recklessness', 'Demoralizing Shout', 'Demoralizing Roar']); // shown together as Minor Armor Reduction and Demoralizing Shout / Roar
 const mmss = (s) => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 DRAW.debuffs = () => {
   const bp = S.D.pulls.filter(r => r.kind === 'boss'), bosses = [];
@@ -995,6 +995,8 @@ function start(st) {
   const nf = S.D.perf.filter(r => r.pull === NIGHT);
   $('summary').textContent = `${zones || 'Raid'}: ${bp.length} Boss-Pulls, ${bp.filter(r => r.kill).length} Kills, ${bp.filter(r => !r.kill).length} Wipes, ${bp.reduce((a, r) => a + r.deaths, 0)} Tode. Mit Flask auf allen Boss-Pulls: ${nf.filter(r => r.flaskpct === 100).length} von ${nf.length} Spielern.`;
   $('pullsel').innerHTML = S.D.pulls.map(r => `<option value="${r.pull}" class="${r.kind === 'trash' ? 'ptrash' : r.kind === 'night' ? 'pnight' : r.kill ? 'pkill' : 'pwipe'}">${esc((r.kind === 'trash' ? 'Trash: ' : '') + r.label + (r.kind === 'night' ? '' : '  ·  ' + r.start))}</option>`).join('');
+  // icons for group parts that did not happen in this log
+  S.D.nameId = S.D.nameId || {}; for (const [n, id] of [['Demoralizing Shout', '11556'], ['Demoralizing Roar', '9898'], ['Faerie Fire', '9907'], ['Curse of Recklessness', '11717']]) if (!S.D.nameId[n]) S.D.nameId[n] = id;
   $('start').hidden = true; $('app').hidden = false; $('savebar').hidden = !S.own; tab = 'overview'; S.pull = S.D.pulls.some(r => r.pull === KILLS) ? KILLS : NIGHT; S.me = ''; S.gear = null; S.elixFl = null; S.playFl = null;
   if (st) { if (st.tab && DRAW[st.tab]) tab = st.tab; if (st.pull && S.D.pulls.some(r => r.pull === st.pull)) S.pull = st.pull; if (st.p) { S.hl = st.p; S.flash = true; if (tab === 'gear') S.gp = st.p; if (tab === 'healers') S.hp = st.p; if (tab === 'deaths') S.dp = st.p; } }
   $('pullsel').value = S.pull; pullCls(); $('sharebtn').hidden = S.own; S.gearP = buildGear(); draw();
