@@ -104,7 +104,7 @@ const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } re
 
 function analyse(text, progress, CONS) {
   CONS = CONS || { cons: {}, food: {}, temp: {} };
-  const hpSamples = new Map(), meleeTarget = new Map(), carriers = new Map(), trapTrig = new Map();
+  const hpSamples = new Map(), meleeTarget = new Map(), carriers = new Map(), trapTrig = new Map(), lastPos = new Map();
   const uses = new Map(), casted = new Map(), firstSeen = new Set(), foodPrev = new Map(), foodLast = new Map(), lastGear = new Map();
   const addUse = (g, t, name, price, spell) => listOf(uses, g).push([t, COST_POT.test(spell || '') || COST_POT.test(name) ? 'pot' : 'cons', name, price]);
   const pickItem = (sid, name) => { const l = CONS.cons[sid]; if (!l) return null; return l.find(x => x[0] === name) || l[0]; };
@@ -190,6 +190,8 @@ function analyse(text, progress, CONS) {
     if ((ev === 'SWING_DAMAGE' || ev === 'SWING_MISSED') && !isP(src) && isP(dst)) meleeTarget.set(src, dst);
     // Freezing Trap (Tracker Stillwind): the first player its initial hit reaches set it off
     if ((ev === 'SPELL_DAMAGE' || ev === 'SPELL_MISSED') && p[9] === '1294353' && isP(dst) && !trapTrig.has(src)) trapTrig.set(src, dst);
+    // last known position of every player (advanced info of spell events describes the unit in p[12])
+    if (ev.startsWith('SPELL_') && p[12] && isP(p[12]) && p[25] && !isNaN(+p[25])) lastPos.set(p[12], [t, +p[25], +p[26]]);
     if (isP(dst) && FF_CARRY[p[10]] && p[12] === 'DEBUFF') { let m = carriers.get(p[10]); if (!m) { m = new Map(); carriers.set(p[10], m); }
       if (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') m.set(dst, 1e18); else if (ev === 'SPELL_AURA_REMOVED') m.set(dst, t); }
     const s = cur || trash; if (!s) continue;
@@ -229,8 +231,13 @@ function analyse(text, progress, CONS) {
           else if (trapTrig.get(src) === dst) key = 'Freezing Trap (Trigger)';
           else { key = 'Freezing Trap (Splash)'; if (cur && trapTrig.has(src)) cur.ff.push([trapTrig.get(src), dst, 'Freezing Trap', amt, t - cur.start]); }
         }
-        if (cur && !isP(src) && FF_DMG[ab]) { const m = carriers.get(FF_DMG[ab]) || new Map(); const who = [...m].filter(([, until]) => until >= t - 0.6).map(([g]) => g);
-          if (who.length && !who.includes(dst)) for (const g of who) cur.ff.push([g, dst, ab, amt / who.length, t - cur.start]); }
+        if (cur && !isP(src) && FF_DMG[ab]) { const m = carriers.get(FF_DMG[ab]) || new Map(), all = [...m].filter(([, until]) => until >= t - 0.6).map(([g]) => g), self = all.includes(dst);
+          let who = all.filter(g => g !== dst);
+          // several bombs at once: only the carrier(s) standing within 10 yd of the victim, else the nearest one; a carrier hit by nobody else's bomb took his own
+          if (who.length && (who.length > 1 || self) && p[12] === dst && !isNaN(+p[25])) { const d = who.map(g => { const q = lastPos.get(g); return [g, q && Math.abs(q[0] - t) <= 3 ? Math.hypot(q[1] - +p[25], q[2] - +p[26]) : null]; }).filter(x => x[1] != null);
+            if (d.length) { const near = d.filter(x => x[1] <= 10); who = near.length ? near.map(x => x[0]) : self ? [] : [d.sort((a, b) => a[1] - b[1])[0][0]]; } }
+          else if (self) who = [];
+          for (const g of who) cur.ff.push([g, dst, ab, amt / who.length, t - cur.start]); }
         let m = s.takenAb.get(dst); if (!m) { m = new Map(); s.takenAb.set(dst, m); } inc(m, key, amt);
         // part of it on the primary target (whoever the source is hitting in melee): for "not for the primary target"
         if (!isP(src) && meleeTarget.get(src) === dst) { let pm = s.takenPrim.get(dst); if (!pm) { pm = new Map(); s.takenPrim.set(dst, pm); } inc(pm, key, amt); }
