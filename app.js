@@ -512,6 +512,29 @@ function drawWipes() {
   $('t_wipekill').innerHTML = '<thead><tr><th class="nosort">Letzter Treffer</th><th class="n nosort" title="Wie oft unter den ersten 3 Toden eines Wipes">Früh</th><th class="n nosort">Gesamt</th></tr></thead><tbody>' +
     top.map(([k, o]) => `<tr><td>${link(k)}${o.av ? ex('bad', 'vermeidbar') : ''}</td><td class="n">${o.first}</td><td class="n muted">${o.n}</td></tr>`).join('') + '</tbody>';
 }
+// death recap: hits and heals of the last 10 s on one time line, own actions of the last 15 s, defensives that were ready
+const DEF_CD = { 'Shield Wall': 1800, 'Last Stand': 600, 'Retaliation': 1800, 'Divine Shield': 300, 'Divine Protection': 300, 'Blessing of Protection': 300, 'Lay on Hands': 3600, 'Ice Block': 300,
+  'Evasion': 300, 'Frenzied Regeneration': 180, 'Barkskin': 60, 'Healthstone': 120, 'Major Healthstone': 120, 'Greater Healthstone': 120 };
+const clk = (x) => { const m = String(x || '').match(/(\d+):(\d+):(\d+)/); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : null; };
+function deathRecap(r, hits) {
+  const heals = (S.D.deathheals || []).filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t);
+  const casts = (S.D.deathcasts || []).filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t);
+  const ev = [...hits.map(h => ({ ...h, k: 'hit' })), ...heals.map(h => ({ ...h, k: 'heal' }))].sort((a, b) => a.dt - b.dt);
+  const mx = Math.max(1, ...ev.map(h => h.amount)), dmg = hits.reduce((a, h) => a + h.amount, 0), hl = heals.reduce((a, h) => a + h.amount, 0);
+  const line = ev.map(h => h.k === 'hit'
+    ? `<span class="rdt">${fmt(h.dt)} s</span><span>${abLink(h.ability)} <span class="muted">${esc(h.source)}</span></span><div class="hbar" style="width:${100 * h.amount / mx}%"></div><span class="n bad">−${fmt(h.amount)}${h.hp != null ? ` <span class="chip">${h.hp} % HP</span>` : ''}</span>`
+    : `<span class="rdt">${fmt(h.dt)} s</span><span>${abLink(h.spell)} <span class="muted">von ${esc(h.healer)}</span></span><div class="hbar hheal" style="width:${100 * h.amount / mx}%"></div><span class="n ok">+${fmt(h.amount)}</span>`).join('');
+  // defensives this player has used during the night, ready = not used within its cooldown before the death
+  const p0 = clk((S.D.pulls.find(p => p.pull === r.pull) || {}).start), at = p0 != null ? p0 + r.t : null;
+  const mine = S.D.events.filter(e => e.player === r.player && (DEF_CD[e.spell] || e.kind === 'Potion')).map(e => ({ sp: e.kind === 'Potion' ? 'Potion' : e.spell, at: (clk((S.D.pulls.find(p => p.pull === e.pull) || {}).start) ?? 0) + e.t }));
+  const kinds = [...new Set(mine.map(m => m.sp))];
+  const ready = at == null ? [] : kinds.map(k => { const cd = k === 'Potion' ? 120 : DEF_CD[k], last = mine.filter(m => m.sp === k && m.at <= at).sort((a, b) => b.at - a.at)[0];
+    return [k, !last || at - last.at >= cd, last ? Math.round(at - last.at) : null]; });
+  return `<div class="recap"><div class="rsum"><b>Letzte 10 s:</b> <span class="bad">${fmt(dmg)} Schaden</span> in ${hits.length} Treffern, <span class="ok">${fmt(hl)} Heilung</span> von ${new Set(heals.map(h => h.healer)).size} Heiler${new Set(heals.map(h => h.healer)).size === 1 ? '' : 'n'}</div>` +
+    `<div class="hits recapl">${line || '<span class="muted">Keine Ereignisse.</span>'}</div>` +
+    `<div class="rsum"><b>Eigene Aktionen (letzte 15 s):</b> ${casts.length ? casts.map(c => `${abLink(c.spell)} <span class="muted">${fmt(c.dt)} s</span>`).join(' · ') : '<span class="muted">keine</span>'}</div>` +
+    (ready.length ? `<div class="rsum"><b>Defensive:</b> ${ready.map(([k, ok, ago]) => ok ? `<span class="chip cbad" title="War bereit">${k === 'Potion' ? 'Potion' : abLink(k)} bereit</span>` : `<span class="chip" title="Vor ${ago} s benutzt">${k === 'Potion' ? 'Potion' : abLink(k)} auf CD</span>`).join(' ')} <span class="muted small">nur was der Spieler an dem Abend überhaupt benutzt hat</span></div>` : '') + '</div>';
+}
 DRAW.deaths = () => {
   drawWipes();
   const names = [...new Set(S.D.perf.filter(r => r.pull === NIGHT).map(r => r.player))].sort();
@@ -523,7 +546,7 @@ DRAW.deaths = () => {
       const share = tot ? Math.round(100 * hs.filter(h => isAvoid(r.player, h.ability)).reduce((a, h) => a + h.amount, 0) / tot) : 0;
       return isAvoid(r.player, r.killer) ? ex('bad', `Letzter Treffer war vermeidbar. ${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : share >= 50 ? ex('sub', `${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : ''; })()}</td><td class="muted">${esc(r.source)}</td><td class="n">${fmt(r.dmg10)}</td><td class="muted">${esc(r.top10)}</td><td class="muted">${esc(pullLabel(r.pull))}</td></tr>`;
     if (open) { const hits = S.D.deathhits.filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t); const mx = Math.max(1, ...hits.map(h => h.amount));
-      html += `<tr class="detail"><td colspan="8"><div class="hits">` + hits.map(h => `<span>${abLink(h.ability)} <span class="muted">${esc(h.source)} · ${h.dt} s</span></span><div class="hbar" style="width:${100 * h.amount / mx}%"></div><span class="n">${fmt(h.amount)}${h.hp != null ? ` <span class="chip">${h.hp} % HP</span>` : ''}</span>`).join('') + '</div></td></tr>'; } }
+      html += `<tr class="detail"><td colspan="8">${deathRecap(r, hits)}</td></tr>`; } }
   $('t_deaths').innerHTML = html + (rows.length ? '' : `<tr><td class="muted" colspan="8">${S.dp ? esc(S.dp) + ' ist hier nicht gestorben.' : 'Keine Tode.'}</td></tr>`) + '</tbody>';
 };
 // avoidable list in localStorage

@@ -97,7 +97,7 @@ const clock = (t) => { const d = new Date(t * 1000); return d.toISOString().slic
 function newSeg(kind, name, start) {
   return { kind, name, start, end: start, lastev: start, kill: null, dmg: new Map(), heal: new Map(), taken: new Map(), takenAb: new Map(), takenPrim: new Map(), abSrc: new Map(),
     npcTaken: new Map(), npcNames: new Map(), deaths: [], casts: new Map(), active: new Map(), swing: new Map(), blocked: new Map(), meleeTaken: new Map(),
-    interrupts: new Map(), dispels: new Map(), cc: [], kicks: [], kickCasts: [], mana: new Map(), auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [], npcs: new Set() };
+    interrupts: new Map(), dispels: new Map(), cc: [], kicks: [], kickCasts: [], mana: new Map(), auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), recentHeal: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [], npcs: new Set() };
 }
 const inc = (m, k, v = 1) => m.set(k, (m.get(k) || 0) + v);
 const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } return l; };
@@ -274,7 +274,9 @@ function analyse(text, progress, CONS) {
       if (isP(dst) && hostile(sflags)) { let sw = s.swing.get(dst); if (!sw) { sw = {}; s.swing.set(dst, sw); } const k = p[9].toLowerCase(); sw[k] = (sw[k] || 0) + 1; }
       else { const who = isP(src) ? src : owner.get(src); if (who) listOf(s.active, who).push(who === src ? [t, 3.8] : t); }
     } else if (ev === 'SPELL_HEAL' || ev === 'SPELL_PERIODIC_HEAL') {
-      const who = isP(src) ? src : owner.get(src); if (who) { inc(s.heal, who, (+p[31]) - (+p[33]));
+      const who = isP(src) ? src : owner.get(src);
+      if (isP(dst)) { const rh = listOf(s.recentHeal, dst); rh.push([Math.round((t - s.start) * 10) / 10, p[10], (+p[31]) - (+p[33]), who ? (players.get(who) || {}).name || '' : '', +p[33]]); if (rh.length > 60) rh.shift(); }
+      if (who) { inc(s.heal, who, (+p[31]) - (+p[33]));
         let m = s.healAb.get(who); if (!m) { m = new Map(); s.healAb.set(who, m); } const v = m.get(p[10]) || [0, 0, 0, 0]; v[0] += (+p[31]) - (+p[33]); v[1] += +p[33]; v[3]++; m.set(p[10], v); }
     } else if (ev === 'SPELL_ABSORBED') {
       const caster = p[p.length - 10], a = +p[p.length - 3]; if (isP(caster) && !isNaN(a)) { inc(s.heal, caster, a);
@@ -290,7 +292,7 @@ function analyse(text, progress, CONS) {
     } else if (ev === 'UNIT_DIED' && isP(dst)) {
       if (p[p.length - 1] === '1' || t - (feign.get(dst) ?? -99) < 2) continue;
       const tt = Math.round((t - s.start) * 10) / 10;
-      s.deaths.push({ p: dst, t: tt, last: (s.recent.get(dst) || []).filter(x => tt - x[0] <= 10) }); s.diedAt.set(dst, t);
+      s.deaths.push({ p: dst, t: tt, last: (s.recent.get(dst) || []).filter(x => tt - x[0] <= 10), heals: (s.recentHeal.get(dst) || []).filter(x => tt - x[0] <= 10 && x[2] > 0), casts: (s.casts.get(dst) || []).filter(x => tt - x[0] <= 15 && x[0] <= tt) }); s.diedAt.set(dst, t);
     } else if (ev === 'SPELL_RESURRECT' && isP(dst)) { s.diedAt.delete(dst);
     } else if (ev === 'SPELL_INTERRUPT' && (isP(src) || owner.has(src))) {
       const who = isP(src) ? src : owner.get(src); inc(s.interrupts, who); const tup = [who, 'Interrupt', p[10], dname, p[13], Math.round((t - s.start) * 10) / 10, []]; s.cc.push(tup);
@@ -525,6 +527,8 @@ function rowsOut(A, pulls) {
     for (const [di, d] of p.deaths.entries()) {
       const last = d.last[d.last.length - 1]; const byab = new Map(); for (const x of d.last) inc(byab, x[1], x[2]);
       const tot10 = [...byab.values()].reduce((a, b) => a + b, 0);
+      for (const x of d.heals || []) (out.deathheals = out.deathheals || []).push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, spell: x[1], amount: Math.round(x[2]), healer: x[3] });
+      for (const x of d.casts || []) (out.deathcasts = out.deathcasts || []).push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, spell: x[1] });
       for (const x of d.last) out.deathhits.push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, ability: x[1], source: x[3] === 'nil' ? '' : x[3], amount: x[2], hp: x[4] });
       out.deaths.push({ pull: pid, player: nm(d.p), t: d.t, killer: last ? last[1] : 'unknown', hit: last ? last[2] : 0, source: last && last[3] !== 'nil' ? last[3] : '',
         dmg10: tot10, pct: Math.round(100 * d.t / p.dur), kill: p.kill, order: di + 1,

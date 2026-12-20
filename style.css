@@ -211,3 +211,4 @@ a.wcl .tip{display:none}#rbtip .wtt{font-weight:600;margin-bottom:4px}#rbtip .wt
 .tlbox{margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:8px}.tlrow{margin:6px 0}.tllab{font-size:12.5px;margin-bottom:2px}.tlbar{position:relative;height:12px;background:#3f9f5240;border-radius:3px;min-width:40px}.tlgap{position:absolute;top:0;bottom:0;background:#e06c6c;border-radius:2px}.tldead{position:absolute;top:0;bottom:0;background:#000a}
 .mchart{width:100%;max-width:1100px;height:auto;display:block;margin:6px 0}.mgrid{stroke:#ffffff14}.maxis{fill:#8a8f98;font-size:11px}.mlow{fill:#e06c6c14}
 #manactl{flex-wrap:wrap;gap:6px}#manactl select{margin-right:6px}
+.recap .rsum{margin:6px 0;font-size:13px}.hits.recapl{grid-template-columns:48px minmax(14rem,18rem) 1fr auto}.rdt{color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}.hheal{background:#5fbf6a99!important}
