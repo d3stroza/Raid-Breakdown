@@ -538,7 +538,9 @@ function deathRecap(r, hits) {
 DRAW.deaths = () => {
   drawWipes();
   const names = [...new Set(S.D.perf.filter(r => r.pull === NIGHT).map(r => r.player))].sort();
-  $('deathplayer').innerHTML = '<option value="">Alle Spieler</option>' + names.map(n => `<option ${n === S.dp ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  { const it = (n) => { const c = clsOf(n), k = clsKey(n); return `<span class="pname" style="color:${c || 'inherit'}">${k ? `<img src="https://wow.zamimg.com/images/wow/icons/small/classicon_${k.toLowerCase()}.jpg" alt="">` : ''}${esc(n)}</span>`; };
+    $('deathplayer').innerHTML = `<div class="mepick"><button class="mebtn" id="dpbtn" aria-haspopup="listbox" aria-expanded="false">${S.dp ? it(S.dp) : 'Alle Spieler'} ▾</button>` +
+      `<div class="melistbox" id="dplist" role="listbox" hidden><button role="option" data-dpick="" aria-selected="${!S.dp}" style="grid-column:1/-1">Alle Spieler</button>${names.map(n => `<button role="option" data-dpick="${esc(n)}" aria-selected="${n === S.dp}">${it(n)}</button>`).join('')}</div></div>`; }
   const rows = sorted('de', S.D.deaths.filter(r => inPullEv(r) && (!S.dp || r.player === S.dp)), (a, b) => +a.pull - +b.pull || a.t - b.t);
   let html = head('de', [['Sekunde', 't', 1], ['% des Pulls', 'pct', 1], ['Spieler', 'player'], ['Letzter Treffer', 'killer'], ['Quelle', 'source'], ['Schaden 10 s', 'dmg10', 1], ['Größte Anteile', null], ['Pull', 'pull']]) + '<tbody>';
   for (const r of rows) { const k = r.pull + '|' + r.player + '|' + r.t, open = S.open.has(k) || (S.dp && rows.length <= 6);
@@ -786,6 +788,10 @@ function drawTimeline() {
       (r.dead != null ? `<span class="tldead" style="left:${100 * r.dead / r.dur}%;width:${100 * (r.dur - r.dead) / r.dur}%" data-tip="Tot ab Sekunde ${Math.round(r.dead)}"></span>` : '') + '</div></div>'; }).join('')
     : '<p class="muted">Keine Boss-Pulls in dieser Auswahl.</p>';
 }
+document.addEventListener('click', (e) => { const b = e.target.closest('#dpbtn'), o = e.target.closest('[data-dpick]'), box = $('dplist');
+  if (b) { box.hidden = !box.hidden; b.setAttribute('aria-expanded', String(!box.hidden)); return; }
+  if (o) { S.dp = o.dataset.dpick || ''; S.open.clear(); draw(); return; }
+  if (box && !box.hidden && !e.target.closest('#deathplayer')) box.hidden = true; });
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-tl]'); if (b) { S.tl = b.dataset.tl; drawTimeline(); $('tlbox').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   if (e.target.closest('#tlclose')) { S.tl = null; drawTimeline(); } });
 
@@ -1103,7 +1109,6 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[tabindex],th[data-sort]')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'pullsel') { S.pull = e.target.value; pullCls(); S.open.clear(); draw(); }
-  if (e.target.id === 'deathplayer') { S.dp = e.target.value; S.open.clear(); draw(); }
   if (e.target.dataset.tss != null) { tsSet(e.target.dataset.tss, { stacks: Math.max(1, +e.target.value || 1) }); S.playFl = null; return draw(); }
   if (e.target.dataset.tso != null) { tsSet(e.target.dataset.tso, { on: e.target.checked }); S.playFl = null; return draw(); }
   if (e.target.dataset.av != null) { const o = avList(); if (e.target.value) o[e.target.dataset.av] = e.target.value; else delete o[e.target.dataset.av]; avSet(o); S.playFl = null; draw(); }
