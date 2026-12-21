@@ -71,6 +71,7 @@ const FF_CARRY = { "Heaven's Wrath": ["Heaven's Wrath"], 'Arcane Bloom': ['Arcan
 const FF_DMG = {}; for (const [d, l] of Object.entries(FF_CARRY)) for (const x of l) FF_DMG[x] = d;
 const FF_DIRECT = new Set(['Fractured Soul']);
 const FF_FIXATE = new Set(['Detonate']);
+const NEAR_PRIM = new Set(['Fan of Knives']);
 const COST_POT = /^(?!Create ).*(?:Potion|^Restore Mana$|Stoneshield|Mighty Rage|Great Rage|^Rage$|Invulnerability|Free Action|Living Action|Healthstone|Demonic Rune|Dark Rune|Restore Energy|Purging|Nightmare|Shadow Protection|Beast Slaying|Spellblasting|Frenzy|Healing Potion|Thistle Tea)|Sapper|Dynamite|Grenade|Bomb|Target Dummy|Explosive Sheep|Repair Bot|Oil of Immolation|Fire Shield/;
 
 // --- line splitting: commas outside quotes; brackets are only in COMBATANT_INFO (handled apart)
@@ -120,6 +121,16 @@ function analyse(text, progress, CONS) {
   const chaos = [], sealFury = new Set(), castStart = new Map(), npcCast = new Map(), castDur = new Map();
   const dbState = new Map(); // debuffs currently on enemies (also outside fights), to seed a pull with what was applied before it
   const buffOn = new Map(), buffIv = new Map(), buffBy = new Map(), wfCasts = [], diedAt = new Map(); let t0 = null, tLast = 0;
+  // abilities whose primary target is the player standing nearest to the caster (Sonya jumps onto a ranged player, then Fan of Knives)
+  const nearHits = [], castPos = new Map();
+  function flushNear() {
+    const l = nearHits.splice(0); if (!l.length) return;
+    const by = new Map(); for (const h of l) listOf(by, h.src + '|' + h.key).push(h);
+    for (const [k, hs] of by) { const cp = castPos.get(k); if (!cp || hs[0].t - cp[0] > 3) continue;
+      const pr = hs.reduce((a, b) => Math.hypot(b.x - cp[1], b.y - cp[2]) < Math.hypot(a.x - cp[1], a.y - cp[2]) ? b : a);
+      let pm = pr.s.takenPrim.get(pr.dst); if (!pm) { pm = new Map(); pr.s.takenPrim.set(pr.dst, pm); } inc(pm, pr.key, pr.amt);
+      const al = pr.s.avHits.get(pr.dst) && pr.s.avHits.get(pr.dst).get(pr.key), i = al ? al.findIndex(x => x[0] === pr.rel && x[1] === pr.amt) : -1; if (i >= 0) al.splice(i, 1); }
+  }
   function flushChaos() {
     const l = chaos.splice(0); if (!l.length) return;
     const far = (a) => Math.max(...l.map(b => Math.hypot(a.x - b.x, a.y - b.y)));
@@ -136,6 +147,7 @@ function analyse(text, progress, CONS) {
     if (ev === 'SPELL_CAST_FAILED' || ev === 'SPELL_PERIODIC_ENERGIZE' || ev === 'SPELL_ENERGIZE') continue;
     t = ts(line.slice(0, i)); tLast = t;
     if (chaos.length && t !== chaos[0].t) flushChaos();
+    if (nearHits.length && t !== nearHits[0].t) flushNear();
     if (ev === 'COMBATANT_INFO') {
       const g = body.slice(15, body.indexOf(',', 15));
       const m = body.match(/\],\[(.*)\],\d+,\d+,\d+,\d+\s*$/);
@@ -217,6 +229,7 @@ function analyse(text, progress, CONS) {
     if (ev === 'SPELL_CAST_SUCCESS' && p[10] === 'Windfury Totem' && isP(src)) wfCasts.push([t, src]);
     if (ev === 'UNIT_DIED' && isP(dst)) listOf(diedAt, dst).push(t);
     // Wild Spirit (The Wild King): its Detonate counts as friendly fire for the player it was fixated on
+    if (ev === 'SPELL_CAST_SUCCESS' && !isP(src) && NEAR_PRIM.has(p[10]) && p[12] === src && !isNaN(+p[25])) castPos.set(src + '|' + p[10], [t, +p[25], +p[26]]);
     if (p[10] === 'Fixate' && !isP(src) && isP(dst) && (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_CAST_SUCCESS')) fixated.set(src, dst);
     if (isP(dst) && FF_CARRY[p[10]] && p[12] === 'DEBUFF') { let m = carriers.get(p[10]); if (!m) { m = new Map(); carriers.set(p[10], m); }
       if (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') m.set(dst, 1e18); else if (ev === 'SPELL_AURA_REMOVED') m.set(dst, t); }
@@ -269,9 +282,10 @@ function analyse(text, progress, CONS) {
           for (const g of who) cur.ff.push([g, dst, ab, amt / who.length, t - cur.start]); }
         let m = s.takenAb.get(dst); if (!m) { m = new Map(); s.takenAb.set(dst, m); } inc(m, key, amt);
         // timestamps of avoidable hits (guild list) for the list under "Vermeidbarer Schaden pro Spieler"
-        if (CONS.avoid && CONS.avoid[key] && amt > 0) { let h = s.avHits.get(dst); if (!h) { h = new Map(); s.avHits.set(dst, h); } listOf(h, key).push([Math.round((t - s.start) * 10) / 10, amt]); }
+        if (CONS.avoid && CONS.avoid[key] && amt > 0 && !(CONS.avoid[key] === 'nonprimary' && !isP(src) && !NEAR_PRIM.has(key) && meleeTarget.get(src) === dst)) { let h = s.avHits.get(dst); if (!h) { h = new Map(); s.avHits.set(dst, h); } listOf(h, key).push([Math.round((t - s.start) * 10) / 10, amt]); }
         // part of it on the primary target (whoever the source is hitting in melee): for "not for the primary target"
-        if (!isP(src) && meleeTarget.get(src) === dst) { let pm = s.takenPrim.get(dst); if (!pm) { pm = new Map(); s.takenPrim.set(dst, pm); } inc(pm, key, amt); }
+        if (!isP(src) && NEAR_PRIM.has(key) && p[12] === dst && !isNaN(+p[25])) nearHits.push({ t, s, src, dst, key, amt, rel: Math.round((t - s.start) * 10) / 10, x: +p[25], y: +p[26] });
+        else if (!isP(src) && meleeTarget.get(src) === dst) { let pm = s.takenPrim.get(dst); if (!pm) { pm = new Map(); s.takenPrim.set(dst, pm); } inc(pm, key, amt); }
         s.abSrc.set(key, sname === 'nil' || selfMech ? (s.abSrc.get(key) || '') : sname);
         let hpp = null;
         const hp = ev === 'SWING_DAMAGE' ? (p[9] === dst ? [p[11], p[12]] : null) : (p[12] === dst ? [p[14], p[15]] : null);
@@ -353,7 +367,7 @@ function analyse(text, progress, CONS) {
   if (trash) { trash.end = trash.lastev; segs.push(trash); }
   progress(1);
   const maxhp = new Map(); for (const [g, l] of hpSamples) { l.sort((a, b) => a - b); maxhp.set(g, l[l.length >> 1]); }
-  flushChaos();
+  flushChaos(); flushNear();
   // buffs that were already running when logging started (flask, elixirs, scrolls) never show up with a name in the log: take the name from the data file
   for (const [id, n] of Object.entries(CONS.aura || {})) if (!names.has(id)) names.set(id, n);
   return { segs, players, names, nameId, specCount, npcLast, uses, lastGear, maxhp, CONS, castDur, buffIv: (() => { for (const [k, a] of buffOn) listOf(buffIv, k).push([a, tLast]); return buffIv; })(), buffBy, wfCasts, diedAt, castTimes: (CONS && CONS.castTimes) || {} };
