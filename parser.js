@@ -30,7 +30,9 @@ const BIG_CDS = new Set(['Blood Fury','Berserking','Stoneform','Perception','Ana
   'Cold Blood','Innervate','Death Wish','Amplify Curse','Divine Favor','Divine Shield','Blade Flurry','Adrenaline Rush','Rage of the Farseer',
   'Mana Tide Totem','Blessing of Protection','Death Coil','Rapid Fire','Evasion','Arcane Power','Combustion','Insight','Last Stand','Presence of Mind',
   'Shield Wall',"Templar's Bulwark",'Evocation','Lay on Hands','Rebirth','Recklessness','Retaliation','Premeditation','Frenzied Regeneration',
-  'Tranquility','Reincarnation','Elemental Mastery','Bestial Wrath','Readiness','Power Infusion','Inner Focus','Ice Block','Icy Veins','Divine Protection']);
+  'Tranquility','Reincarnation','Divine Intervention','Soulstone Resurrection','Elemental Mastery','Bestial Wrath','Readiness','Power Infusion','Inner Focus','Ice Block','Icy Veins','Divine Protection']);
+// cooldowns cast on someone: the target is kept for the tooltip
+const TARGETED = new Set(['Innervate', 'Blessing of Protection', 'Power Infusion', 'Lay on Hands', 'Divine Intervention', 'Rebirth', 'Soulstone Resurrection']);
 const RACIALS = new Set(['Blood Fury','Berserking','Stoneform','Perception','Shadowmeld','Escape Artist','Cannibalize']);
 const DROP = new Set(['Will of the Forsaken','War Stomp','Vanish','Evasion']);
 const POTION_RE = /^(?!Create ).*(?:Potion|^Restore Mana$|Stoneshield|Mighty Rage|Great Rage|^Rage$|Invulnerability|Free Action|Living Action|Healthstone|Demonic Rune|Dark Rune|Restore Energy|Purging|Nightmare)/;
@@ -59,7 +61,7 @@ const TRACK_DEBUFFS = new Set(['Sunder Armor','Sundered Armor','Demoralizing Sho
 const CD_SECS = { 'Death Wish': 180, 'Recklessness': 1800, 'Blood Fury': 120, 'Berserking': 180, 'Stoneform': 180, 'Perception': 180, 'Innervate': 360,
   "Nature's Swiftness": 180, 'Tranquility': 300, 'Mana Tide Totem': 300, 'Elemental Mastery': 180, 'Arcane Power': 180, 'Presence of Mind': 180,
   'Combustion': 180, 'Evocation': 480, 'Cold Blood': 180, 'Adrenaline Rush': 300, 'Blade Flurry': 120, 'Rapid Fire': 300, 'Bestial Wrath': 120,
-  'Divine Favor': 120, 'Amplify Curse': 180, 'Power Infusion': 180, 'Inner Focus': 180, 'Premeditation': 120, 'Lightning Mastery': 120,
+  'Divine Favor': 120, 'Divine Intervention': 3600, 'Soulstone Resurrection': 1800, 'Amplify Curse': 180, 'Power Infusion': 180, 'Inner Focus': 180, 'Premeditation': 120, 'Lightning Mastery': 120,
   'Rage of the Farseer': 180, 'Icy Veins': 180 };
 const THROUGHPUT = new Set(['Death Wish','Recklessness','Blood Fury','Berserking','Innervate','Mana Tide Totem','Arcane Power','Presence of Mind','Combustion',
   'Cold Blood','Adrenaline Rush','Blade Flurry','Rapid Fire','Bestial Wrath','Divine Favor','Power Infusion','Inner Focus','Elemental Mastery',
@@ -160,7 +162,7 @@ function analyse(text, progress, CONS) {
       cur = newSeg('boss', p[2], t); cur.zone = zone;
       for (const [k, [st, who]] of dbState) { const i = k.lastIndexOf('|'); cur.debuffs.push([t, k.slice(0, i), k.slice(i + 1), 'SPELL_AURA_APPLIED', st, who]); }
       cur.tracked = new Map([...buffs].map(([g, b]) => [g, new Set(b)]));
-      cur.pre = precast.filter(x => t - x[0] <= PRE).map(x => [x[1], Math.round((x[0] - t) * 10) / 10, x[2]]);
+      cur.pre = precast.filter(x => t - x[0] <= PRE).map(x => [x[1], Math.round((x[0] - t) * 10) / 10, x[2], x[3]]);
       continue;
     }
     if (ev === 'ENCOUNTER_END') { if (cur) { cur.end = t; cur.kill = p[5] === '1'; segs.push(cur); cur = null; } continue; }
@@ -183,7 +185,7 @@ function analyse(text, progress, CONS) {
     }
     if (ev === 'SPELL_CAST_SUCCESS' && isP(src)) {
       const sp = p[10]; if (!names.has(p[9])) names.set(p[9], sp); if (!nameId.has(sp)) nameId.set(sp, p[9]);
-      precast.push([t, src, sp]); while (precast.length && t - precast[0][0] > PRE) precast.shift();
+      precast.push(TARGETED.has(sp) && isP(dst) ? [t, src, sp, dst] : [t, src, sp]); while (precast.length && t - precast[0][0] > PRE) precast.shift();
       if (sp === 'Feign Death') feign.set(src, t);
       if (p[12] === src && +p[15] > 0) listOf(hpSamples, src).push(+p[15]);
       if (CONS.cons[p[9]]) { const it = pickItem(p[9], sp); if (it) { addUse(src, t, it[0], it[1], sp); let cs = casted.get(src); if (!cs) { cs = new Set(); casted.set(src, cs); } cs.add(p[9]); } }
@@ -304,7 +306,7 @@ function analyse(text, progress, CONS) {
     } else if (ev === 'SPELL_CAST_SUCCESS' && isP(src)) {
       // advanced logging: power type, current and max power of the caster (0 = mana)
       if (p[22] === '0' && +p[24] > 0) listOf(s.mana, src).push([t, Math.round(100 * (+p[23]) / (+p[24]))]);
-      listOf(s.casts, src).push([Math.round((t - s.start) * 10) / 10, p[10]]); listOf(s.active, src).push(t);
+      listOf(s.casts, src).push(TARGETED.has(p[10]) && isP(dst) ? [Math.round((t - s.start) * 10) / 10, p[10], dst] : [Math.round((t - s.start) * 10) / 10, p[10]]); listOf(s.active, src).push(t);
       // a cast with cast time keeps you busy from its start to its end
       const cs = castStart.get(src); if (cs && cs[1] === p[10] && t - cs[0] <= 10) listOf(s.active, src).push([cs[0], t - cs[0]]); castStart.delete(src);
     } else if (ev === 'SPELL_CAST_START' && isP(src)) {
@@ -463,8 +465,8 @@ function build(A) {
       const casts = s.casts.get(g) || [];
       const pots = casts.filter(([, sp]) => POTION_RE.test(sp)), engi = casts.filter(([, sp]) => ENGI_RE.test(sp));
       const cds = casts.filter(([, sp]) => BIG_CDS.has(sp) || A.trinkets.has(sp) || RACIALS.has(sp));
-      for (const [pg, tt, sp] of s.pre || []) { if (pg !== g) continue;
-        if (POTION_RE.test(sp)) pots.unshift([tt, sp]); else if (ENGI_RE.test(sp)) engi.unshift([tt, sp]); else if (BIG_CDS.has(sp) || A.trinkets.has(sp) || RACIALS.has(sp)) cds.unshift([tt, sp]); }
+      for (const [pg, tt, sp, tg] of s.pre || []) { if (pg !== g) continue;
+        if (POTION_RE.test(sp)) pots.unshift([tt, sp]); else if (ENGI_RE.test(sp)) engi.unshift([tt, sp]); else if (BIG_CDS.has(sp) || A.trinkets.has(sp) || RACIALS.has(sp)) cds.unshift(tg ? [tt, sp, tg] : [tt, sp]); }
       const ab = s.takenAb.get(g) || new Map();
       const abTop = [...ab].sort((a, b) => b[1] - a[1]).slice(0, 25);
       rows.set(g, { dmg: s.dmg.get(g) || 0, heal: s.heal.get(g) || 0, taken: s.taken.get(g) || 0,
@@ -528,7 +530,7 @@ function rowsOut(A, pulls) {
       out.perf.push(row);
       for (const [tt, sp0] of r.pots) { const sp = PRETTY[sp0] || sp0; out.events.push({ pull: pid, player: nm(g), kind: RUNE_HS.has(sp) ? 'Rune' : OTHER_POT.has(sp) ? 'Other' : 'Potion', spell: sp, t: tt }); }
       for (const [tt, sp] of r.engi) out.events.push({ pull: pid, player: nm(g), kind: 'Engineering', spell: sp, t: tt });
-      for (const [tt, sp] of r.cds) { if (DROP.has(sp)) continue; out.events.push({ pull: pid, player: nm(g), kind: A.trinkets.has(sp) ? 'Trinket' : RACIALS.has(sp) ? 'Racial' : 'Cooldown', spell: sp, t: tt }); }
+      for (const [tt, sp, tg] of r.cds) { if (DROP.has(sp)) continue; out.events.push({ pull: pid, player: nm(g), kind: A.trinkets.has(sp) ? 'Trinket' : RACIALS.has(sp) ? 'Racial' : 'Cooldown', spell: sp, t: tt, ...(tg && P.get(tg) ? { target: nm(tg) } : {}) }); }
       for (const [ab, v] of r.ab) out.taken.push({ pull: pid, player: nm(g), ability: ab, amount: v, prim: r.prim[ab] || 0, source: r.absrc[ab] || '', boss: p.kind === 'boss' ? p.name : 'Trash' });
       const m = r.melee;
       if (rl === 'Tank' || Object.values(m).reduce((a, b) => a + b, 0) > 30) {
@@ -722,12 +724,15 @@ function rowsOut(A, pulls) {
     gl.forEach(([iid, , ench], idx) => { if (iid === '0') return; const k = idx + '|' + iid + '|' + String(ench).split(',')[0]; o[k] = (o[k] || 0) + 1; }); }
   // flags
   const windows = bossPulls.map(p => [p.startT, p.endT]); const raidStart = windows.length ? Math.min(...windows.map(w => w[0])) : 0;
-  const possible = (cd) => { let n = 0, ready = raidStart; for (const [s0, e0] of windows) while (ready <= e0) { const use = Math.max(ready, s0); n++; ready = use + cd; } return n; };
+  // cooldowns of 3 min and more are ready again at every boss pull: Forever resets them when an encounter ends (uses closer than the cooldown only ever happen across pulls)
+  const possible = (cd) => { let n = 0, ready = raidStart; for (const [s0, e0] of windows) { if (cd >= 180) ready = s0; while (ready <= e0) { const use = Math.max(ready, s0); n++; ready = use + cd; } } return n; };
   const pullStart = new Map(pulls.map(p => [String(p.id), p.startT]));
   const tl = new Map();
   for (const e of out.events) if (e.kind === 'Trinket') listOf(tl, e.player + '|' + e.spell).push(pullStart.get(e.pull) + e.t);
   const cd = { ...CD_SECS }, thr = new Set(THROUGHPUT);
   for (const [k, l] of tl) { l.sort((a, b) => a - b); const sp = k.split('|')[1]; for (let i = 1; i < l.length; i++) { const g = l[i] - l[i - 1]; if (g >= 60) cd[sp] = Math.min(cd[sp] ?? 1e9, Math.floor(g / 30) * 30 || 60); } if (cd[sp]) thr.add(sp); }
+  // the cooldown on the item's tooltip beats the estimate from the gaps between uses
+  if (A.trinketCd) for (const [sp, c] of A.trinketCd) { cd[sp] = c; thr.add(sp); }
   const used = new Map(), potPulls = new Map(), runeUse = new Map();
   for (const e of out.events) { if (!bossIds.has(e.pull)) continue;
     if (['Cooldown', 'Racial', 'Trinket'].includes(e.kind)) inc(used, e.player + '|' + e.spell);
@@ -736,7 +741,7 @@ function rowsOut(A, pulls) {
   const gOf = new Map([...P].map(([g, v]) => [v.name, g]));
   const possibleFor = (pl, sp) => { const items = A.trinketItem && A.trinketItem.get(sp); if (!items) return possible(cd[sp]); const g = gOf.get(pl);
     const ws = bossPulls.filter(p => { const gl = p.gear.get(g); if (!gl) return true; return [gl[12], gl[13]].some(x => x && items.has(x[0])); }).map(p => [p.startT, p.endT]);
-    let n = 0, ready = -1e18; for (const [s0, e0] of ws) while (ready <= e0) { const use = Math.max(ready, s0); n++; ready = use + cd[sp]; } return n; };
+    let n = 0, ready = -1e18; for (const [s0, e0] of ws) { if (cd[sp] >= 180) ready = s0; while (ready <= e0) { const use = Math.max(ready, s0); n++; ready = use + cd[sp]; } } return n; };
   for (const [k, n] of [...used].sort()) { const [pl, sp] = k.split('|'); if (!thr.has(sp) || sp === 'Reincarnation') continue; const ps = possibleFor(pl, sp);
     if (ps) (out.cdUse = out.cdUse || []).push({ player: pl, spell: sp, n, possible: ps });
     if (ps && n / ps < 0.6) out.flags.push({ player: pl, area: 'cd', item: sp, text: `${sp}: ${n} von möglichen ${ps} Nutzungen auf Boss-Pulls` }); }
@@ -806,6 +811,7 @@ if (typeof self !== 'undefined') self.onmessage = async (msg) => {
       self.postMessage({ type: 'needTrinkets', itemIds });
     } else if (d.type === 'trinkets') {
       A.trinkets = new Set([...(d.names || []), ...(d.spellIds || []).map(id => A.names.get(String(id))).filter(Boolean)]);
+      A.trinketCd = new Map(); for (const [, sid, cd] of d.pairs || []) { const n = A.names.get(String(sid)); if (n && cd) A.trinketCd.set(n, cd); }
       A.trinketItem = new Map(); for (const [iid, sid] of d.pairs || []) { const n = A.names.get(String(sid)); if (!n) continue; let x = A.trinketItem.get(n); if (!x) { x = new Set(); A.trinketItem.set(n, x); } x.add(String(iid)); }
       self.postMessage({ type: 'status', text: 'Baue Tabellen …', p: 1 });
       const pulls = build(A);

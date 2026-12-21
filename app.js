@@ -43,7 +43,7 @@ function run(file) {
     else if (d.type === 'needTrinkets') {
       status('Lade Trinket-Daten von Wowhead …', 1);
       const tips = await pool(d.itemIds, 8, (id) => wh('item', id));
-      const spellIds = [], pairs = []; tips.forEach((t, i) => { for (const m2 of String(t.tooltip || '').matchAll(/Use: <!--useEffect:[^>]*--><a href="\/forever\/spell=(\d+)/g)) { spellIds.push(+m2[1]); pairs.push([d.itemIds[i], +m2[1]]); } });
+      const spellIds = [], pairs = []; tips.forEach((t, i) => { for (const m2 of String(t.tooltip || '').matchAll(/Use: <!--useEffect:[^>]*--><a href="\/forever\/spell=(\d+)[^>]*>[\s\S]*?<\/a>(?:\s*\((\d+(?:\.\d+)?) (Min|Sec|Hr|Hrs|Hour|Hours)[^)]*Cooldown\))?/g)) { spellIds.push(+m2[1]); pairs.push([d.itemIds[i], +m2[1], m2[2] ? Math.round(+m2[2] * (/^Min/.test(m2[3]) ? 60 : /^H/.test(m2[3]) ? 3600 : 1)) : 0]); } });
       w.postMessage({ type: 'trinkets', spellIds, pairs });
     } else if (d.type === 'done') { w.terminate(); S.D = d.out; S.D.meta = { file: file.name, built: new Date().toISOString() }; S.own = true; $('submitbtn').hidden = false; $('progress').hidden = true; start(); }
   };
@@ -107,7 +107,8 @@ const inPullEv = (r) => allSel() ? selBoss().has(r.pull) : r.pull === S.pull;
 const pullLabel = (id) => (S.D.pulls.find(r => r.pull === id) || {}).label || id;
 function flags(player, area) { return S.D.flags.filter(f => f.player === player && f.area === area); }
 const ftxt = (f) => f.text + (f.list && f.list.length ? `\n${f.listLabel || ''}:\n` + f.list.map(x => '• ' + x).join('\n') : '');
-const flagMark = (l) => l.length ? `<span class="flag">⚠<span class="tip">${esc(l.map(ftxt).join('\n'))}</span></span>` : '';
+// the marks always judge the whole night; with only kills, wipes or one pull selected the table counts less than the mark's text
+const flagMark = (l) => l.length ? `<span class="flag">⚠<span class="tip">${esc(l.map(ftxt).join('\n') + (S.D && S.pull !== NIGHT ? '\n\nGilt für den ganzen Abend (alle Boss-Pulls). Die Zahl in der Tabelle zählt nur die oben gewählte Auswahl.' : ''))}</span></span>` : '';
 const ex = (kind, text) => `<span class="ex ${kind}" title="${esc(text)}">!</span>`;
 function sorted(name, rows, dflt) {
   const st = S.sort[name]; if (!st) return dflt ? rows.sort(dflt) : rows;
@@ -124,7 +125,7 @@ function head(name, cols) { // cols: [label, field|null, numeric]
 const CD_CAT = Object.fromEntries([
   ...['Shield Wall', 'Last Stand', "Templar's Bulwark", 'Divine Shield', 'Divine Protection', 'Ice Block', 'Evasion', 'Frenzied Regeneration', 'Retaliation'].map(x => [x, 'CdDef']),
   ...['Innervate', 'Mana Tide Totem', 'Evocation', 'Blessing of Protection', 'Rebirth', 'Power Infusion', 'Divine Favor', "Nature's Swiftness", 'Inner Focus', 'Tranquility',
-    'Death Coil', 'Lay on Hands', 'Insight', 'Reincarnation'].map(x => [x, 'CdUtil'])]);
+    'Death Coil', 'Lay on Hands', 'Insight', 'Reincarnation', 'Divine Intervention', 'Soulstone Resurrection'].map(x => [x, 'CdUtil'])]);
 function cost(player, grp) { return S.D.costs.find(x => x.pull === S.pull && x.player === player && x.grp === grp) || { gold: 0, detail: '' }; }
 const goldCell = (c, cls = '') => c.gold ? `<td class="n gold ${cls}" title="${esc(c.detail.split(' · ').join('\n'))}"><span class="coin"></span>${fmt(Math.round(c.gold))} g</td>` : `<td class="n muted ${cls}">·</td>`;
 const sec = (t) => t < 0 ? `<span class="pre">Pre-Pull ${fmt(t)} s</span>` : fmt(t);
@@ -448,6 +449,16 @@ DRAW.consumables = () => {
   $('elixirs').innerHTML = html;
 };
 const TOTALS = { 'Σ Potions': 'Potion', 'Σ Runes & Healthstone': 'Rune' };
+// cooldowns cast on someone (Innervate, BoP, PI, LoH, DI, Rebirth, Soulstone): who got them, in class colors, with the pulls
+function cdTargets(ev, player, spell) {
+  const l = ev.filter(e => e.player === player && e.spell === spell && e.target); if (!l.length) return '';
+  const m = new Map(); for (const e of l) { const o = m.get(e.target) || { n: 0, at: [] }; o.n++; o.at.push(e); m.set(e.target, o); }
+  const pc = (n) => { const c = clsOf(n), k = clsKey(n); return `<span class="pname" style="color:${c || 'inherit'}">${k ? `<img src="https://wow.zamimg.com/images/wow/icons/small/classicon_${k.toLowerCase()}.jpg" alt="">` : ''}${esc(n)}</span>`; };
+  const when = (e) => `${esc(pullLabel(e.pull).split(' – ')[0].replace(/^Trash: /, '').replace(/^(.{22}).+?( #\d+)?$/, '$1…$2'))} <span class="muted">${fmt(e.t)} s</span>`;
+  return `<span class="tip"><div class="wtt">${esc(spell)}: Ziele von ${pc(player)}</div><div class="tgl">` +
+    [...m].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map(([n, o]) =>
+      `<span>${pc(n)}${n === player ? ' <span class="muted">(selbst)</span>' : ''}</span><span class="n">${o.n}×</span><span class="muted small">${o.at.slice(0, 4).map(when).join(' · ')}${o.at.length > 4 ? ` · +${o.at.length - 4}` : ''}</span>`).join('') + '</div></span>';
+}
 DRAW.cooldowns = () => {
   const ev = S.D.events.filter(inPullEv).filter(e => e.spell !== 'Holy Power'), kindOf = new Map(S.D.events.map(e => [e.spell, e.kind === 'Cooldown' ? CD_CAT[e.spell] || 'CdOff' : e.kind])); for (const [k, v] of Object.entries(TOTALS)) kindOf.set(k, v);
   const by = new Map();
@@ -476,8 +487,8 @@ DRAW.cooldowns = () => {
       const cls = 'n' + edge(i) + (TOTALS[c] ? ' total' : '') + (sf === c || sf === '__g:' + kindOf.get(c) ? ' sorted' : '');
       if (!n && !cf.length) return `<td class="${cls} muted">·</td>`;
       if (TOTALS[c] || !n) return `<td class="${cls}"><span class="${cf.length && isOffi() ? 'warn' : ''}">${n}</span>${flagMark(cf)}</td>`;
-      const on = S.cdp === r.player && S.cds === c;
-      return `<td class="${cls}"><button class="cnt${cf.length && isOffi() ? ' warn' : ''}" aria-pressed="${on}" data-cdp="${esc(r.player)}" data-cds="${esc(c)}">${n}</button>${flagMark(cf)}</td>`; }).join('') + (isOffi() ? goldCell(cost(r.player, 'pot'), sf === 'cost' ? 'sorted' : '') : '') + '</tr>'; }).join('');
+      const on = S.cdp === r.player && S.cds === c, tg = cdTargets(ev, r.player, c);
+      return `<td class="${cls}"><button class="cnt${cf.length && isOffi() ? ' warn' : ''}${tg ? ' hastip tgt' : ''}" aria-pressed="${on}" data-cdp="${esc(r.player)}" data-cds="${esc(c)}">${n}${tg}</button>${flagMark(cf)}</td>`; }).join('') + (isOffi() ? goldCell(cost(r.player, 'pot'), sf === 'cost' ? 'sorted' : '') : '') + '</tr>'; }).join('');
   $('t_cd').innerHTML = `<thead>${top}${sub}</tr></thead><tbody>${body || '<tr><td class="muted">Nichts benutzt.</td></tr>'}</tbody>`;
   // S.cds: one spell, or a whole group when coming from the overview (__pot = potions, __cd = cooldowns, racials, trinkets)
   const GRP = { __pot: ['Alle Potions', ['Potion']], __cd: ['Alle Cooldowns, Racials & Trinkets', ['Cooldown', 'Racial', 'Trinket']] };
@@ -540,10 +551,12 @@ function deathRecap(r, hits) {
   const lastHit = hits[hits.length - 1], gap = lastHit && !lastHit.instakill && lastHit.hp > 0;
   // defensives this player has used during the night, ready = not used within its cooldown before the death
   const p0 = clk((S.D.pulls.find(p => p.pull === r.pull) || {}).start), at = p0 != null ? p0 + r.t : null;
-  const mine = S.D.events.filter(e => e.player === r.player && (DEF_CD[e.spell] || e.kind === 'Potion')).map(e => ({ sp: e.kind === 'Potion' ? 'Potion' : e.spell, at: (clk((S.D.pulls.find(p => p.pull === e.pull) || {}).start) ?? 0) + e.t }));
+  const mine = S.D.events.filter(e => e.player === r.player && (DEF_CD[e.spell] || e.kind === 'Potion')).map(e => ({ sp: e.kind === 'Potion' ? 'Potion' : e.spell, pull: e.pull, at: (clk((S.D.pulls.find(p => p.pull === e.pull) || {}).start) ?? 0) + e.t }));
+  // cooldowns of 3 min and more are ready again at every boss pull (Forever resets them when an encounter ends)
+  const bossDeath = (S.D.pulls.find(p => p.pull === r.pull) || {}).kind === 'boss';
   const kinds = [...new Set(mine.map(m => m.sp))];
   const ready = at == null ? [] : kinds.map(k => { const cd = k === 'Potion' ? 120 : DEF_CD[k], last = mine.filter(m => m.sp === k && m.at <= at).sort((a, b) => b.at - a.at)[0];
-    return [k, !last || at - last.at >= cd, last ? Math.round(at - last.at) : null]; });
+    return [k, !last || at - last.at >= cd || (bossDeath && cd >= 180 && last.pull !== r.pull), last ? Math.round(at - last.at) : null]; });
   return `<div class="recap"><div class="rsum"><b>Letzte 10 s:</b> <span class="bad">${fmt(dmg)} Schaden</span> in ${hits.length} Treffer${hits.length === 1 ? '' : 'n'}, <span class="ok">${fmt(hl)} Heilung</span> von ${new Set(heals.map(h => h.healer)).size} Heiler${new Set(heals.map(h => h.healer)).size === 1 ? '' : 'n'}</div>` +
     `<div class="hits recapl">${line || '<span class="muted">Keine Ereignisse.</span>'}</div>` +
     (gap ? `<div class="rsum muted small">Der tödliche Treffer fehlt im Log: Nach dem letzten Treffer hatte ${esc(r.player)} noch ${lastHit.hp} % HP. Meist war der Spieler außer Reichweite dessen, der geloggt hat, oder eine Mechanik tötet ohne Schadenseintrag.</div>` : '') +

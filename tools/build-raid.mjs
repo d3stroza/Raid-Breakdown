@@ -18,14 +18,18 @@ const A = analyse(text, () => {}, CONS);
 // trinkets: item tooltips from Wowhead Forever tell which "Use:" spell belongs to which item
 const CACHE = process.env.ITEM_CACHE || '/tmp/itemcache'; fs.mkdirSync(CACHE, { recursive: true });
 const ids = new Set(); for (const s of A.segs) if (s.kind === 'boss') for (const gl of s.gear.values()) for (const i of [12, 13]) if (gl[i] && gl[i][0] !== '0') ids.add(gl[i][0]);
+// the on-use spell and its cooldown from the tooltip: ... (5 Min Cooldown)
+const TRINKET_USE = /Use: <!--useEffect:[^>]*--><a href="\/forever\/spell=(\d+)[^>]*>[\s\S]*?<\/a>(?:\s*\((\d+(?:\.\d+)?) (Min|Sec|Hr|Hrs|Hour|Hours)[^)]*Cooldown\))?/g;
+const useCd = (m) => m[2] ? Math.round(+m[2] * (/^Min/.test(m[3]) ? 60 : /^H/.test(m[3]) ? 3600 : 1)) : 0;
 const pairs = [], spellIds = [];
 for (const id of ids) {
   const f = path.join(CACHE, id + '.json');
   if (!fs.existsSync(f)) { try { const r = await fetch(`https://nether.wowhead.com/forever/tooltip/item/${id}`); fs.writeFileSync(f, await r.text()); } catch (e) { continue; } }
   let t = ''; try { t = JSON.parse(fs.readFileSync(f, 'utf8')).tooltip || ''; } catch (e) {}
-  for (const m of t.matchAll(/Use: <!--useEffect:[^>]*--><a href="\/forever\/spell=(\d+)/g)) { pairs.push([id, +m[1]]); spellIds.push(+m[1]); }
+  for (const m of t.matchAll(TRINKET_USE)) { pairs.push([id, +m[1], useCd(m)]); spellIds.push(+m[1]); }
 }
 A.trinkets = new Set(spellIds.map(id => A.names.get(String(id))).filter(Boolean));
+A.trinketCd = new Map(); for (const [, sid, cd] of pairs) { const n = A.names.get(String(sid)); if (n && cd) A.trinketCd.set(n, cd); }
 A.trinketItem = new Map(); for (const [iid, sid] of pairs) { const n = A.names.get(String(sid)); if (!n) continue; let x = A.trinketItem.get(n); if (!x) { x = new Set(); A.trinketItem.set(n, x); } x.add(String(iid)); }
 
 const out = rowsOutAll(A, build(A));
