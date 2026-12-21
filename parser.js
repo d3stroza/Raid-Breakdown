@@ -102,7 +102,7 @@ const clock = (t) => { const d = new Date(t * 1000); return d.toISOString().slic
 function newSeg(kind, name, start) {
   return { kind, name, start, end: start, lastev: start, kill: null, dmg: new Map(), heal: new Map(), taken: new Map(), takenAb: new Map(), takenPrim: new Map(), abSrc: new Map(),
     npcTaken: new Map(), npcNames: new Map(), deaths: [], casts: new Map(), active: new Map(), swing: new Map(), blocked: new Map(), meleeTaken: new Map(),
-    interrupts: new Map(), dispels: new Map(), cc: [], kicks: [], kickCasts: [], avHits: new Map(), mana: new Map(), auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), recentHeal: new Map(), manaEv: [], npcHp: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [], npcs: new Set() };
+    interrupts: new Map(), dispels: new Map(), cc: [], kicks: [], kickCasts: [], avHits: new Map(), tal: new Map(), mana: new Map(), auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), recentHeal: new Map(), manaEv: [], npcHp: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [], npcs: new Set() };
 }
 const inc = (m, k, v = 1) => m.set(k, (m.get(k) || 0) + v);
 const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } return l; };
@@ -159,7 +159,7 @@ function analyse(text, progress, CONS) {
       if (m) { const parts = m[1].split(','); for (let k = 1; k < parts.length; k += 3) auras.push(parts[k]); }
       const gear = [...body.matchAll(/\((\d+),(\d+),\(([^)]*)\),\([^)]*\),\([^)]*\)\)/g)].map(x => [x[1], x[2], x[3]]);
       lastGear.set(g, gear);
-      { const tm = body.match(/,\[(\(\d+,\d+,\d+\)(?:,\(\d+,\d+,\d+\))*)\]/); if (tm) { /* dual spec: keep every set seen and how often (one COMBATANT_INFO per boss pull), the most used one counts */ let m = talSeen.get(g); if (!m) { m = new Map(); talSeen.set(g, m); } const o = m.get(tm[1]) || { n: 0, list: [...tm[1].matchAll(/\((\d+),\d+,(\d+)\)/g)].map(x => [+x[1], +x[2]]) }; o.n++; m.set(tm[1], o); talents.set(g, [...m.values()].sort((a, b) => b.n - a.n)[0].list); } }
+      { const tm = body.match(/,\[(\(\d+,\d+,\d+\)(?:,\(\d+,\d+,\d+\))*)\]/); if (tm) { /* dual spec: keep every set seen and how often (one COMBATANT_INFO per boss pull), the most used one counts */ let m = talSeen.get(g); if (!m) { m = new Map(); talSeen.set(g, m); } const o = m.get(tm[1]) || { n: 0, list: [...tm[1].matchAll(/\((\d+),\d+,(\d+)\)/g)].map(x => [+x[1], +x[2]]) }; o.n++; m.set(tm[1], o); talents.set(g, [...m.values()].sort((a, b) => b.n - a.n)[0].list); if (cur) cur.tal.set(g, tm[1]); } }
       if (!firstSeen.has(g)) {
         firstSeen.add(g); const cs = casted.get(g) || new Set();
         for (const a of auras) if (CONS.cons[a] && !cs.has(a)) { const it = pickItem(a, ''); if (it) addUse(g, t - 0.001, it[0], it[1], ''); }
@@ -378,7 +378,7 @@ function analyse(text, progress, CONS) {
   flushChaos(); flushNear();
   // buffs that were already running when logging started (flask, elixirs, scrolls) never show up with a name in the log: take the name from the data file
   for (const [id, n] of Object.entries(CONS.aura || {})) if (!names.has(id)) names.set(id, n);
-  return { segs, players, names, nameId, specCount, talents, npcLast, uses, lastGear, maxhp, CONS, castDur, buffIv: (() => { for (const [k, a] of buffOn) listOf(buffIv, k).push([a, tLast]); return buffIv; })(), buffBy, wfCasts, diedAt, castTimes: (CONS && CONS.castTimes) || {} };
+  return { segs, players, names, nameId, specCount, talents, talSeen, npcLast, uses, lastGear, maxhp, CONS, castDur, buffIv: (() => { for (const [k, a] of buffOn) listOf(buffIv, k).push([a, tLast]); return buffIv; })(), buffBy, wfCasts, diedAt, castTimes: (CONS && CONS.castTimes) || {} };
 }
 
 function activity(times, start, end) {
@@ -502,7 +502,7 @@ function build(A) {
         const act = [...wins.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0);
         const sum = (m) => [...m.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0); const tw = new Map(); for (const [g, ts] of s.tankSw) { const w = presence(ts, s.end).map(([a, b]) => [Math.max(a - 2, s.start), b]); if (w.length) tw.set(g, w); }
         return { tankTime: sum(tw), debuffs: wins.size ? uptimeW(s.debuffs, wins, s.start, tw) : {}, actDur: Math.round(act * 10) / 10, boss: s.name }; })() : {}),
-      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), kicks: s.kicks, kickCasts: s.kickCasts, mana: s.mana, active: s.active, manaEv: s.manaEv, npcHp: s.npcHp, gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, avHits: s.avHits, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
+      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), kicks: s.kicks, kickCasts: s.kickCasts, mana: s.mana, active: s.active, manaEv: s.manaEv, npcHp: s.npcHp, gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, avHits: s.avHits, tal: s.tal, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
   }
   // specs
   for (const [g, v] of players) {
@@ -616,9 +616,17 @@ function rowsOut(A, pulls) {
     const tl = A.talents && A.talents.get(g), hasHS = tl && tl.some(([id]) => id === 105323);
     if (hasHS || (sc && (sc.get('Holy Shock') || 0) >= 3)) specOf.set(r.player, 'Holy Shock'); }
   // talent points per tree (left / middle / right as in the talent window), from the node positions in data/talents.json
-  const tmap = (A.CONS && A.CONS.talents) || null;
-  if (tmap) for (const r of out.perf) if (r.pull === NIGHT) { const g = [...P].find(([, v]) => v.name === r.player)[0], tl = A.talents && A.talents.get(g); if (!tl) continue;
-    const t = [0, 0, 0]; for (const [id, rk] of tl) { const b = tmap[id]; if (b != null) t[b] += rk; } if (t[0] + t[1] + t[2]) r.tal = t.join('/'); }
+  const tmap = (A.CONS && A.CONS.talents && A.CONS.talents.n) || null;
+  const split = (list) => { const t = [0, 0, 0]; for (const [id, rk] of list) { const x = tmap[id]; if (x) t[x[1]] += rk; } return t[0] + t[1] + t[2] ? t.join('/') : ''; };
+  const parseT = (k) => [...k.matchAll(/\((\d+),\d+,(\d+)\)/g)].map(x => [+x[1], +x[2]]);
+  // every talent set a player used (dual spec), most used first; boss-pull rows carry the set of that pull
+  out.talents = {};
+  if (tmap) { for (const [g, m] of A.talSeen || []) { if (!P.has(g)) continue; const sets = [...m].sort((a, b) => b[1].n - a[1].n);
+      out.talents[nm(g)] = sets.map(([k, o]) => ({ k, t: split(o.list), nodes: o.list, pulls: pulls.filter(p => p.tal && p.tal.get(g) === k).map(p => String(p.id)) })); }
+    for (const r of out.perf) { const sets = out.talents[r.player]; if (!sets || !sets.length) continue;
+      if (r.pull === NIGHT) { r.tal = sets[0].t; if (sets.length > 1) r.talN = sets.length; }
+      else { const i = sets.findIndex(x => x.pulls.includes(r.pull)); if (i >= 0) { r.tal = sets[i].t; r.talI = i; } } }
+    for (const v of Object.values(out.talents)) for (const x of v) delete x.k; }
   // the spec is the tree with the most points (casts only when the log has no talents for the player); Holy Shock paladins stay as found above
   if (tmap) for (const r of out.perf) if (r.pull === NIGHT && r.tal && TREE_SPECS[r.cls] && specOf.get(r.player) !== 'Holy Shock') { const t = r.tal.split('/').map(Number), i = t.indexOf(Math.max(...t)); specOf.set(r.player, TREE_SPECS[r.cls][i]); }
   for (const r of out.perf) r.spec = specOf.get(r.player) || '';
