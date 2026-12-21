@@ -36,23 +36,29 @@ const berlinDay = (ms) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: '
 fs.mkdirSync(path.join(ROOT, 'data/wcl'), { recursive: true });
 for (const file of raids) {
   const m = file.match(/^raid-(\d{4}-\d\d-\d\d)-(.*)\.json$/); if (!m) continue;
-  const [, day, zone] = m; let code = (cfg.reports || {})[file];
-  if (!code && cfg.guildId) { // search the guild's reports of that day (evening raids can run past midnight)
-    const t0 = Date.parse(day + 'T00:00:00Z') - 864e5, t1 = t0 + 3 * 864e5;
+  const [, day, zone] = m; const word = zone.split('-')[0].toLowerCase();
+  // a raid can span several evenings (cfg.extraDays[file]); every evening has its own report
+  const days = [day, ...((cfg.extraDays || {})[file] || [])];
+  let have = (cfg.reports || {})[file]; have = have ? [].concat(have) : [];
+  const codes = [...have];
+  if (codes.length < days.length && cfg.guildId) for (const dd of days.slice(codes.length)) { // search the guild's reports of that day (evening raids can run past midnight)
+    const t0 = Date.parse(dd + 'T00:00:00Z') - 864e5, t1 = t0 + 3 * 864e5;
     const d = await gql('query($g:Int,$s:Float,$e:Float){reportData{reports(guildID:$g,startTime:$s,endTime:$e,limit:50){data{code title startTime zone{name}}}}}', { g: cfg.guildId, s: t0, e: t1 });
-    const word = zone.split('-')[0].toLowerCase();
-    const hit = d.reportData.reports.data.filter(r => berlinDay(r.startTime) === day && ((r.zone && r.zone.name.toLowerCase().includes(word)) || r.title.toLowerCase().includes(word)))[0];
-    if (hit) { code = hit.code; (cfg.reports = cfg.reports || {})[file] = code; }
+    const hit = d.reportData.reports.data.filter(r => berlinDay(r.startTime) === dd && !codes.includes(r.code) && ((r.zone && r.zone.name.toLowerCase().includes(word)) || r.title.toLowerCase().includes(word)))[0];
+    if (hit) codes.push(hit.code); else { console.log(file, dd, ': kein Report gefunden'); break; }
   }
-  if (!code) { console.log(file, ': kein Report gefunden'); continue; }
-  const d = await gql('query($c:String){reportData{report(code:$c){startTime fights(killType:Encounters){id name kill} rankings(compare:Parses)}}}', { c: code });
+  if (codes.length) (cfg.reports = cfg.reports || {})[file] = codes.length === 1 ? codes[0] : codes;
+  if (!codes.length) { console.log(file, ': kein Report gefunden'); continue; }
+  const code = codes[0], players = {};
+  for (const c0 of codes) {
+  const d = await gql('query($c:String){reportData{report(code:$c){startTime fights(killType:Encounters){id name kill} rankings(compare:Parses)}}}', { c: c0 });
   const rep = d.reportData.report; const rk = (rep.rankings && rep.rankings.data) || [];
-  const players = {};
   for (const f of rk) { const boss = (f.encounter && f.encounter.name) || '';
     for (const role of ['tanks', 'healers', 'dps']) for (const c of ((f.roles || {})[role] || {}).characters || []) {
       if (c.rankPercent == null) continue; const nm = String(c.name).split(/[ -]/)[0]; // WCL names carry the realm ("Dy La"), the site uses the bare name
       const p = players[nm] || (players[nm] = { id: c.id, fights: [] });
-      p.fights.push([boss, Math.round(c.rankPercent), f.fightID, role === 'healers' ? 'hps' : 'dps']); } }
+      p.fights.push([boss, Math.round(c.rankPercent), f.fightID, role === 'healers' ? 'hps' : 'dps', c0, c.id]); } }
+  }
   for (const p of Object.values(players)) p.avg = Math.round(p.fights.reduce((a, x) => a + x[1], 0) / p.fights.length);
   fs.writeFileSync(path.join(ROOT, 'data/wcl', file), JSON.stringify({ host: cfg.host, code, players, fetched: new Date().toISOString() }));
   console.log(file, code, Object.keys(players).length, 'Spieler');
