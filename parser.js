@@ -25,6 +25,10 @@ const SPEC_SIG = {
   WARLOCK: { Destruction: ['Conflagrate','Shadowburn','Incinerate'], Affliction: ['Siphon Life','Amplify Curse','Wrack'], Demonology: ['Demonic Sacrifice','Soul Link'] },
   PRIEST: { Shadow: ['Shadowform','Mind Flay','Vampiric Embrace'], Discipline: ['Power Infusion','Power Word: Shield','Penance'], Holy: ['Circle of Healing','Prayer of Healing','Greater Heal'] },
 };
+// paladin talent nodes in the combat log (COMBATANT_INFO), by tree (WoW Forever node ids)
+function palTrees(list) { if (!list || !list.length) return null; const t = { holy: 0, prot: 0, ret: 0 };
+  for (const [id, r] of list) { if ((id >= 105300 && id < 105400) || id === 110873 || id === 113631) t.holy += r; else if (id >= 105600 && id < 105690) t.prot += r; else if ((id >= 105690 && id < 105800) || id === 110872 || id === 110882 || id === 113630) t.ret += r; }
+  return t.holy + t.prot + t.ret ? t : null; }
 const HEAL_SPECS = new Set(['Restoration','Holy','Discipline']), TANK_SPECS = new Set(['Protection','Feral']);
 const BIG_CDS = new Set(['Blood Fury','Berserking','Stoneform','Perception','Analyzing Weaknesses','Lightning Mastery',"Nature's Swiftness",'Serenity',
   'Cold Blood','Innervate','Death Wish','Amplify Curse','Divine Favor','Divine Shield','Blade Flurry','Adrenaline Rush','Rage of the Farseer',
@@ -108,7 +112,7 @@ function analyse(text, progress, CONS) {
   CONS = CONS || { cons: {}, food: {}, temp: {} };
   const fixated = new Map();
   const hpSamples = new Map(), meleeTarget = new Map(), carriers = new Map(), trapTrig = new Map(), lastPos = new Map();
-  const uses = new Map(), casted = new Map(), firstSeen = new Set(), foodPrev = new Map(), foodLast = new Map(), lastGear = new Map();
+  const talents = new Map(), uses = new Map(), casted = new Map(), firstSeen = new Set(), foodPrev = new Map(), foodLast = new Map(), lastGear = new Map();
   const addUse = (g, t, name, price, spell) => listOf(uses, g).push([t, COST_POT.test(spell || '') || COST_POT.test(name) ? 'pot' : 'cons', name, price]);
   const pickItem = (sid, name) => { const l = CONS.cons[sid]; if (!l) return null; return l.find(x => x[0] === name) || l[0]; };
   const names = new Map(Object.entries(EXTRA_NAMES).map(([k, v]) => [String(k), v]));
@@ -155,6 +159,7 @@ function analyse(text, progress, CONS) {
       if (m) { const parts = m[1].split(','); for (let k = 1; k < parts.length; k += 3) auras.push(parts[k]); }
       const gear = [...body.matchAll(/\((\d+),(\d+),\(([^)]*)\),\([^)]*\),\([^)]*\)\)/g)].map(x => [x[1], x[2], x[3]]);
       lastGear.set(g, gear);
+      { const tm = body.match(/,\[(\(\d+,\d+,\d+\)(?:,\(\d+,\d+,\d+\))*)\]/); if (tm) talents.set(g, [...tm[1].matchAll(/\((\d+),\d+,(\d+)\)/g)].map(x => [+x[1], +x[2]])); }
       if (!firstSeen.has(g)) {
         firstSeen.add(g); const cs = casted.get(g) || new Set();
         for (const a of auras) if (CONS.cons[a] && !cs.has(a)) { const it = pickItem(a, ''); if (it) addUse(g, t - 0.001, it[0], it[1], ''); }
@@ -370,7 +375,7 @@ function analyse(text, progress, CONS) {
   flushChaos(); flushNear();
   // buffs that were already running when logging started (flask, elixirs, scrolls) never show up with a name in the log: take the name from the data file
   for (const [id, n] of Object.entries(CONS.aura || {})) if (!names.has(id)) names.set(id, n);
-  return { segs, players, names, nameId, specCount, npcLast, uses, lastGear, maxhp, CONS, castDur, buffIv: (() => { for (const [k, a] of buffOn) listOf(buffIv, k).push([a, tLast]); return buffIv; })(), buffBy, wfCasts, diedAt, castTimes: (CONS && CONS.castTimes) || {} };
+  return { segs, players, names, nameId, specCount, talents, npcLast, uses, lastGear, maxhp, CONS, castDur, buffIv: (() => { for (const [k, a] of buffOn) listOf(buffIv, k).push([a, tLast]); return buffIv; })(), buffBy, wfCasts, diedAt, castTimes: (CONS && CONS.castTimes) || {} };
 }
 
 function activity(times, start, end) {
@@ -601,6 +606,9 @@ function rowsOut(A, pulls) {
     const ok = (s) => (HEAL_SPECS.has(s) === (r.role === 'Healer')) && (r.role !== 'Tank' || TANK_SPECS.has(s));
     const cand = specs.filter(ok).length ? specs.filter(ok) : specs; specOf.set(r.player, cand.sort((x, y) => sc[y] - sc[x])[0] || '');
   }
+  // paladins: a damage paladin with Holy Shock (21+ points in Holy) is the Holy Shock ("Shockadin") build, not Retribution
+  for (const r of out.perf) if (r.pull === NIGHT && r.cls === 'PALADIN' && r.role === 'DPS') { const g = [...P].find(([, v]) => v.name === r.player)[0], t = palTrees(A.talents && A.talents.get(g));
+    if (t && t.holy >= 21) specOf.set(r.player, 'Holy Shock'); else if (t && t.ret >= t.holy && t.ret >= t.prot) specOf.set(r.player, 'Retribution'); }
   for (const r of out.perf) r.spec = specOf.get(r.player) || '';
   // cc counts
   const ccn = new Map(); const bossIds = new Set(bossPulls.map(p => String(p.id)));

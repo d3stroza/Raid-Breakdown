@@ -387,7 +387,7 @@ function optCols(r, g) { if (g !== 'tank' && g !== 'phys') return []; return r.c
 function relevantCols(r, g) {
   if (g === 'tank') return ROLES.find(x => x.key === g).cols.filter(c => !OPT.has(c));
   if (g !== 'phys') return ROLES.find(x => x.key === g).cols;
-  if (['PALADIN Retribution', 'SHAMAN Enhancement'].includes(r.cls + ' ' + r.spec)) return ['hp', 'agi', 'str', 'ap', 'sp', 'mana'];
+  if (['PALADIN Retribution', 'PALADIN Holy Shock', 'SHAMAN Enhancement'].includes(r.cls + ' ' + r.spec)) return ['hp', 'agi', 'str', 'ap', 'sp', 'mana'];
   if (r.cls === 'HUNTER') return ['hp', 'agi', 'ap'];
   return ['hp', 'agi', 'str', 'ap'];
 }
@@ -888,8 +888,19 @@ const ARCANA = { 2543: 'Arcanum of Rapidity (+1% Haste)', 2544: 'Arcanum of Focu
 const HEAD = { Tank: ['Arcanum of Protection', 18334, '+1% Dodge', [[1, 'Pristine Black Diamond', 18335], [2, 'Large Brilliant Shard', 14344], [1, 'Frayed Abomination Stitching', 12735]]],
   Caster: ['Arcanum of Focus', 18333, '+8 Spell Damage/Healing', [[1, 'Pristine Black Diamond', 18335], [4, 'Large Brilliant Shard', 14344], [2, 'Skin of Shadow', 12753]]],
   Melee: ['Arcanum of Rapidity', 18332, '+1% Haste', [[1, 'Pristine Black Diamond', 18335], [2, 'Large Brilliant Shard', 14344], [1, 'Blood of Heroes', 19726]]] };
-const CASTER_SPECS = new Set(['SHAMAN Elemental', 'SHAMAN Restoration', 'DRUID Balance', 'DRUID Restoration', 'PALADIN Holy']);
+const CASTER_SPECS = new Set(['PALADIN Holy Shock', 'SHAMAN Elemental', 'SHAMAN Restoration', 'DRUID Balance', 'DRUID Restoration', 'PALADIN Holy']);
 const FORCE = { '14 PALADIN Protection': 1219587, '14 WARRIOR Protection': 1219587, '16 PALADIN Protection': 1219581, '16 WARRIOR Protection': 1219581, '16': 1220623 };
+// enchants per spec where the stat weights alone pick the wrong one: tiers from best to worst (names as in the recipe), same tier = equally good.
+// Sources: Wowhead Forever enchant guides (Retribution incl. Shockadin, Feral DPS), guild feedback for Feral weapons.
+const ENCH_PREF = {
+  'DRUID Feral': { 15: [['Enchant 2H Weapon - Superior Impact', 'Enchant Weapon - Crusader'], ['Enchant 2H Weapon - Agility', 'Enchant Weapon - Agility']],
+    1: [['Enchant Necklace - Agility'], ['Enchant Necklace - Strength']], 8: [['Enchant Bracer - Superior Agility'], ['Enchant Bracer - Greater Agility']], 9: [['Enchant Gloves - Greater Agility'], ['Enchant Gloves - Agility']] },
+  'PALADIN Retribution': { 15: [['Enchant Weapon - Crusader', 'Enchant 2H Weapon - Spellblasting'], ['Iron Counterweight']],
+    1: [['Enchant Necklace - Spell Power', 'Enchant Necklace - Strength']], 8: [['Enchant Bracer - Greater Spellpower'], ['Enchant Bracer - Superior Strength']],
+    9: [['Enchant Gloves - Holy Power'], ['Enchant Gloves - Minor Haste'], ['Enchant Gloves - Greater Strength']] },
+  'PALADIN Holy Shock': { 15: [['Enchant 2H Weapon - Spellblasting', 'Enchant Weapon - Spell Power'], ['Enchant Weapon - Crusader', 'Enchant Weapon - Mighty Intellect']],
+    1: [['Enchant Necklace - Spell Power']], 8: [['Enchant Bracer - Greater Spellpower']], 9: [['Enchant Gloves - Holy Power']], 14: [['Enchant Cloak - Agility']], 4: [['Enchant Chest - Greater Stats']] },
+};
 const PROC = /Crusader|Fiery|Revelation|Insight|Lifestealing|Icy|Unholy|Demonslaying|Beastslaying|Mongoose|Executioner/;
 const UTIL = /Minor Speed|Minor Haste|Riding|Mining|Herbalism|Skinning|Fishing|Minor Mount/;
 const TANKSTAT = new Set(['agi', 'sta', 'def', 'armor', 'dodge', 'block', 'parry']);
@@ -974,7 +985,7 @@ async function buildGear() {
   const slots = [], sum = [], gflags = [];
   for (const [g, wl] of Object.entries(worn)) {
     const pl = players[g]; if (!pl) continue; const r = night.get(pl.name); if (!r) continue;
-    const prof = pawn[r.cls.charAt(0) + r.cls.slice(1).toLowerCase() + ' ' + (r.cls === 'DRUID' && r.role === 'Tank' ? 'Bear' : r.spec)] || pawn[r.cls.charAt(0) + r.cls.slice(1).toLowerCase() + ' ' + r.spec] || null;
+    const prof = pawn[r.cls.charAt(0) + r.cls.slice(1).toLowerCase() + ' ' + (r.cls === 'DRUID' && r.role === 'Tank' ? 'Bear' : r.spec === 'Holy Shock' ? 'Retribution' : r.spec)] || pawn[r.cls.charAt(0) + r.cls.slice(1).toLowerCase() + ' ' + r.spec] || null;
     const caster = ['MAGE', 'WARLOCK', 'PRIEST'].includes(r.cls) || CASTER_SPECS.has(r.cls + ' ' + r.spec);
     const miss = [], missSt = {}; let missGold = 0, headTxt = '', extra = false; const tot = { sp: 0, heal: 0, ap: 0, crit: 0, scrit: 0, hit: 0, shit: 0, exp: 0 };
     for (const idx of ORDER) {
@@ -1000,14 +1011,18 @@ async function buildGear() {
         if (idx === 7) { const c = costOf('13890');
           Object.assign(row, { best: 'Enchant Boots - Minor Speed', beststats: '+8% Laufgeschwindigkeit', bestgold: c ? Math.round(c / 1000) / 10 : null });
           if (!eid) { missGold += c / 10000; miss.push('Feet'); } slots.push(row); return; }
-        if (idx === 14 && caster) { Object.assign(row, { enchanter: false, missing: false, best: 'kein relevantes Enchant für Caster' }); slots.push(row); return; }
+        if (idx === 14 && caster && !(ENCH_PREF[r.cls + ' ' + r.spec] || {})[14]) { Object.assign(row, { enchanter: false, missing: false, best: 'kein relevantes Enchant für Caster' }); slots.push(row); return; }
         const two = it.inv === 17; let best = null, bv = 0;
         const forced = FORCE[`${idx} ${r.cls} ${r.spec}`] || FORCE[String(idx)];
         if (forced && ENCH[forced] && fits(ENCH[forced], it)) { best = String(forced); bv = 1e9; }
+        const pref = r.role === 'Tank' && idx !== 15 ? null : (ENCH_PREF[r.cls + ' ' + r.spec] || {})[idx], tierOf = (sids) => pref ? pref.findIndex(t => sids.some(x => t.includes(RN[x]))) : -1;
+        if (pref && !bv) for (const t of pref) { const c = Object.keys(ENCH).filter(x => t.includes(RN[x]) && fits(ENCH[x], it)).sort((a, b) => t.indexOf(RN[a]) - t.indexOf(RN[b])); if (c.length) { best = c[0]; bv = 1e9; break; } }
         if (!bv) for (const [sid, e] of Object.entries(ENCH)) { if (e.special || !Object.keys(e.stats || {}).length || !fits(e, it)) continue; const v = prof ? value(prof, e.stats, two) : Object.values(e.stats).reduce((a, b) => a + b, 0); if (v > bv) { best = sid; bv = v; } }
         if (best) { const e = ENCH[best], c = costOf(best);
           Object.assign(row, { best: rname(e.enchant, idx, best), beststats: stext(e.stats), bestgold: c ? Math.round(c / 1000) / 10 : null });
           if (!eid) { for (const [k, v] of Object.entries(normStats(e.stats))) missSt[k] = (missSt[k] || 0) + v; missGold += c / 10000; miss.push(SLOTNAME[idx]); }
+          else if (pref && bv === 1e9 && !forced) { const ct = tierOf(all), bt = tierOf([best]);
+            if (ct !== bt && !UTIL.test(curtext)) { row.note = `${SLOTNAME[idx]}: ${curtext} statt ${row.best}` + (ct > bt ? ' (schwächere Alternative)' : ''); gflags.push({ player: pl.name, area: 'gear', item: SLOTNAME[idx], sub: true, text: row.note }); } }
           else if (cur && Object.keys(cur.stats || {}).length && prof) {
             const gain = value(prof, e.stats, two) - value(prof, cur.stats, two);
             const ok = cur.enchant === e.enchant || PROC.test(curtext) || UTIL.test(curtext) || (idx === 16 && r.spec === 'Protection' && (SPIKES[eid] || 'sta' in cur.stats)) || (r.role === 'Tank' && Object.keys(cur.stats).every(k => TANKSTAT.has(k)));
