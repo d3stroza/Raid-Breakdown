@@ -801,24 +801,28 @@ function drawMana() {
   const MS = S.D.manaSeries || []; if (!MS.length) { $('manabox').hidden = true; return; } $('manabox').hidden = false;
   const ids = allSel() ? [...selBoss()] : [S.pull], avail = S.D.pulls.filter(p => ids.includes(p.pull) && MS.some(m => m.pull === p.pull));
   if (!avail.some(p => p.pull === S.mpull)) S.mpull = avail.length ? avail[0].pull : null;
-  const role = (pl) => (S.D.perf.find(r => r.player === pl && r.pull === NIGHT) || {}).role, cls = (pl) => (S.D.perf.find(r => r.player === pl && r.pull === NIGHT) || {}).cls;
-  const f = S.mfilter || 'Healer';
-  const pass = (pl) => f === 'all' || f === role(pl) || f === cls(pl);
-  const classes = [...new Set(MS.map(m => cls(m.player)).filter(Boolean))].sort();
-  $('manactl').innerHTML = `<select id="mpull" aria-label="Pull">${avail.map(p => `<option value="${p.pull}"${p.pull === S.mpull ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select> ` +
-    [['Healer', 'Heiler'], ['DPS', 'DPS'], ['Tank', 'Tanks'], ['all', 'Alle']].map(([k, l]) => `<button class="segb seg-t${f === k ? ' on' : ''}" data-mf="${k}">${l}</button>`).join('') +
-    classes.map(c => `<button class="segb seg-t${f === c ? ' on' : ''}" data-mf="${c}" style="color:${CLS[c] || 'inherit'}">${esc(c[0] + c.slice(1).toLowerCase())}</button>`).join('');
+  const role = (pl) => (S.D.perf.find(r => r.player === pl && r.pull === NIGHT) || {}).role;
+  // healers of the night, all shown until some are switched off
+  const healers = [...new Set(MS.map(m => m.player).filter(pl => role(pl) === 'Healer'))].sort();
+  if (!S.mhs || S.mhsRaid !== S.raid) { S.mhs = new Set(healers); S.mhsRaid = S.raid; }
+  const pass = (pl) => S.mhs.has(pl);
+  const it = (n) => { const k = clsKey(n); return `${k ? `<img src="https://wow.zamimg.com/images/wow/icons/small/classicon_${k.toLowerCase()}.jpg" alt="">` : ''}${esc(n)}`; };
+  $('manactl').innerHTML = '<div class="mgrp"><span class="mlab">Boss</span>' + avail.map(p => `<button class="mboss ${p.kill ? 'k' : 'w'}${p.pull === S.mpull ? ' on' : ''}" data-mpull="${p.pull}">${esc(p.label.replace(/ – (Kill|Wipe)$/, ''))}<span>${p.kill ? 'Kill' : 'Wipe'}</span></button>`).join('') + '</div>' +
+    '<div class="mgrp"><span class="mlab">Heiler</span>' + healers.map(h => `<button class="mheal" aria-pressed="${S.mhs.has(h)}" data-mh="${esc(h)}" style="--hc:${clsOf(h) || '#ccc'}">${it(h)}</button>`).join('') + '</div>';
   const L = MS.filter(m => m.pull === S.mpull && pass(m.player));
-  const W = 900, H = 240, n = Math.max(2, ...L.map(m => m.v.length)), X = (i) => 40 + (W - 50) * i / (n - 1), Y = (v) => 10 + (H - 30) * (1 - v / 100);
+  const W = 900, H = 290, n = Math.max(2, ...L.map(m => m.v.length)), X = (i) => 40 + (W - 50) * i / (n - 1), Y = (v) => 10 + (H - 30) * (1 - v / 100);
   const grid = [0, 25, 50, 75, 100].map(v => `<line x1="40" x2="${W - 10}" y1="${Y(v)}" y2="${Y(v)}" class="mgrid"/><text x="34" y="${Y(v) + 4}" class="maxis" text-anchor="end">${v} %</text>`).join('') +
     Array.from({ length: Math.floor((n - 1) * 5 / 60) + 1 }, (_, k) => `<text x="${X(k * 12)}" y="${H - 4}" class="maxis" text-anchor="middle">${k} min</text>`).join('');
   const lines = L.map(m => { let d = '', pen = false; m.v.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; });
     return `<path d="${d}" fill="none" stroke="${clsOf(m.player) || '#ccc'}" stroke-width="2" opacity=".9"><title>${esc(m.player)}</title></path>`; }).join('');
-  // markers where mana came back: Innervate / Mana Tide received, runes and mana potions
-  const MK = { 'Innervate': ['I', '#ff7c0a'], 'Mana Tide Totem': ['T', '#0070dd'], 'Mana Tide': ['T', '#0070dd'], 'Demonic Rune': ['R', '#b06cff'], 'Dark Rune': ['R', '#b06cff'] };
-  const marks = L.flatMap(m => (m.marks || []).map(([t, sp, from]) => { const i = Math.max(0, Math.min(m.v.length - 1, Math.round(t / 5))), v = m.v[i] ?? m.v.filter(x => x != null).pop() ?? 50, [ch, col] = MK[sp] || ['P', '#3fc7eb'];
-    return `<g class="mmk"><circle cx="${X(Math.max(0, t) / 5).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="8" fill="${col}" stroke="${clsOf(m.player) || '#fff'}" stroke-width="2"/><text x="${X(Math.max(0, t) / 5).toFixed(1)}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="middle" class="mmkt">${ch}</text><title>${esc(m.player)}: ${esc(sp === 'Restore Mana' ? 'Mana Potion' : sp)}${from && from !== m.player ? ' von ' + esc(from) : ''} · Sekunde ${Math.round(t)}</title></g>`; })).join('');
-  $('manachart').innerHTML = L.length ? `<svg viewBox="0 0 ${W} ${H}" class="mchart">${grid}<rect x="40" y="${Y(20)}" width="${W - 50}" height="${Y(0) - Y(20)}" class="mlow"/>${lines}${marks}</svg><div class="mlegend"><span><i style="background:#3fc7eb">P</i> Mana Potion</span><span><i style="background:#b06cff">R</i> Demonic/Dark Rune</span><span><i style="background:#ff7c0a">I</i> Innervate</span><span><i style="background:#0070dd">T</i> Mana Tide</span><span class="muted">Rand in der Klassenfarbe des Spielers, Mouse-over zeigt Details</span></div>` : '<p class="muted">Keine Daten für diese Auswahl.</p>';
+  // markers where mana came back: item/spell icon with Wowhead tooltip, second below
+  const MK = { 'Innervate': ['spell', 29166, 'spell_nature_lightning'], 'Mana Tide Totem': ['spell', 16190, 'spell_frost_summonwaterelemental'], 'Mana Tide': ['spell', 16190, 'spell_frost_summonwaterelemental'],
+    'Demonic Rune': ['item', 12662, 'inv_misc_rune_04'], 'Dark Rune': ['item', 20520, 'spell_shadow_sealofkings'] };
+  const mmss2 = (t) => Math.floor(t / 60) + ':' + String(Math.round(t % 60)).padStart(2, '0');
+  const marks = L.flatMap(m => (m.marks || []).map(([t, sp, from]) => { const i = Math.max(0, Math.min(m.v.length - 1, Math.round(t / 5))), v = m.v[i] ?? m.v.filter(x => x != null).pop() ?? 50, [kind, id, ic] = MK[sp] || ['item', 13444, 'inv_potion_76'];
+    const tip = `${m.player}: ${sp === 'Restore Mana' ? 'Mana Potion' : sp}${from && from !== m.player ? ' von ' + from : ''} · ${mmss2(Math.max(0, t))}`;
+    return `<a class="mmk" href="https://www.wowhead.com/forever/${kind}=${id}" target="_blank" rel="noopener" data-wowhead="${kind}=${id}&domain=forever" data-wh-icon-added="true" data-wh-rename-link="false" style="left:${(100 * X(Math.max(0, t) / 5) / W).toFixed(2)}%;top:${(100 * Y(v) / H).toFixed(2)}%;--hc:${clsOf(m.player) || '#fff'}" aria-label="${esc(tip)}"><img src="https://wow.zamimg.com/images/wow/icons/small/${ic}.jpg" alt=""><span>${mmss2(Math.max(0, t))}</span></a>`; })).join('');
+  $('manachart').innerHTML = L.length ? `<div class="mwrap"><svg viewBox="0 0 ${W} ${H}" class="mchart">${grid}<rect x="40" y="${Y(20)}" width="${W - 50}" height="${Y(0) - Y(20)}" class="mlow"/>${lines}</svg>${marks}</div><div class="mlegend muted">Icons: Mana Potion, Demonic/Dark Rune, Innervate und Mana Tide, Rand in der Klassenfarbe des Spielers, darunter die Kampfzeit. Mouse-over zeigt den Tooltip.</div>` : '<p class="muted">Keine Daten für diese Auswahl.</p>';
   const stat = (m) => { const v = m.v.filter(x => x != null); return { end: v[v.length - 1], min: Math.min(...v), low: v.filter(x => x < 20).length * 5, dead: m.v.includes(null) }; };
   $('t_mana').innerHTML = '<thead><tr><th>Spieler</th><th class="n">Mana am Ende</th><th class="n">Minimum</th><th class="n">Zeit unter 20 %</th></tr></thead><tbody>' +
     L.map(m => [m, stat(m)]).sort((a, b) => a[1].end - b[1].end).map(([m, x]) => `<tr><td style="color:${clsOf(m.player) || 'inherit'}">${esc(m.player)}</td><td class="n ${x.end < 10 ? 'bad' : x.end < 30 ? 'warn' : ''}">${x.end} %${x.dead ? ' <span class="muted small">(gestorben)</span>' : ''}</td><td class="n">${x.min} %</td><td class="n ${x.low ? 'warn' : 'muted'}">${x.low} s</td></tr>`).join('') + '</tbody>';
@@ -829,8 +833,9 @@ function drawMana() {
       const avg = Math.round(h.reduce((a, [, x]) => a + x.end, 0) / h.length), lo = h.slice().sort((a, b) => a[1].end - b[1].end)[0];
       return `<tr><td>${esc(p.label)}</td><td class="n">${h.length}</td><td class="n ${avg < 20 ? 'bad' : avg < 40 ? 'warn' : 'ok'}">${avg} %</td><td class="n"><span style="color:${clsOf(lo[0]) || 'inherit'}">${esc(lo[0])}</span> ${lo[1].end} %</td><td class="n">${Math.round(h.reduce((a, [, x]) => a + x.low, 0) / h.length)} s</td></tr>`; }).join('') + '</tbody>';
 }
-document.addEventListener('click', (e) => { const b = e.target.closest('[data-mf]'); if (b) { S.mfilter = b.dataset.mf; drawMana(); } });
-document.addEventListener('change', (e) => { if (e.target.id === 'mpull') { S.mpull = e.target.value; drawMana(); } });
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-mpull]'), h = e.target.closest('[data-mh]');
+  if (b) { S.mpull = b.dataset.mpull; drawMana(); refreshTips(); }
+  if (h) { const n = h.dataset.mh; if (S.mhs.has(n)) S.mhs.delete(n); else S.mhs.add(n); drawMana(); refreshTips(); } });
 DRAW.healers = () => {
   drawMana();
   const rows = sorted('hl', (S.D.heal || []).filter(inPull), (a, b) => b.total - a.total);
