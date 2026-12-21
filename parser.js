@@ -605,7 +605,9 @@ function rowsOut(A, pulls) {
   // paladins: Holy Shock is a talent, so a damage paladin who casts it is the Holy Shock ("Shockadin") build, not Retribution.
   // (COMBATANT_INFO lists the talents only as node ids without names or tree, so the casts are the reliable sign.)
   for (const r of out.perf) if (r.pull === NIGHT && r.cls === 'PALADIN' && r.role === 'DPS') { const g = [...P].find(([, v]) => v.name === r.player)[0], sc = A.specCount.get(g);
-    if (sc && (sc.get('Holy Shock') || 0) >= 3) specOf.set(r.player, 'Holy Shock'); }
+    // talent nodes 105323 and 105325 (Holy tree) are only taken together with Holy Shock: every paladin with Holy Shock has both, Grook without it (16.12.) had neither
+    const tl = A.talents && A.talents.get(g), hasHS = tl && tl.some(([id]) => id === 105323) && tl.some(([id]) => id === 105325);
+    if (hasHS || (sc && (sc.get('Holy Shock') || 0) >= 3)) specOf.set(r.player, 'Holy Shock'); }
   for (const r of out.perf) r.spec = specOf.get(r.player) || '';
   // cc counts
   const ccn = new Map(); const bossIds = new Set(bossPulls.map(p => String(p.id)));
