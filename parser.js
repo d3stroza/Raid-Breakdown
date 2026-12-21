@@ -30,9 +30,9 @@ const BIG_CDS = new Set(['Blood Fury','Berserking','Stoneform','Perception','Ana
   'Cold Blood','Innervate','Death Wish','Amplify Curse','Divine Favor','Divine Shield','Blade Flurry','Adrenaline Rush','Rage of the Farseer',
   'Mana Tide Totem','Blessing of Protection','Death Coil','Rapid Fire','Evasion','Arcane Power','Combustion','Insight','Last Stand','Presence of Mind',
   'Shield Wall',"Templar's Bulwark",'Evocation','Lay on Hands','Rebirth','Recklessness','Retaliation','Premeditation','Frenzied Regeneration',
-  'Tranquility','Reincarnation','Divine Intervention','Soulstone Resurrection','Elemental Mastery','Bestial Wrath','Readiness','Power Infusion','Inner Focus','Ice Block','Icy Veins','Divine Protection']);
+  'Tranquility','Reincarnation','Divine Intervention','Soulstone Resurrection','Blessing of Freedom','Blessing of Sacrifice','Fear Ward','Elemental Mastery','Bestial Wrath','Readiness','Power Infusion','Inner Focus','Ice Block','Icy Veins','Divine Protection']);
 // cooldowns cast on someone: the target is kept for the tooltip
-const TARGETED = new Set(['Innervate', 'Blessing of Protection', 'Power Infusion', 'Lay on Hands', 'Divine Intervention', 'Rebirth', 'Soulstone Resurrection']);
+const TARGETED = new Set(['Innervate', 'Blessing of Protection', 'Power Infusion', 'Lay on Hands', 'Divine Intervention', 'Rebirth', 'Soulstone Resurrection', 'Blessing of Freedom', 'Blessing of Sacrifice', 'Fear Ward']);
 const RACIALS = new Set(['Blood Fury','Berserking','Stoneform','Perception','Shadowmeld','Escape Artist','Cannibalize']);
 const DROP = new Set(['Will of the Forsaken','War Stomp','Vanish','Evasion']);
 const POTION_RE = /^(?!Create ).*(?:Potion|^Restore Mana$|Stoneshield|Mighty Rage|Great Rage|^Rage$|Invulnerability|Free Action|Living Action|Healthstone|Demonic Rune|Dark Rune|Restore Energy|Purging|Nightmare)/;
@@ -724,8 +724,7 @@ function rowsOut(A, pulls) {
     gl.forEach(([iid, , ench], idx) => { if (iid === '0') return; const k = idx + '|' + iid + '|' + String(ench).split(',')[0]; o[k] = (o[k] || 0) + 1; }); }
   // flags
   const windows = bossPulls.map(p => [p.startT, p.endT]); const raidStart = windows.length ? Math.min(...windows.map(w => w[0])) : 0;
-  // cooldowns of 3 min and more are ready again at every boss pull: Forever resets them when an encounter ends (uses closer than the cooldown only ever happen across pulls)
-  const possible = (cd) => { let n = 0, ready = raidStart; for (const [s0, e0] of windows) { if (cd >= 180) ready = s0; while (ready <= e0) { const use = Math.max(ready, s0); n++; ready = use + cd; } } return n; };
+  const possible = (cd) => { let n = 0, ready = raidStart; for (const [s0, e0] of windows) while (ready <= e0) { const use = Math.max(ready, s0); n++; ready = use + cd; } return n; };
   const pullStart = new Map(pulls.map(p => [String(p.id), p.startT]));
   const tl = new Map();
   for (const e of out.events) if (e.kind === 'Trinket') listOf(tl, e.player + '|' + e.spell).push(pullStart.get(e.pull) + e.t);
@@ -741,7 +740,7 @@ function rowsOut(A, pulls) {
   const gOf = new Map([...P].map(([g, v]) => [v.name, g]));
   const possibleFor = (pl, sp) => { const items = A.trinketItem && A.trinketItem.get(sp); if (!items) return possible(cd[sp]); const g = gOf.get(pl);
     const ws = bossPulls.filter(p => { const gl = p.gear.get(g); if (!gl) return true; return [gl[12], gl[13]].some(x => x && items.has(x[0])); }).map(p => [p.startT, p.endT]);
-    let n = 0, ready = -1e18; for (const [s0, e0] of ws) { if (cd[sp] >= 180) ready = s0; while (ready <= e0) { const use = Math.max(ready, s0); n++; ready = use + cd[sp]; } } return n; };
+    let n = 0, ready = -1e18; for (const [s0, e0] of ws) while (ready <= e0) { const use = Math.max(ready, s0); n++; ready = use + cd[sp]; } return n; };
   for (const [k, n] of [...used].sort()) { const [pl, sp] = k.split('|'); if (!thr.has(sp) || sp === 'Reincarnation') continue; const ps = possibleFor(pl, sp);
     if (ps) (out.cdUse = out.cdUse || []).push({ player: pl, spell: sp, n, possible: ps });
     if (ps && n / ps < 0.6) out.flags.push({ player: pl, area: 'cd', item: sp, text: `${sp}: ${n} von möglichen ${ps} Nutzungen auf Boss-Pulls` }); }

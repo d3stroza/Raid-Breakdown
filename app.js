@@ -125,7 +125,7 @@ function head(name, cols) { // cols: [label, field|null, numeric]
 const CD_CAT = Object.fromEntries([
   ...['Shield Wall', 'Last Stand', "Templar's Bulwark", 'Divine Shield', 'Divine Protection', 'Ice Block', 'Evasion', 'Frenzied Regeneration', 'Retaliation'].map(x => [x, 'CdDef']),
   ...['Innervate', 'Mana Tide Totem', 'Evocation', 'Blessing of Protection', 'Rebirth', 'Power Infusion', 'Divine Favor', "Nature's Swiftness", 'Inner Focus', 'Tranquility',
-    'Death Coil', 'Lay on Hands', 'Insight', 'Reincarnation', 'Divine Intervention', 'Soulstone Resurrection'].map(x => [x, 'CdUtil'])]);
+    'Death Coil', 'Lay on Hands', 'Insight', 'Reincarnation', 'Divine Intervention', 'Soulstone Resurrection', 'Blessing of Freedom', 'Blessing of Sacrifice', 'Fear Ward'].map(x => [x, 'CdUtil'])]);
 function cost(player, grp) { return S.D.costs.find(x => x.pull === S.pull && x.player === player && x.grp === grp) || { gold: 0, detail: '' }; }
 const goldCell = (c, cls = '') => c.gold ? `<td class="n gold ${cls}" title="${esc(c.detail.split(' · ').join('\n'))}"><span class="coin"></span>${fmt(Math.round(c.gold))} g</td>` : `<td class="n muted ${cls}">·</td>`;
 const sec = (t) => t < 0 ? `<span class="pre">Pre-Pull ${fmt(t)} s</span>` : fmt(t);
@@ -449,7 +449,7 @@ DRAW.consumables = () => {
   $('elixirs').innerHTML = html;
 };
 const TOTALS = { 'Σ Potions': 'Potion', 'Σ Runes & Healthstone': 'Rune' };
-// cooldowns cast on someone (Innervate, BoP, PI, LoH, DI, Rebirth, Soulstone): who got them, in class colors, with the pulls
+// cooldowns cast on someone (Innervate, BoP, PI, LoH, DI, Rebirth, Soulstone, Freedom, Sacrifice, Fear Ward): who got them, in class colors, with the pulls
 function cdTargets(ev, player, spell) {
   const l = ev.filter(e => e.player === player && e.spell === spell && e.target); if (!l.length) return '';
   const m = new Map(); for (const e of l) { const o = m.get(e.target) || { n: 0, at: [] }; o.n++; o.at.push(e); m.set(e.target, o); }
@@ -552,11 +552,9 @@ function deathRecap(r, hits) {
   // defensives this player has used during the night, ready = not used within its cooldown before the death
   const p0 = clk((S.D.pulls.find(p => p.pull === r.pull) || {}).start), at = p0 != null ? p0 + r.t : null;
   const mine = S.D.events.filter(e => e.player === r.player && (DEF_CD[e.spell] || e.kind === 'Potion')).map(e => ({ sp: e.kind === 'Potion' ? 'Potion' : e.spell, pull: e.pull, at: (clk((S.D.pulls.find(p => p.pull === e.pull) || {}).start) ?? 0) + e.t }));
-  // cooldowns of 3 min and more are ready again at every boss pull (Forever resets them when an encounter ends)
-  const bossDeath = (S.D.pulls.find(p => p.pull === r.pull) || {}).kind === 'boss';
   const kinds = [...new Set(mine.map(m => m.sp))];
   const ready = at == null ? [] : kinds.map(k => { const cd = k === 'Potion' ? 120 : DEF_CD[k], last = mine.filter(m => m.sp === k && m.at <= at).sort((a, b) => b.at - a.at)[0];
-    return [k, !last || at - last.at >= cd || (bossDeath && cd >= 180 && last.pull !== r.pull), last ? Math.round(at - last.at) : null]; });
+    return [k, !last || at - last.at >= cd, last ? Math.round(at - last.at) : null]; });
   return `<div class="recap"><div class="rsum"><b>Letzte 10 s:</b> <span class="bad">${fmt(dmg)} Schaden</span> in ${hits.length} Treffer${hits.length === 1 ? '' : 'n'}, <span class="ok">${fmt(hl)} Heilung</span> von ${new Set(heals.map(h => h.healer)).size} Heiler${new Set(heals.map(h => h.healer)).size === 1 ? '' : 'n'}</div>` +
     `<div class="hits recapl">${line || '<span class="muted">Keine Ereignisse.</span>'}</div>` +
     (gap ? `<div class="rsum muted small">Der tödliche Treffer fehlt im Log: Nach dem letzten Treffer hatte ${esc(r.player)} noch ${lastHit.hp} % HP. Meist war der Spieler außer Reichweite dessen, der geloggt hat, oder eine Mechanik tötet ohne Schadenseintrag.</div>` : '') +
