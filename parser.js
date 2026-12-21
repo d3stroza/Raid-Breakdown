@@ -30,12 +30,10 @@ const BIG_CDS = new Set(['Blood Fury','Berserking','Stoneform','Perception','Ana
   'Cold Blood','Innervate','Death Wish','Amplify Curse','Divine Favor','Divine Shield','Blade Flurry','Adrenaline Rush','Rage of the Farseer',
   'Mana Tide Totem','Blessing of Protection','Death Coil','Rapid Fire','Evasion','Arcane Power','Combustion','Insight','Last Stand','Presence of Mind',
   'Shield Wall',"Templar's Bulwark",'Evocation','Lay on Hands','Rebirth','Recklessness','Retaliation','Premeditation','Frenzied Regeneration',
-  'Tranquility','Reincarnation','Divine Intervention','Soulstone Resurrection','Blessing of Freedom','Blessing of Sacrifice','Fear Ward','Elemental Mastery','Bestial Wrath','Readiness','Power Infusion','Inner Focus','Ice Block','Icy Veins','Divine Protection']);
-// cooldowns cast on someone: the target is kept for the tooltip
-const TARGETED = new Set(['Innervate', 'Blessing of Protection', 'Power Infusion', 'Lay on Hands', 'Divine Intervention', 'Rebirth', 'Soulstone Resurrection', 'Blessing of Freedom', 'Blessing of Sacrifice', 'Fear Ward']);
+  'Tranquility','Reincarnation','Elemental Mastery','Bestial Wrath','Readiness','Power Infusion','Inner Focus','Ice Block','Icy Veins','Divine Protection']);
 const RACIALS = new Set(['Blood Fury','Berserking','Stoneform','Perception','Shadowmeld','Escape Artist','Cannibalize']);
 const DROP = new Set(['Will of the Forsaken','War Stomp','Vanish','Evasion']);
-const POTION_RE = /^(?!Create ).*(?:Potion|^Restore Mana$|Stoneshield|Mighty Rage|Great Rage|^Rage$|Invulnerability|Free Action|Living Action|Healthstone|Demonic Rune|Dark Rune|Restore Energy|Purging|Nightmare)/;
+const POTION_RE = /^(?!Create ).*(?:Potion|^Restore Mana$|Stoneshield|Mighty Rage|Great Rage|^Rage$|Invulnerability|Free Action|Living Action|Healthstone|Demonic Rune|Dark Rune|Whipper Root Tuber|Night Dragon's Breath|Restore Energy|Purging|Nightmare)/;
 const ENGI_RE = /Sapper|Dynamite|Grenade|Bomb|Target Dummy|Explosive Sheep/;
 const PRETTY = { 'Restore Mana': 'Mana Potion', 'Restore Energy': 'Thistle Tea', 'Invulnerability': 'Limited Invulnerability Potion',
   'Greater Stoneshield': 'Greater Stoneshield Potion', 'Mighty Rage': 'Mighty Rage Potion', 'Great Rage': 'Great Rage Potion' };
@@ -61,7 +59,7 @@ const TRACK_DEBUFFS = new Set(['Sunder Armor','Sundered Armor','Demoralizing Sho
 const CD_SECS = { 'Death Wish': 180, 'Recklessness': 1800, 'Blood Fury': 120, 'Berserking': 180, 'Stoneform': 180, 'Perception': 180, 'Innervate': 360,
   "Nature's Swiftness": 180, 'Tranquility': 300, 'Mana Tide Totem': 300, 'Elemental Mastery': 180, 'Arcane Power': 180, 'Presence of Mind': 180,
   'Combustion': 180, 'Evocation': 480, 'Cold Blood': 180, 'Adrenaline Rush': 300, 'Blade Flurry': 120, 'Rapid Fire': 300, 'Bestial Wrath': 120,
-  'Divine Favor': 120, 'Divine Intervention': 3600, 'Soulstone Resurrection': 1800, 'Amplify Curse': 180, 'Power Infusion': 180, 'Inner Focus': 180, 'Premeditation': 120, 'Lightning Mastery': 120,
+  'Divine Favor': 120, 'Amplify Curse': 180, 'Power Infusion': 180, 'Inner Focus': 180, 'Premeditation': 120, 'Lightning Mastery': 120,
   'Rage of the Farseer': 180, 'Icy Veins': 180 };
 const THROUGHPUT = new Set(['Death Wish','Recklessness','Blood Fury','Berserking','Innervate','Mana Tide Totem','Arcane Power','Presence of Mind','Combustion',
   'Cold Blood','Adrenaline Rush','Blade Flurry','Rapid Fire','Bestial Wrath','Divine Favor','Power Infusion','Inner Focus','Elemental Mastery',
@@ -162,7 +160,7 @@ function analyse(text, progress, CONS) {
       cur = newSeg('boss', p[2], t); cur.zone = zone;
       for (const [k, [st, who]] of dbState) { const i = k.lastIndexOf('|'); cur.debuffs.push([t, k.slice(0, i), k.slice(i + 1), 'SPELL_AURA_APPLIED', st, who]); }
       cur.tracked = new Map([...buffs].map(([g, b]) => [g, new Set(b)]));
-      cur.pre = precast.filter(x => t - x[0] <= PRE).map(x => [x[1], Math.round((x[0] - t) * 10) / 10, x[2], x[3]]);
+      cur.pre = precast.filter(x => t - x[0] <= PRE).map(x => [x[1], Math.round((x[0] - t) * 10) / 10, x[2]]);
       continue;
     }
     if (ev === 'ENCOUNTER_END') { if (cur) { cur.end = t; cur.kill = p[5] === '1'; segs.push(cur); cur = null; } continue; }
@@ -185,7 +183,7 @@ function analyse(text, progress, CONS) {
     }
     if (ev === 'SPELL_CAST_SUCCESS' && isP(src)) {
       const sp = p[10]; if (!names.has(p[9])) names.set(p[9], sp); if (!nameId.has(sp)) nameId.set(sp, p[9]);
-      precast.push(TARGETED.has(sp) && isP(dst) ? [t, src, sp, dst] : [t, src, sp]); while (precast.length && t - precast[0][0] > PRE) precast.shift();
+      precast.push([t, src, sp]); while (precast.length && t - precast[0][0] > PRE) precast.shift();
       if (sp === 'Feign Death') feign.set(src, t);
       if (p[12] === src && +p[15] > 0) listOf(hpSamples, src).push(+p[15]);
       if (CONS.cons[p[9]]) { const it = pickItem(p[9], sp); if (it) { addUse(src, t, it[0], it[1], sp); let cs = casted.get(src); if (!cs) { cs = new Set(); casted.set(src, cs); } cs.add(p[9]); } }
@@ -248,8 +246,7 @@ function analyse(text, progress, CONS) {
       if (cur && isP(src) && isP(dst) && src !== dst && FF_DIRECT.has(ab)) cur.ff.push([src, dst, ab, amt, t - cur.start]);
       // boss debuffs that tick on the player with the player as source (Mycosis, Reeking Miasma, ...): Forever spell ids, never the player's own
       const selfMech = ev !== 'SWING_DAMAGE' && src === dst && isP(src) && +p[9] >= 1250000;
-      // any non-player source that no player controls: a unit can turn neutral as it dies or despawns (Fragmented Soul's last Malady tick)
-      if (isP(dst) && (hostile(sflags) || (ev !== 'DAMAGE_SHIELD' && !isP(src) && !owner.has(src) && !(parseInt(sflags, 16) & 0x100)) || selfMech)) {
+      if (isP(dst) && (hostile(sflags) || (ev === 'SPELL_DAMAGE' && !isP(src)) || selfMech)) {
         inc(s.taken, dst, amt);
         let key = ab !== 'Melee' ? ab : 'Melee (' + sname + ')';
         const isChaos = ab === 'Chaotic Attack' && ev === 'SPELL_DAMAGE'; if (isChaos) key = 'Chaotic Attack (Splash)';
@@ -281,21 +278,10 @@ function analyse(text, progress, CONS) {
           if (crush && crush !== 'nil') sw.crush = (sw.crush || 0) + 1;
         }
       }
-    } else if (ev === 'ENVIRONMENTAL_DAMAGE' && isP(dst)) {
-      // falling, lava, drowning ...: no source, the type in p[28], the amount in p[29], HP of the victim in p[11]/p[12]
-      const amt = +p[29], key = p[28] || 'Environment';
-      if (amt > 0) { inc(s.taken, dst, amt); let m = s.takenAb.get(dst); if (!m) { m = new Map(); s.takenAb.set(dst, m); } inc(m, key, amt); s.abSrc.set(key, '');
-        const hpp = p[9] === dst && +p[12] ? Math.round(100 * (+p[11]) / (+p[12])) : null;
-        const rl = listOf(s.recent, dst); rl.push([Math.round((t - s.start) * 10) / 10, key, amt, 'nil', hpp]); if (rl.length > 40) rl.shift(); }
-    } else if (ev === 'SPELL_INSTAKILL' && isP(dst)) {
-      // killed outright by a spell: no damage event, so the recap would end on the hit before
-      const rl = listOf(s.recent, dst); rl.push([Math.round((t - s.start) * 10) / 10, p[10], 0, sname, 0, 1]); if (rl.length > 40) rl.shift();
-      if (!nameId.has(p[10])) nameId.set(p[10], p[9]);
     } else if (ev === 'SWING_MISSED') {
       if (isP(dst) && hostile(sflags)) { let sw = s.swing.get(dst); if (!sw) { sw = {}; s.swing.set(dst, sw); } const k = p[9].toLowerCase(); sw[k] = (sw[k] || 0) + 1; }
       else { const who = isP(src) ? src : owner.get(src); if (who) listOf(s.active, who).push(who === src ? [t, 3.8] : t); }
     } else if (ev === 'SPELL_HEAL' || ev === 'SPELL_PERIODIC_HEAL') {
-      if (!nameId.has(p[10])) nameId.set(p[10], p[9]);
       const who = isP(src) ? src : owner.get(src);
       if (isP(dst)) { const rh = listOf(s.recentHeal, dst); rh.push([Math.round((t - s.start) * 10) / 10, p[10], (+p[31]) - (+p[33]), who ? (players.get(who) || {}).name || '' : '', +p[33]]); if (rh.length > 60) rh.shift(); }
       if (who) { inc(s.heal, who, (+p[31]) - (+p[33]));
@@ -306,7 +292,7 @@ function analyse(text, progress, CONS) {
     } else if (ev === 'SPELL_CAST_SUCCESS' && isP(src)) {
       // advanced logging: power type, current and max power of the caster (0 = mana)
       if (p[22] === '0' && +p[24] > 0) listOf(s.mana, src).push([t, Math.round(100 * (+p[23]) / (+p[24]))]);
-      listOf(s.casts, src).push(TARGETED.has(p[10]) && isP(dst) ? [Math.round((t - s.start) * 10) / 10, p[10], dst] : [Math.round((t - s.start) * 10) / 10, p[10]]); listOf(s.active, src).push(t);
+      listOf(s.casts, src).push([Math.round((t - s.start) * 10) / 10, p[10]]); listOf(s.active, src).push(t);
       // a cast with cast time keeps you busy from its start to its end
       const cs = castStart.get(src); if (cs && cs[1] === p[10] && t - cs[0] <= 10) listOf(s.active, src).push([cs[0], t - cs[0]]); castStart.delete(src);
     } else if (ev === 'SPELL_CAST_START' && isP(src)) {
@@ -465,8 +451,8 @@ function build(A) {
       const casts = s.casts.get(g) || [];
       const pots = casts.filter(([, sp]) => POTION_RE.test(sp)), engi = casts.filter(([, sp]) => ENGI_RE.test(sp));
       const cds = casts.filter(([, sp]) => BIG_CDS.has(sp) || A.trinkets.has(sp) || RACIALS.has(sp));
-      for (const [pg, tt, sp, tg] of s.pre || []) { if (pg !== g) continue;
-        if (POTION_RE.test(sp)) pots.unshift([tt, sp]); else if (ENGI_RE.test(sp)) engi.unshift([tt, sp]); else if (BIG_CDS.has(sp) || A.trinkets.has(sp) || RACIALS.has(sp)) cds.unshift(tg ? [tt, sp, tg] : [tt, sp]); }
+      for (const [pg, tt, sp] of s.pre || []) { if (pg !== g) continue;
+        if (POTION_RE.test(sp)) pots.unshift([tt, sp]); else if (ENGI_RE.test(sp)) engi.unshift([tt, sp]); else if (BIG_CDS.has(sp) || A.trinkets.has(sp) || RACIALS.has(sp)) cds.unshift([tt, sp]); }
       const ab = s.takenAb.get(g) || new Map();
       const abTop = [...ab].sort((a, b) => b[1] - a[1]).slice(0, 25);
       rows.set(g, { dmg: s.dmg.get(g) || 0, heal: s.heal.get(g) || 0, taken: s.taken.get(g) || 0,
@@ -530,7 +516,7 @@ function rowsOut(A, pulls) {
       out.perf.push(row);
       for (const [tt, sp0] of r.pots) { const sp = PRETTY[sp0] || sp0; out.events.push({ pull: pid, player: nm(g), kind: RUNE_HS.has(sp) ? 'Rune' : OTHER_POT.has(sp) ? 'Other' : 'Potion', spell: sp, t: tt }); }
       for (const [tt, sp] of r.engi) out.events.push({ pull: pid, player: nm(g), kind: 'Engineering', spell: sp, t: tt });
-      for (const [tt, sp, tg] of r.cds) { if (DROP.has(sp)) continue; out.events.push({ pull: pid, player: nm(g), kind: A.trinkets.has(sp) ? 'Trinket' : RACIALS.has(sp) ? 'Racial' : 'Cooldown', spell: sp, t: tt, ...(tg && P.get(tg) ? { target: nm(tg) } : {}) }); }
+      for (const [tt, sp] of r.cds) { if (DROP.has(sp)) continue; out.events.push({ pull: pid, player: nm(g), kind: A.trinkets.has(sp) ? 'Trinket' : RACIALS.has(sp) ? 'Racial' : 'Cooldown', spell: sp, t: tt }); }
       for (const [ab, v] of r.ab) out.taken.push({ pull: pid, player: nm(g), ability: ab, amount: v, prim: r.prim[ab] || 0, source: r.absrc[ab] || '', boss: p.kind === 'boss' ? p.name : 'Trash' });
       const m = r.melee;
       if (rl === 'Tank' || Object.values(m).reduce((a, b) => a + b, 0) > 30) {
@@ -555,7 +541,7 @@ function rowsOut(A, pulls) {
       const tot10 = [...byab.values()].reduce((a, b) => a + b, 0);
       for (const x of d.heals || []) (out.deathheals = out.deathheals || []).push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, spell: x[1], amount: Math.round(x[2]), healer: x[3] });
       for (const x of d.casts || []) (out.deathcasts = out.deathcasts || []).push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, spell: x[1] });
-      for (const x of d.last) out.deathhits.push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, ability: x[1], source: x[3] === 'nil' ? '' : x[3], amount: x[2], hp: x[4], ...(x[5] ? { instakill: 1 } : {}) });
+      for (const x of d.last) out.deathhits.push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, ability: x[1], source: x[3] === 'nil' ? '' : x[3], amount: x[2], hp: x[4] });
       out.deaths.push({ pull: pid, player: nm(d.p), t: d.t, killer: last ? last[1] : 'unknown', hit: last ? last[2] : 0, source: last && last[3] !== 'nil' ? last[3] : '',
         dmg10: tot10, pct: Math.round(100 * d.t / p.dur), kill: p.kill, order: di + 1,
         top10: tot10 ? [...byab].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => k + ' ' + Math.round(100 * v / tot10) + '%').join(', ') : '' });
@@ -730,8 +716,6 @@ function rowsOut(A, pulls) {
   for (const e of out.events) if (e.kind === 'Trinket') listOf(tl, e.player + '|' + e.spell).push(pullStart.get(e.pull) + e.t);
   const cd = { ...CD_SECS }, thr = new Set(THROUGHPUT);
   for (const [k, l] of tl) { l.sort((a, b) => a - b); const sp = k.split('|')[1]; for (let i = 1; i < l.length; i++) { const g = l[i] - l[i - 1]; if (g >= 60) cd[sp] = Math.min(cd[sp] ?? 1e9, Math.floor(g / 30) * 30 || 60); } if (cd[sp]) thr.add(sp); }
-  // the cooldown on the item's tooltip beats the estimate from the gaps between uses
-  if (A.trinketCd) for (const [sp, c] of A.trinketCd) { cd[sp] = c; thr.add(sp); }
   const used = new Map(), potPulls = new Map(), runeUse = new Map();
   for (const e of out.events) { if (!bossIds.has(e.pull)) continue;
     if (['Cooldown', 'Racial', 'Trinket'].includes(e.kind)) inc(used, e.player + '|' + e.spell);
@@ -810,7 +794,6 @@ if (typeof self !== 'undefined') self.onmessage = async (msg) => {
       self.postMessage({ type: 'needTrinkets', itemIds });
     } else if (d.type === 'trinkets') {
       A.trinkets = new Set([...(d.names || []), ...(d.spellIds || []).map(id => A.names.get(String(id))).filter(Boolean)]);
-      A.trinketCd = new Map(); for (const [, sid, cd] of d.pairs || []) { const n = A.names.get(String(sid)); if (n && cd) A.trinketCd.set(n, cd); }
       A.trinketItem = new Map(); for (const [iid, sid] of d.pairs || []) { const n = A.names.get(String(sid)); if (!n) continue; let x = A.trinketItem.get(n); if (!x) { x = new Set(); A.trinketItem.set(n, x); } x.add(String(iid)); }
       self.postMessage({ type: 'status', text: 'Baue Tabellen …', p: 1 });
       const pulls = build(A);

@@ -14,14 +14,6 @@ const fetchJson = (u) => fetch(u).then(r => r.json());
 async function loadData() {
   const [ench, pawn, cons, avoid, items, cast] = await Promise.all(['data/enchants.json', 'data/pawn.json', 'data/consumables.json', 'data/avoidable.json', 'data/itemids.json', 'data/casttimes.json'].map(fetchJson));
   S.data = { ench, pawn, cons, avoid, items, cast };
-  scanBadge();
-}
-// officers: when the auction prices behind the gold columns were scanned
-function scanBadge() {
-  const E = S.data && S.data.ench, el = $('offiscan'); if (!el || !E || !E.priceAt) return;
-  const d = new Date(E.priceAt * 1000), tz = { timeZone: 'Europe/Berlin' };
-  el.innerHTML = `<span class="coin"></span>${d.toLocaleDateString('de-DE', { ...tz, day: '2-digit', month: '2-digit' })}`;
-  el.title = `Preise vom ${d.toLocaleDateString('de-DE', { ...tz, day: '2-digit', month: '2-digit', year: 'numeric' })}, ${d.toLocaleTimeString('de-DE', { ...tz, hour: '2-digit', minute: '2-digit' })} Uhr\n${E.priceSource || ''}`;
 }
 const tipCache = new Map();
 async function wh(kind, id) {
@@ -43,7 +35,7 @@ function run(file) {
     else if (d.type === 'needTrinkets') {
       status('Lade Trinket-Daten von Wowhead …', 1);
       const tips = await pool(d.itemIds, 8, (id) => wh('item', id));
-      const spellIds = [], pairs = []; tips.forEach((t, i) => { for (const m2 of String(t.tooltip || '').matchAll(/Use: <!--useEffect:[^>]*--><a href="\/forever\/spell=(\d+)[^>]*>[\s\S]*?<\/a>(?:\s*\((\d+(?:\.\d+)?) (Min|Sec|Hr|Hrs|Hour|Hours)[^)]*Cooldown\))?/g)) { spellIds.push(+m2[1]); pairs.push([d.itemIds[i], +m2[1], m2[2] ? Math.round(+m2[2] * (/^Min/.test(m2[3]) ? 60 : /^H/.test(m2[3]) ? 3600 : 1)) : 0]); } });
+      const spellIds = [], pairs = []; tips.forEach((t, i) => { for (const m2 of String(t.tooltip || '').matchAll(/Use: <!--useEffect:[^>]*--><a href="\/forever\/spell=(\d+)/g)) { spellIds.push(+m2[1]); pairs.push([d.itemIds[i], +m2[1]]); } });
       w.postMessage({ type: 'trinkets', spellIds, pairs });
     } else if (d.type === 'done') { w.terminate(); S.D = d.out; S.D.meta = { file: file.name, built: new Date().toISOString() }; S.own = true; $('submitbtn').hidden = false; $('progress').hidden = true; start(); }
   };
@@ -107,8 +99,7 @@ const inPullEv = (r) => allSel() ? selBoss().has(r.pull) : r.pull === S.pull;
 const pullLabel = (id) => (S.D.pulls.find(r => r.pull === id) || {}).label || id;
 function flags(player, area) { return S.D.flags.filter(f => f.player === player && f.area === area); }
 const ftxt = (f) => f.text + (f.list && f.list.length ? `\n${f.listLabel || ''}:\n` + f.list.map(x => '• ' + x).join('\n') : '');
-// the marks always judge the whole night; with only kills, wipes or one pull selected the table counts less than the mark's text
-const flagMark = (l) => l.length ? `<span class="flag">⚠<span class="tip">${esc(l.map(ftxt).join('\n') + (S.D && S.pull !== NIGHT ? '\n\nGilt für den ganzen Abend (alle Boss-Pulls). Die Zahl in der Tabelle zählt nur die oben gewählte Auswahl.' : ''))}</span></span>` : '';
+const flagMark = (l) => l.length ? `<span class="flag">⚠<span class="tip">${esc(l.map(ftxt).join('\n'))}</span></span>` : '';
 const ex = (kind, text) => `<span class="ex ${kind}" title="${esc(text)}">!</span>`;
 function sorted(name, rows, dflt) {
   const st = S.sort[name]; if (!st) return dflt ? rows.sort(dflt) : rows;
@@ -125,7 +116,7 @@ function head(name, cols) { // cols: [label, field|null, numeric]
 const CD_CAT = Object.fromEntries([
   ...['Shield Wall', 'Last Stand', "Templar's Bulwark", 'Divine Shield', 'Divine Protection', 'Ice Block', 'Evasion', 'Frenzied Regeneration', 'Retaliation'].map(x => [x, 'CdDef']),
   ...['Innervate', 'Mana Tide Totem', 'Evocation', 'Blessing of Protection', 'Rebirth', 'Power Infusion', 'Divine Favor', "Nature's Swiftness", 'Inner Focus', 'Tranquility',
-    'Death Coil', 'Lay on Hands', 'Insight', 'Reincarnation', 'Divine Intervention', 'Soulstone Resurrection', 'Blessing of Freedom', 'Blessing of Sacrifice', 'Fear Ward'].map(x => [x, 'CdUtil'])]);
+    'Death Coil', 'Lay on Hands', 'Insight', 'Reincarnation'].map(x => [x, 'CdUtil'])]);
 function cost(player, grp) { return S.D.costs.find(x => x.pull === S.pull && x.player === player && x.grp === grp) || { gold: 0, detail: '' }; }
 const goldCell = (c, cls = '') => c.gold ? `<td class="n gold ${cls}" title="${esc(c.detail.split(' · ').join('\n'))}"><span class="coin"></span>${fmt(Math.round(c.gold))} g</td>` : `<td class="n muted ${cls}">·</td>`;
 const sec = (t) => t < 0 ? `<span class="pre">Pre-Pull ${fmt(t)} s</span>` : fmt(t);
@@ -141,7 +132,7 @@ function refreshTips() { try { window.$WowheadPower && window.$WowheadPower.refr
 const ICONS = new Map(); let iconWait = null;
 function consId(name) { if (!S.consRev) { S.consRev = new Map(); for (const [sid, l] of Object.entries(S.data.cons.cons)) for (const [n] of l) if (!S.consRev.has(n)) S.consRev.set(n, sid); } return S.consRev.get(name); }
 const ELIX_ITEM = { 'Dragonbreath Chili': 12217, 'Holy Power': 21546, 'Luffa': 19141, 'Demonic Rune': 12662, 'Juju Power': 12451, 'Juju Might': 12460, 'Juju Flurry': 12450, 'Juju Ember': 12455, 'Juju Chill': 12457, 'Juju Escape': 12459, 'Juju Guile': 12458 };
-const ICON_ITEM = { 'Mana Potion': 13444, 'Healing Potion': 13446, 'Thistle Tea': 7676, 'Major Healthstone': 9421 };
+const ICON_ITEM = { 'Mana Potion': 13444, 'Healing Potion': 13446, 'Thistle Tea': 7676, 'Major Healthstone': 9421, 'Whipper Root Tuber': 11951, "Night Dragon's Breath": 11952 };
 // consumables and other items: item icon and item page (the spell would show the buff icon)
 const itemIdOf = (name) => ICON_ITEM[name] || ELIX_ITEM[name] || (S.data.items || {})[name] || (S.D && S.D.trinketItems || {})[name] || null;
 function iconHead(name, label) {
@@ -449,18 +440,6 @@ DRAW.consumables = () => {
   $('elixirs').innerHTML = html;
 };
 const TOTALS = { 'Σ Potions': 'Potion', 'Σ Runes & Healthstone': 'Rune' };
-// cooldowns cast on someone (Innervate, BoP, PI, LoH, DI, Rebirth, Soulstone, Freedom, Sacrifice, Fear Ward): who got them, in class colors, with the pulls
-function cdTargets(ev, player, spell) {
-  const l = ev.filter(e => e.player === player && e.spell === spell && e.target); if (!l.length) return '';
-  const m = new Map(); for (const e of l) { const o = m.get(e.target) || { n: 0, at: [] }; o.n++; o.at.push(e); m.set(e.target, o); }
-  const pc = (n) => { const c = clsOf(n), k = clsKey(n); return `<span class="pname" style="color:${c || 'inherit'}">${k ? `<img src="https://wow.zamimg.com/images/wow/icons/small/classicon_${k.toLowerCase()}.jpg" alt="">` : ''}${esc(n)}</span>`; };
-  // one line per use: boss and pull number, then the second of the pull
-  const when = (e) => { const lb = pullLabel(e.pull).split(' – ')[0];
-    return `<div class="tgu"><span>${esc(lb)}</span><span class="muted">${fmt(e.t)} s</span></div>`; };
-  return `<span class="tip"><div class="wtt">${esc(spell)}: Ziele von ${pc(player)}</div>` +
-    [...m].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map(([n, o]) =>
-      `<div class="tgh">${pc(n)}${n === player ? ' <span class="muted">(selbst)</span>' : ''}<span class="tgn">${o.n}×</span></div>` + o.at.map(when).join('')).join('') + '</span>';
-}
 DRAW.cooldowns = () => {
   const ev = S.D.events.filter(inPullEv).filter(e => e.spell !== 'Holy Power'), kindOf = new Map(S.D.events.map(e => [e.spell, e.kind === 'Cooldown' ? CD_CAT[e.spell] || 'CdOff' : e.kind])); for (const [k, v] of Object.entries(TOTALS)) kindOf.set(k, v);
   const by = new Map();
@@ -469,7 +448,7 @@ DRAW.cooldowns = () => {
   const tot = new Map(); for (const r of by.values()) for (const k of Object.keys(r)) if (k !== 'player') tot.set(k, (tot.get(k) || 0) + r[k]);
   const order = { Potion: 0, Rune: 1, Other: 2, Engineering: 3, Racial: 4, Trinket: 5, CdOff: 6, CdDef: 7, CdUtil: 8 };
   const cols = [...tot.keys()].sort((a, b) => (order[kindOf.get(a)] ?? 9) - (order[kindOf.get(b)] ?? 9) || (TOTALS[a] ? 1 : 0) - (TOTALS[b] ? 1 : 0) || tot.get(b) - tot.get(a));
-  const names = { Potion: 'Potions (geteilter CD)', Rune: 'Runes & Healthstone (geteilter CD)', Other: 'Other', Engineering: 'Engineering', Racial: 'Racials', Trinket: 'Trinkets', CdOff: 'Offensive Cooldowns', CdDef: 'Defensive Cooldowns', CdUtil: 'Utility Cooldowns' };
+  const names = { Potion: 'Potions (geteilter CD)', Rune: '<span data-tip="Zwei getrennte Cooldowns: Demonic Rune und Dark Rune teilen sich einen, Healthstone, Whipper Root Tuber und Night Dragon\'s Breath einen anderen.">Runes, Healthstone & Whipper Root</span>', Other: 'Other', Engineering: 'Engineering', Racial: 'Racials', Trinket: 'Trinkets', CdOff: 'Offensive Cooldowns', CdDef: 'Defensive Cooldowns', CdUtil: 'Utility Cooldowns' };
   const rows = sorted('cd', [...by.values()].map(r => { const o = { ...r, cost: cost(r.player, 'pot').gold }; for (const c of cols) { o[c] = o[c] || 0; if (!TOTALS[c]) { const g = '__g:' + kindOf.get(c); o[g] = (o[g] || 0) + o[c]; } } return o; }), (a, b) => a.player.localeCompare(b.player));
   for (const p of S.D.perf.filter(r => r.pull === NIGHT)) if (!by.has(p.player) && S.pull === NIGHT) { /* nobody without uses is listed */ }
   const st = S.sort.cd || {}, sf = st.field;
@@ -489,8 +468,8 @@ DRAW.cooldowns = () => {
       const cls = 'n' + edge(i) + (TOTALS[c] ? ' total' : '') + (sf === c || sf === '__g:' + kindOf.get(c) ? ' sorted' : '');
       if (!n && !cf.length) return `<td class="${cls} muted">·</td>`;
       if (TOTALS[c] || !n) return `<td class="${cls}"><span class="${cf.length && isOffi() ? 'warn' : ''}">${n}</span>${flagMark(cf)}</td>`;
-      const on = S.cdp === r.player && S.cds === c, tg = cdTargets(ev, r.player, c);
-      return `<td class="${cls}"><button class="cnt${cf.length && isOffi() ? ' warn' : ''}${tg ? ' hastip tgt' : ''}" aria-pressed="${on}" data-cdp="${esc(r.player)}" data-cds="${esc(c)}">${n}${tg}</button>${flagMark(cf)}</td>`; }).join('') + (isOffi() ? goldCell(cost(r.player, 'pot'), sf === 'cost' ? 'sorted' : '') : '') + '</tr>'; }).join('');
+      const on = S.cdp === r.player && S.cds === c;
+      return `<td class="${cls}"><button class="cnt${cf.length && isOffi() ? ' warn' : ''}" aria-pressed="${on}" data-cdp="${esc(r.player)}" data-cds="${esc(c)}">${n}</button>${flagMark(cf)}</td>`; }).join('') + (isOffi() ? goldCell(cost(r.player, 'pot'), sf === 'cost' ? 'sorted' : '') : '') + '</tr>'; }).join('');
   $('t_cd').innerHTML = `<thead>${top}${sub}</tr></thead><tbody>${body || '<tr><td class="muted">Nichts benutzt.</td></tr>'}</tbody>`;
   // S.cds: one spell, or a whole group when coming from the overview (__pot = potions, __cd = cooldowns, racials, trinkets)
   const GRP = { __pot: ['Alle Potions', ['Potion']], __cd: ['Alle Cooldowns, Racials & Trinkets', ['Cooldown', 'Racial', 'Trinket']] };
@@ -534,34 +513,25 @@ function drawWipes() {
     top.map(([k, o]) => `<tr><td>${link(k)}${o.av ? ex('bad', 'vermeidbar') : ''}</td><td class="n">${o.first}</td><td class="n muted">${o.n}</td></tr>`).join('') + '</tbody>';
 }
 // death recap: hits and heals of the last 10 s on one time line, own actions of the last 15 s, defensives that were ready
-const DEF_CD = { 'Shield Wall': 900, 'Last Stand': 600, 'Retaliation': 900, 'Divine Shield': 300, 'Divine Protection': 300, 'Blessing of Protection': 300, 'Lay on Hands': 3600, 'Ice Block': 300,
-  'Evasion': 300, 'Frenzied Regeneration': 180, 'Barkskin': 60, 'Healthstone': 120, 'Major Healthstone': 120, 'Greater Healthstone': 120 };
+const DEF_CD = { 'Shield Wall': 1800, 'Last Stand': 600, 'Retaliation': 1800, 'Divine Shield': 300, 'Divine Protection': 300, 'Blessing of Protection': 300, 'Lay on Hands': 3600, 'Ice Block': 300,
+  'Evasion': 300, 'Frenzied Regeneration': 180, 'Barkskin': 60, 'Healthstone': 120, 'Major Healthstone': 120, 'Whipper Root Tuber': 120, "Night Dragon's Breath": 120, 'Greater Healthstone': 120 };
 const clk = (x) => { const m = String(x || '').match(/(\d+):(\d+):(\d+)/); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : null; };
 function deathRecap(r, hits) {
   const heals = (S.D.deathheals || []).filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t);
   const casts = (S.D.deathcasts || []).filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t);
   const ev = [...hits.map(h => ({ ...h, k: 'hit' })), ...heals.map(h => ({ ...h, k: 'heal' }))].sort((a, b) => a.dt - b.dt);
   const mx = Math.max(1, ...ev.map(h => h.amount)), dmg = hits.reduce((a, h) => a + h.amount, 0), hl = heals.reduce((a, h) => a + h.amount, 0);
-  // players in class color (log names come as Name-Realm), NPCs muted
-  const who = (n) => { const s = String(n || '').split('-')[0], c = clsOf(s); return c ? `<span style="color:${c}">${esc(s)}</span>` : `<span class="muted">${esc(n)}</span>`; };
   const line = ev.map(h => h.k === 'hit'
-    ? `<span class="rdt">${fmt(h.dt)} s</span><span>${abLink(h.ability)} ${who(h.source)}</span>` + (h.instakill
-      ? `<div class="hbar" style="width:100%"></div><span class="n bad">Sofortkill</span>`
-      : `<div class="hbar" style="width:${100 * h.amount / mx}%"></div><span class="n bad">−${fmt(h.amount)}${h.hp != null ? ` <span class="chip">${h.hp} % HP</span>` : ''}</span>`)
-    : `<span class="rdt">${fmt(h.dt)} s</span><span>${abLink(h.spell)} <span class="muted">von</span> ${who(h.healer)}</span><div class="hbar hheal" style="width:${100 * h.amount / mx}%"></div><span class="n ok">+${fmt(h.amount)}</span>`).join('');
-  // the log ends on a hit that left HP: whatever killed is not in it (out of the logger's range, or a mechanic without a damage event)
-  const lastHit = hits[hits.length - 1], gap = lastHit && !lastHit.instakill && lastHit.hp > 0;
+    ? `<span class="rdt">${fmt(h.dt)} s</span><span>${abLink(h.ability)} <span class="muted">${esc(h.source)}</span></span><div class="hbar" style="width:${100 * h.amount / mx}%"></div><span class="n bad">−${fmt(h.amount)}${h.hp != null ? ` <span class="chip">${h.hp} % HP</span>` : ''}</span>`
+    : `<span class="rdt">${fmt(h.dt)} s</span><span>${abLink(h.spell)} <span class="muted">von ${esc(h.healer)}</span></span><div class="hbar hheal" style="width:${100 * h.amount / mx}%"></div><span class="n ok">+${fmt(h.amount)}</span>`).join('');
   // defensives this player has used during the night, ready = not used within its cooldown before the death
   const p0 = clk((S.D.pulls.find(p => p.pull === r.pull) || {}).start), at = p0 != null ? p0 + r.t : null;
-  const mine = S.D.events.filter(e => e.player === r.player && (DEF_CD[e.spell] || e.kind === 'Potion')).map(e => ({ sp: e.kind === 'Potion' ? 'Potion' : e.spell, pull: e.pull, at: (clk((S.D.pulls.find(p => p.pull === e.pull) || {}).start) ?? 0) + e.t }));
+  const mine = S.D.events.filter(e => e.player === r.player && (DEF_CD[e.spell] || e.kind === 'Potion')).map(e => ({ sp: e.kind === 'Potion' ? 'Potion' : e.spell, at: (clk((S.D.pulls.find(p => p.pull === e.pull) || {}).start) ?? 0) + e.t }));
   const kinds = [...new Set(mine.map(m => m.sp))];
-  // Shield Wall: 15 min baseline, 4 min with the talent; two uses less than 15 min apart show the talent
-  const sw = mine.filter(m => m.sp === 'Shield Wall').map(m => m.at).sort((a, b) => a - b), swTal = sw.some((x, j) => j && x - sw[j - 1] < 900 - 5);
-  const ready = at == null ? [] : kinds.map(k => { const cd = k === 'Potion' ? 120 : k === 'Shield Wall' && swTal ? 240 : DEF_CD[k], last = mine.filter(m => m.sp === k && m.at <= at).sort((a, b) => b.at - a.at)[0];
+  const ready = at == null ? [] : kinds.map(k => { const cd = k === 'Potion' ? 120 : DEF_CD[k], last = mine.filter(m => m.sp === k && m.at <= at).sort((a, b) => b.at - a.at)[0];
     return [k, !last || at - last.at >= cd, last ? Math.round(at - last.at) : null]; });
-  return `<div class="recap"><div class="rsum"><b>Letzte 10 s:</b> <span class="bad">${fmt(dmg)} Schaden</span> in ${hits.length} Treffer${hits.length === 1 ? '' : 'n'}, <span class="ok">${fmt(hl)} Heilung</span> von ${new Set(heals.map(h => h.healer)).size} Heiler${new Set(heals.map(h => h.healer)).size === 1 ? '' : 'n'}</div>` +
+  return `<div class="recap"><div class="rsum"><b>Letzte 10 s:</b> <span class="bad">${fmt(dmg)} Schaden</span> in ${hits.length} Treffern, <span class="ok">${fmt(hl)} Heilung</span> von ${new Set(heals.map(h => h.healer)).size} Heiler${new Set(heals.map(h => h.healer)).size === 1 ? '' : 'n'}</div>` +
     `<div class="hits recapl">${line || '<span class="muted">Keine Ereignisse.</span>'}</div>` +
-    (gap ? `<div class="rsum muted small">Der tödliche Treffer fehlt im Log: Nach dem letzten Treffer hatte ${esc(r.player)} noch ${lastHit.hp} % HP. Meist war der Spieler außer Reichweite dessen, der geloggt hat, oder eine Mechanik tötet ohne Schadenseintrag.</div>` : '') +
     `<div class="rsum"><b>Eigene Aktionen (letzte 15 s):</b> ${casts.length ? casts.map(c => `${abLink(c.spell)} <span class="muted">${fmt(c.dt)} s</span>`).join(' · ') : '<span class="muted">keine</span>'}</div>` +
     (ready.length ? `<div class="rsum"><b>Defensive:</b> ${ready.map(([k, ok, ago]) => ok ? `<span class="chip cbad" title="War bereit">${k === 'Potion' ? 'Potion' : abLink(k)} bereit</span>` : `<span class="chip" title="Vor ${ago} s benutzt">${k === 'Potion' ? 'Potion' : abLink(k)} auf CD</span>`).join(' ')} <span class="muted small">nur was der Spieler an dem Abend überhaupt benutzt hat</span></div>` : '') + '</div>';
 }
@@ -1318,23 +1288,4 @@ document.addEventListener('click', (e) => { const b = e.target.closest('[data-om
   document.addEventListener('focusin', (e) => { const el = src(e.target); if (el) { const r = el.getBoundingClientRect(); show(el, r.left, r.bottom); } });
   document.addEventListener('focusout', hide);
   addEventListener('scroll', hide, true);
-})();
-
-// wide tables: hold the left mouse button and drag to scroll sideways; a real drag swallows the click that ends it
-(() => {
-  let box = null, x0 = 0, s0 = 0, moved = false;
-  document.addEventListener('mousedown', (e) => {
-    if (e.button !== 0 || e.target.closest('input,select,textarea,button.ver')) return;
-    const w = e.target.closest('.wrap'); if (!w || w.scrollWidth <= w.clientWidth + 1) return;
-    box = w; x0 = e.clientX; s0 = w.scrollLeft; moved = false;
-  });
-  document.addEventListener('mousemove', (e) => {
-    if (!box) return;
-    const dx = e.clientX - x0;
-    if (!moved && Math.abs(dx) < 6) return;
-    if (!moved) { moved = true; document.body.classList.add('dragx'); window.getSelection()?.removeAllRanges(); }
-    box.scrollLeft = s0 - dx; e.preventDefault();
-  });
-  document.addEventListener('mouseup', () => { if (!box) return; box = null; document.body.classList.remove('dragx');
-    if (moved) { const stop = (ev) => { ev.stopPropagation(); ev.preventDefault(); }; document.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => document.removeEventListener('click', stop, { capture: true }), 0); } });
 })();
