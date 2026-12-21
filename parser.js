@@ -122,12 +122,13 @@ function analyse(text, progress, CONS) {
   const dbState = new Map(); // debuffs currently on enemies (also outside fights), to seed a pull with what was applied before it
   const buffOn = new Map(), buffIv = new Map(), buffBy = new Map(), wfCasts = [], diedAt = new Map(); let t0 = null, tLast = 0;
   // abilities whose primary target is the player standing nearest to the caster (Sonya jumps onto a ranged player, then Fan of Knives)
-  const nearHits = [], castPos = new Map();
+  const nearHits = [], castPos = new Map(), nearPrim = new Map(); // nearPrim: src|ability|player -> until when that player's bleed counts as primary
   function flushNear() {
     const l = nearHits.splice(0); if (!l.length) return;
     const by = new Map(); for (const h of l) listOf(by, h.src + '|' + h.key).push(h);
     for (const [k, hs] of by) { const cp = castPos.get(k); if (!cp || hs[0].t - cp[0] > 3) continue;
       const pr = hs.reduce((a, b) => Math.hypot(b.x - cp[1], b.y - cp[2]) < Math.hypot(a.x - cp[1], a.y - cp[2]) ? b : a);
+      nearPrim.set(k + '|' + pr.dst, pr.t + 20);
       let pm = pr.s.takenPrim.get(pr.dst); if (!pm) { pm = new Map(); pr.s.takenPrim.set(pr.dst, pm); } inc(pm, pr.key, pr.amt);
       const al = pr.s.avHits.get(pr.dst) && pr.s.avHits.get(pr.dst).get(pr.key), i = al ? al.findIndex(x => x[0] === pr.rel && x[1] === pr.amt) : -1; if (i >= 0) al.splice(i, 1); }
   }
@@ -283,9 +284,12 @@ function analyse(text, progress, CONS) {
           for (const g of who) cur.ff.push([g, dst, ab, amt / who.length, t - cur.start]); }
         let m = s.takenAb.get(dst); if (!m) { m = new Map(); s.takenAb.set(dst, m); } inc(m, key, amt);
         // timestamps of avoidable hits (guild list) for the list under "Vermeidbarer Schaden pro Spieler"
-        if (CONS.avoid && CONS.avoid[key] && amt > 0 && !(CONS.avoid[key] === 'nonprimary' && !isP(src) && !NEAR_PRIM.has(key) && meleeTarget.get(src) === dst)) { let h = s.avHits.get(dst); if (!h) { h = new Map(); s.avHits.set(dst, h); } listOf(h, key).push([Math.round((t - s.start) * 10) / 10, amt]); }
+        if (CONS.avoid && CONS.avoid[key] && amt > 0 && !(CONS.avoid[key] === 'nonprimary' && !isP(src) && !NEAR_PRIM.has(key) && meleeTarget.get(src) === dst) && !(NEAR_PRIM.has(key) && ev === 'SPELL_PERIODIC_DAMAGE' && (nearPrim.get(src + '|' + key + '|' + dst) || 0) >= t)) { let h = s.avHits.get(dst); if (!h) { h = new Map(); s.avHits.set(dst, h); } listOf(h, key).push([Math.round((t - s.start) * 10) / 10, amt]); }
         // part of it on the primary target (whoever the source is hitting in melee): for "not for the primary target"
-        if (!isP(src) && NEAR_PRIM.has(key) && p[12] === dst && !isNaN(+p[25])) nearHits.push({ t, s, src, dst, key, amt, rel: Math.round((t - s.start) * 10) / 10, x: +p[25], y: +p[26] });
+        const nearTick = NEAR_PRIM.has(key) && !isP(src) && ev === 'SPELL_PERIODIC_DAMAGE', tickPrim = nearTick && (nearPrim.get(src + '|' + key + '|' + dst) || 0) >= t;
+        if (tickPrim) { let pm = s.takenPrim.get(dst); if (!pm) { pm = new Map(); s.takenPrim.set(dst, pm); } inc(pm, key, amt); }
+        else if (nearTick) { /* bleed on a bystander: avoidable */ }
+        else if (!isP(src) && NEAR_PRIM.has(key) && p[12] === dst && !isNaN(+p[25])) nearHits.push({ t, s, src, dst, key, amt, rel: Math.round((t - s.start) * 10) / 10, x: +p[25], y: +p[26] });
         else if (!isP(src) && meleeTarget.get(src) === dst) { let pm = s.takenPrim.get(dst); if (!pm) { pm = new Map(); s.takenPrim.set(dst, pm); } inc(pm, key, amt); }
         s.abSrc.set(key, sname === 'nil' || selfMech ? (s.abSrc.get(key) || '') : sname);
         let hpp = null;
