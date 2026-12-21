@@ -71,6 +71,7 @@
       <button class="tab" data-tab="cooldowns">Potions &amp; Cooldowns</button>
       <button class="tab" data-tab="cc">Interrupts &amp; Stuns</button>
       <button class="tab" data-tab="deaths">Tode</button>
+      <button class="tab" data-tab="wipes">Wipe-Analyse</button>
       <button class="tab" data-tab="damage">Damage Taken</button>
       <button class="tab" data-tab="tanks">Tanks</button>
       <button class="tab" data-tab="healers">Heiler</button>
@@ -114,12 +115,16 @@
       <div class="wrap"><table id="t_ccdetail"></table></div>
     </section>
 
-    <section id="deaths" hidden>
+    <section id="wipes" hidden>
      <div class="card" id="wipecard">
       <h2>Wipe-Analyse</h2>
       <p class="note">Pro Wipe die ersten drei Tode mit letztem Treffer (rot = vermeidbar) und wann der 5. Spieler starb. Rechts: welche Fähigkeiten auf Wipes am häufigsten unter den ersten Toden waren, also was die Wipes meistens auslöst.</p>
       <div class="grid wipes"><div class="wrap"><table id="t_wipes"></table></div><div class="wrap"><table id="t_wipekill"></table></div></div>
      </div>
+     <div class="card" id="nowipes" hidden><p class="muted">In dieser Auswahl gibt es keine Wipes. Wähl oben „Alle Boss-Pulls inkl. Wipes“ oder „Nur Wipes“.</p></div>
+    </section>
+
+    <section id="deaths" hidden>
      <div class="card">
       <h2>Tode</h2>
       <p class="note"><span class="offionly">Rotes ! = der letzte Treffer war vermeidbar, oranges ! = mindestens die Hälfte des Schadens der letzten 10 s kam aus vermeidbaren Fähigkeiten (Auswahl unter Damage Taken).</span> Klick auf einen Tod zeigt den Schaden der letzten 10 Sekunden. „% des Pulls“: rot = Tod auf einem Kill, gelb = auf einem Wipe vor 80 % der Zeit.</p>

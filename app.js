@@ -498,7 +498,7 @@ function avAmount(t, a, role) { if (!a) return 0; if (a === 'all') return t.amou
 function isAvoid(player, ability) { const a = avList()[ability]; if (!a) return false; if (a !== 'nontank') return true; const p = S.D.perf.find(x => x.pull === NIGHT && x.player === player); return !(p && p.role === 'Tank'); }
 function drawWipes() {
   const wp = S.D.pulls.filter(p => p.kind === 'boss' && !p.kill && (S.pull === NIGHT || S.pull === WIPES || p.pull === S.pull));
-  $('wipecard').hidden = !wp.length; if (!wp.length) return;
+  $('wipecard').hidden = !wp.length; $('nowipes').hidden = !!wp.length; if (!wp.length) return;
   const tank = (pl) => (S.D.perf.find(x => x.pull === NIGHT && x.player === pl) || {}).role === 'Tank';
   const rows = wp.map(p => { const d = S.D.deaths.filter(x => x.pull === p.pull).sort((a, b) => a.t - b.t), f = d.slice(0, 3);
     const av = d.filter(x => isAvoid(x.player, x.killer)).length, early = d.filter(x => x.t < p.dur * 0.8);
@@ -535,8 +535,8 @@ function deathRecap(r, hits) {
     `<div class="rsum"><b>Eigene Aktionen (letzte 15 s):</b> ${casts.length ? casts.map(c => `${abLink(c.spell)} <span class="muted">${fmt(c.dt)} s</span>`).join(' · ') : '<span class="muted">keine</span>'}</div>` +
     (ready.length ? `<div class="rsum"><b>Defensive:</b> ${ready.map(([k, ok, ago]) => ok ? `<span class="chip cbad" title="War bereit">${k === 'Potion' ? 'Potion' : abLink(k)} bereit</span>` : `<span class="chip" title="Vor ${ago} s benutzt">${k === 'Potion' ? 'Potion' : abLink(k)} auf CD</span>`).join(' ')} <span class="muted small">nur was der Spieler an dem Abend überhaupt benutzt hat</span></div>` : '') + '</div>';
 }
+DRAW.wipes = () => drawWipes();
 DRAW.deaths = () => {
-  drawWipes();
   const names = [...new Set(S.D.perf.filter(r => r.pull === NIGHT).map(r => r.player))].sort();
   { const it = (n) => { const c = clsOf(n), k = clsKey(n); return `<span class="pname" style="color:${c || 'inherit'}">${k ? `<img src="https://wow.zamimg.com/images/wow/icons/small/classicon_${k.toLowerCase()}.jpg" alt="">` : ''}${esc(n)}</span>`; };
     $('deathplayer').innerHTML = `<div class="mepick"><button class="mebtn" id="dpbtn" aria-haspopup="listbox" aria-expanded="false">${S.dp ? it(S.dp) : 'Alle Spieler'} ▾</button>` +
