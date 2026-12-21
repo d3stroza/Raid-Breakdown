@@ -424,7 +424,7 @@ DRAW.consumables = () => {
   $('t_cons').innerHTML = head('cons', [['Spieler', 'player'], ['Flask', 'flaskpct', 1], ['Food', 'foodpct', 1], ['Alkohol', 'alcpct', 1], ['Weapon Buff', 'wbpct', 1], ['Scrolls', 'scroll'], ...(isOffi() ? [['<span class="coin"></span>Kosten', 'cost', 1]] : []), ...(isOffi() ? [['Auffällig (ganzer Abend)', null]] : [])]) + '<tbody>' +
     rows.map(r => { const fl = flags(r.player, 'cons'); return prow(r.player) + `<td>${esc(r.player)}${flagMark(fl)}</td>` + cell(r.flask, r.flaskpct, 'keine', 'bad') +
       cell(r.food, r.foodpct, 'keins', 'warn') + cell(r.alcohol, r.alcpct, 'keiner', 'muted') + cell(r.weapon, r.wbpct, 'keiner', 'bad') + `<td>${links(r.scroll)}</td>` +
-      (isOffi() ? goldCell(cost(r.player, 'cons')) : '') + (isOffi() ? `<td class="warn">${esc(fl.map(f => f.text + (f.list && f.list.length ? ` (${f.listLabel}: ${f.list.join(', ')})` : '')).join(' · '))}</td>` : '') + '</tr>'; }).join('') + '</tbody>';
+      (isOffi() ? goldCell(cost(r.player, 'cons')) : '') + (isOffi() ? `<td class="remarks">${fl.map(f => `<div class="${f.sub ? 'warn' : 'bad'}"${f.list && f.list.length ? ` data-tip="${esc(f.listLabel + ':\n' + f.list.join('\n'))}"` : ''}>${esc(f.text)}</div>`).join('')}</td>` : '') + '</tr>'; }).join('') + '</tbody>';
   // elixirs by role
   const st = elixirStats(); let html = '';
   for (const role of ROLES) {
@@ -1144,7 +1144,8 @@ const OFFI_M = [
   ['pots', 'Potions', '', 1], ['cds', 'Cooldowns', '', 1], ['int', 'Interrupts', '', 1], ['dps', 'DPS', '', 1], ['hps', 'HPS', '', 1], ['act', 'Aktivität', '%', 1],
   ['gold', 'Consumable-Gold', '', 1], ['att', 'Anwesenheit (Pulls)', '', 1]];
 const O = { data: null, m: 'flask' };
-const isOffi = () => !!O.data;
+// officer view can be switched off without logging out (e.g. to see the page like everyone else)
+const isOffi = () => !!O.data && !S.offiOff;
 // without the Offi unlock the ⚠ / ! marks disappear; their text stays readable on mouse-over of the cell
 // own log -> gzip download + prefilled GitHub issue; an officer adds the label "freigeben", then a GitHub Action puts the raid online
 async function submitRaid() {
@@ -1161,8 +1162,9 @@ async function submitRaid() {
   finally { b.disabled = false; b.textContent = 'Für die Gilde einreichen'; }
 }
 $('submitbtn').onclick = submitRaid;
+function offiBar() { $('offibar').hidden = !O.data; const b = $('offiview'); if (b) { b.textContent = S.offiOff ? 'Offi-Ansicht: aus' : 'Offi-Ansicht: an'; b.classList.toggle('off', !!S.offiOff); } }
 function hideMarks() {
-  document.body.classList.toggle('offi', isOffi()); $('offibar').hidden = !isOffi(); if (isOffi()) return;
+  document.body.classList.toggle('offi', isOffi()); offiBar(); if (isOffi()) return;
   for (const m of document.querySelectorAll('#app .flag, #app .ex')) {
     const t = (m.querySelector('.tip') ? m.querySelector('.tip').textContent : m.getAttribute('title') || m.dataset.tip || '').trim();
     const host = m.parentElement.closest('td,th,li,p,div') || m.parentElement; m.remove(); if (!t) continue;
@@ -1186,6 +1188,8 @@ async function offiDecrypt(pw) {
 }
 $('offigo').onclick = () => { $('start').hidden = true; $('app').hidden = true; $('offi').hidden = false; offiDraw(); };
 $('offiout').onclick = () => { $('offilock').click(); };
+$('offiview').onclick = () => { S.offiOff = !S.offiOff; try { sessionStorage.setItem('rb-offioff', S.offiOff ? '1' : ''); } catch (e) {} offiBar(); if (S.D && !$('app').hidden) draw(); };
+try { S.offiOff = sessionStorage.getItem('rb-offioff') === '1'; } catch (e) {}
 // officers who unlocked the Offi-Ecke in this browser tab also see the remarks columns
 (() => { let pw = null; try { pw = sessionStorage.getItem('rb-offi'); } catch (e) {}
   if (pw) offiDecrypt(pw).then(() => { if (S.D && !$('app').hidden) draw(); }).catch(() => { try { sessionStorage.removeItem('rb-offi'); } catch (e) {} }); })();

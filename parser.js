@@ -550,6 +550,8 @@ function rowsOut(A, pulls) {
       by: Object.entries(v.by || {}).filter(([g]) => P.has(g)).map(([g, c]) => [nm(g), c]).sort((a, b) => b[1] - a[1]) });
     // late kicks: other interrupts on the same target after a successful one, while the interrupted cast would still have been running
     // cast time from data/casttimes.json (Wowhead Forever), else from finished casts in this log, else 1 s
+    // rowsOut runs once per selection (night, kills, wipes, trash) on the same pulls: start the late list fresh each time
+    for (const k of p.kicks || []) k.tup[6] = [];
     for (const k of p.kicks || []) { const d = castDur.get(k.spell), med = castTimes[k.id] > 0 ? castTimes[k.id] : d && d.length ? d.slice().sort((a, b) => a - b)[d.length >> 1] : null;
       const end = k.start != null && med != null ? k.start + med : k.t + 1;
       const hits = new Set((p.kicks || []).filter(o => o !== k && o.dst === k.dst).map(o => o.who + '|' + Math.round(o.t * 2)));
