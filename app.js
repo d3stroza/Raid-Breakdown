@@ -532,7 +532,7 @@ function drawWipes() {
     top.map(([k, o]) => `<tr><td>${link(k)}${o.av ? ex('bad', 'vermeidbar') : ''}</td><td class="n">${o.first}</td><td class="n muted">${o.n}</td></tr>`).join('') + '</tbody>';
 }
 // death recap: hits and heals of the last 10 s on one time line, own actions of the last 15 s, defensives that were ready
-const DEF_CD = { 'Shield Wall': 1800, 'Last Stand': 600, 'Retaliation': 1800, 'Divine Shield': 300, 'Divine Protection': 300, 'Blessing of Protection': 300, 'Lay on Hands': 3600, 'Ice Block': 300,
+const DEF_CD = { 'Shield Wall': 900, 'Last Stand': 600, 'Retaliation': 900, 'Divine Shield': 300, 'Divine Protection': 300, 'Blessing of Protection': 300, 'Lay on Hands': 3600, 'Ice Block': 300,
   'Evasion': 300, 'Frenzied Regeneration': 180, 'Barkskin': 60, 'Healthstone': 120, 'Major Healthstone': 120, 'Greater Healthstone': 120 };
 const clk = (x) => { const m = String(x || '').match(/(\d+):(\d+):(\d+)/); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : null; };
 function deathRecap(r, hits) {
@@ -553,7 +553,9 @@ function deathRecap(r, hits) {
   const p0 = clk((S.D.pulls.find(p => p.pull === r.pull) || {}).start), at = p0 != null ? p0 + r.t : null;
   const mine = S.D.events.filter(e => e.player === r.player && (DEF_CD[e.spell] || e.kind === 'Potion')).map(e => ({ sp: e.kind === 'Potion' ? 'Potion' : e.spell, pull: e.pull, at: (clk((S.D.pulls.find(p => p.pull === e.pull) || {}).start) ?? 0) + e.t }));
   const kinds = [...new Set(mine.map(m => m.sp))];
-  const ready = at == null ? [] : kinds.map(k => { const cd = k === 'Potion' ? 120 : DEF_CD[k], last = mine.filter(m => m.sp === k && m.at <= at).sort((a, b) => b.at - a.at)[0];
+  // Shield Wall: 15 min baseline, 4 min with the talent; two uses less than 15 min apart show the talent
+  const sw = mine.filter(m => m.sp === 'Shield Wall').map(m => m.at).sort((a, b) => a - b), swTal = sw.some((x, j) => j && x - sw[j - 1] < 900 - 5);
+  const ready = at == null ? [] : kinds.map(k => { const cd = k === 'Potion' ? 120 : k === 'Shield Wall' && swTal ? 240 : DEF_CD[k], last = mine.filter(m => m.sp === k && m.at <= at).sort((a, b) => b.at - a.at)[0];
     return [k, !last || at - last.at >= cd, last ? Math.round(at - last.at) : null]; });
   return `<div class="recap"><div class="rsum"><b>Letzte 10 s:</b> <span class="bad">${fmt(dmg)} Schaden</span> in ${hits.length} Treffer${hits.length === 1 ? '' : 'n'}, <span class="ok">${fmt(hl)} Heilung</span> von ${new Set(heals.map(h => h.healer)).size} Heiler${new Set(heals.map(h => h.healer)).size === 1 ? '' : 'n'}</div>` +
     `<div class="hits recapl">${line || '<span class="muted">Keine Ereignisse.</span>'}</div>` +
