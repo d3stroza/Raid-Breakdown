@@ -70,6 +70,7 @@ const JUJU_BUFFS = { 16323: 'Juju Power', 16329: 'Juju Might', 16322: 'Juju Flur
 const FF_CARRY = { "Heaven's Wrath": ["Heaven's Wrath"], 'Arcane Bloom': ['Arcane Bloom'], 'Out With a Bang': ['Out With a Bang'] };
 const FF_DMG = {}; for (const [d, l] of Object.entries(FF_CARRY)) for (const x of l) FF_DMG[x] = d;
 const FF_DIRECT = new Set(['Fractured Soul']);
+const FF_FIXATE = new Set(['Detonate']);
 const COST_POT = /^(?!Create ).*(?:Potion|^Restore Mana$|Stoneshield|Mighty Rage|Great Rage|^Rage$|Invulnerability|Free Action|Living Action|Healthstone|Demonic Rune|Dark Rune|Restore Energy|Purging|Nightmare|Shadow Protection|Beast Slaying|Spellblasting|Frenzy|Healing Potion|Thistle Tea)|Sapper|Dynamite|Grenade|Bomb|Target Dummy|Explosive Sheep|Repair Bot|Oil of Immolation|Fire Shield/;
 
 // --- line splitting: commas outside quotes; brackets are only in COMBATANT_INFO (handled apart)
@@ -104,6 +105,7 @@ const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } re
 
 function analyse(text, progress, CONS) {
   CONS = CONS || { cons: {}, food: {}, temp: {} };
+  const fixated = new Map();
   const hpSamples = new Map(), meleeTarget = new Map(), carriers = new Map(), trapTrig = new Map(), lastPos = new Map();
   const uses = new Map(), casted = new Map(), firstSeen = new Set(), foodPrev = new Map(), foodLast = new Map(), lastGear = new Map();
   const addUse = (g, t, name, price, spell) => listOf(uses, g).push([t, COST_POT.test(spell || '') || COST_POT.test(name) ? 'pot' : 'cons', name, price]);
@@ -214,6 +216,8 @@ function analyse(text, progress, CONS) {
       else if (ev === 'SPELL_AURA_REMOVED') { listOf(buffIv, k).push([buffOn.has(k) ? buffOn.get(k) : t0, t]); buffOn.delete(k); } }
     if (ev === 'SPELL_CAST_SUCCESS' && p[10] === 'Windfury Totem' && isP(src)) wfCasts.push([t, src]);
     if (ev === 'UNIT_DIED' && isP(dst)) listOf(diedAt, dst).push(t);
+    // Wild Spirit (The Wild King): its Detonate counts as friendly fire for the player it was fixated on
+    if (p[10] === 'Fixate' && !isP(src) && isP(dst) && (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_CAST_SUCCESS')) fixated.set(src, dst);
     if (isP(dst) && FF_CARRY[p[10]] && p[12] === 'DEBUFF') { let m = carriers.get(p[10]); if (!m) { m = new Map(); carriers.set(p[10], m); }
       if (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') m.set(dst, 1e18); else if (ev === 'SPELL_AURA_REMOVED') m.set(dst, t); }
     const s = cur || trash; if (!s) continue;
@@ -255,6 +259,7 @@ function analyse(text, progress, CONS) {
           else if (trapTrig.get(src) === dst) key = 'Freezing Trap (Trigger)';
           else { key = 'Freezing Trap (Splash)'; if (cur && trapTrig.has(src)) cur.ff.push([trapTrig.get(src), dst, 'Freezing Trap', amt, t - cur.start]); }
         }
+        if (cur && !isP(src) && FF_FIXATE.has(ab) && fixated.has(src) && fixated.get(src) !== dst) cur.ff.push([fixated.get(src), dst, ab, amt, t - cur.start]);
         if (cur && !isP(src) && FF_DMG[ab]) { const m = carriers.get(FF_DMG[ab]) || new Map(), all = [...m].filter(([, until]) => until >= t - 0.6).map(([g]) => g), self = all.includes(dst);
           let who = all.filter(g => g !== dst);
           // several bombs at once: only the carrier(s) standing within 10 yd of the victim, else the nearest one; a carrier hit by nobody else's bomb took his own

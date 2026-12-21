@@ -55,5 +55,7 @@
  "Out With a Bang": "nonprimary",
  "Wicked Discharge": "all",
  "Melee (Darlissa)": "nontank",
- "Melee (Well of Sorrow)": "nontank"
+ "Melee (Well of Sorrow)": "nontank",
+ "Detonate": "all",
+ "Malignancy": "all"
 }
