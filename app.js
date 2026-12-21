@@ -39,7 +39,7 @@ function run(file) {
       w.postMessage({ type: 'trinkets', spellIds, pairs });
     } else if (d.type === 'done') { w.terminate(); S.D = d.out; S.D.meta = { file: file.name, built: new Date().toISOString() }; S.own = true; $('submitbtn').hidden = false; $('progress').hidden = true; start(); }
   };
-  w.postMessage({ type: 'file', file, cons: { ...S.data.cons, castTimes: S.data.cast } });
+  w.postMessage({ type: 'file', file, cons: { ...S.data.cons, castTimes: S.data.cast, avoid: avList() } });
 }
 
 // ---------- saved raids (from the repo's raids/ folder) ----------
@@ -558,6 +558,20 @@ function avLocal() { try { return JSON.parse(localStorage.getItem(AV_KEY) || '{}
 function avList() { const o = { ...(S.data.avoid || {}) }; for (const [k, v] of Object.entries(avLocal())) { if (v) o[k] = v; else delete o[k]; } return o; }
 function avSet(o) { const base = S.data.avoid || {}, diff = {}; for (const k of new Set([...Object.keys(base), ...Object.keys(o)])) if ((base[k] || '') !== (o[k] || '')) diff[k] = o[k] || ''; try { localStorage.setItem(AV_KEY, JSON.stringify(diff)); } catch (e) { /* private mode */ } }
 DRAW.damage = () => { DRAW.ff(); DRAW.damage2(); };
+// timestamps of the avoidable hits of the highlighted player, for the abilities picked above (none picked = all in his list)
+function avTimes(per2) {
+  const el = $('avtimes'), o = per2.find(x => x.player === S.hl);
+  if (!per2.length) { el.innerHTML = ''; return; }
+  if (!o) { el.innerHTML = '<p class="muted small avt-hint">Klick auf einen Spieler, dann stehen hier die Zeitpunkte seiner Treffer.</p>'; return; }
+  const pulls = allSel() ? selBoss() : new Set([S.pull]), abs = new Set(o.top.keys()), by = new Map(), seen = new Set();
+  for (const h of S.D.avhits || []) { if (h.player !== o.player || !pulls.has(h.pull) || !abs.has(h.ability)) continue;
+    const k = h.pull + '|' + h.ability; if (seen.has(k)) continue; seen.add(k);
+    for (const [t, a] of h.hits) (by.get(h.pull) || by.set(h.pull, []).get(h.pull)).push([t, h.ability, a]); }
+  const order = S.D.pulls.map(p => p.pull).filter(id => by.has(id));
+  if (!order.length) { el.innerHTML = `<p class="muted small avt-hint">Für ${esc(o.player)} gibt es zu dieser Auswahl keine Zeitpunkte (nur für Fähigkeiten auf der Gildenliste gespeichert).</p>`; return; }
+  el.innerHTML = `<h3 class="avt-h">Zeitpunkte: ${esc(o.player)}</h3>` + order.map(id => { const l = by.get(id).sort((x, y) => x[0] - y[0]);
+    return `<div class="avt-row"><div class="avt-pull">${esc(pullLabel(id))}</div><div class="avt-hits">${l.map(([t, ab, a]) => `<span class="avt"><b>${mmss(t)}</b> ${abLink(ab)}${ab.startsWith('Melee (') ? ' <span class="muted">' + esc(ab.slice(6)) + '</span>' : ''} <span class="muted">${fmt(a)}</span></span>`).join('')}</div></div>`; }).join('');
+}
 DRAW.damage2 = () => {
   const av = avList(), rows = S.D.taken.filter(inPull);
   const by = new Map(); for (const r of rows) { const o = by.get(r.ability) || { ability: r.ability, source: r.source, boss: r.boss, amount: 0, players: new Set() }; o.amount += r.amount; o.players.add(r.player); by.set(r.ability, o); }
@@ -578,6 +592,7 @@ DRAW.damage2 = () => {
   const abMax = new Map(); for (const o of per2) for (const [k, v] of o.top) abMax.set(k, Math.max(abMax.get(k) || 0, v));
   $('t_avoid').innerHTML = '<thead><tr><th class="nosort">Spieler</th><th class="n nosort">' + (sel ? 'Schaden der Auswahl' : 'Vermeidbarer Schaden') + '</th><th class="nosort">Davon am meisten <span class="muted small">(Balken: voll = wer davon am meisten abbekommen hat)</span></th></tr></thead><tbody>' +
     per2.sort((a, b) => b.amount - a.amount).map(o => prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}</td><td><div class="topab">${[...o.top].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `<div class="ta"><span class="tn">${abLink(k)}</span><span class="tv">${fmt(v)}</span><span class="tb" data-tip="${esc(`${Math.round(100 * v / (abMax.get(k) || v))} % vom höchsten Wert bei ${k.replace(/^Melee \((.*)\)$/, 'Melee Attack ($1)')} (${fmt(abMax.get(k) || v)})`)}"><i style="width:${Math.round(100 * v / (abMax.get(k) || v))}%"></i></span></div>`).join('')}</div></td></tr>`).join('') + '</tbody>';
+  avTimes(per2);
 };
 // ---- ability buttons with icon, name, Wowhead tooltip and a colour taken from the icon ----
 S.avSel = new Set(); const ICOL = new Map();

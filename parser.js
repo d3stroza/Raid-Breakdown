@@ -98,7 +98,7 @@ const clock = (t) => { const d = new Date(t * 1000); return d.toISOString().slic
 function newSeg(kind, name, start) {
   return { kind, name, start, end: start, lastev: start, kill: null, dmg: new Map(), heal: new Map(), taken: new Map(), takenAb: new Map(), takenPrim: new Map(), abSrc: new Map(),
     npcTaken: new Map(), npcNames: new Map(), deaths: [], casts: new Map(), active: new Map(), swing: new Map(), blocked: new Map(), meleeTaken: new Map(),
-    interrupts: new Map(), dispels: new Map(), cc: [], kicks: [], kickCasts: [], mana: new Map(), auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), recentHeal: new Map(), manaEv: [], npcHp: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [], npcs: new Set() };
+    interrupts: new Map(), dispels: new Map(), cc: [], kicks: [], kickCasts: [], avHits: new Map(), mana: new Map(), auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), recentHeal: new Map(), manaEv: [], npcHp: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [], npcs: new Set() };
 }
 const inc = (m, k, v = 1) => m.set(k, (m.get(k) || 0) + v);
 const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } return l; };
@@ -268,6 +268,8 @@ function analyse(text, progress, CONS) {
           else if (self) who = [];
           for (const g of who) cur.ff.push([g, dst, ab, amt / who.length, t - cur.start]); }
         let m = s.takenAb.get(dst); if (!m) { m = new Map(); s.takenAb.set(dst, m); } inc(m, key, amt);
+        // timestamps of avoidable hits (guild list) for the list under "Vermeidbarer Schaden pro Spieler"
+        if (CONS.avoid && CONS.avoid[key] && amt > 0) { let h = s.avHits.get(dst); if (!h) { h = new Map(); s.avHits.set(dst, h); } listOf(h, key).push([Math.round((t - s.start) * 10) / 10, amt]); }
         // part of it on the primary target (whoever the source is hitting in melee): for "not for the primary target"
         if (!isP(src) && meleeTarget.get(src) === dst) { let pm = s.takenPrim.get(dst); if (!pm) { pm = new Map(); s.takenPrim.set(dst, pm); } inc(pm, key, amt); }
         s.abSrc.set(key, sname === 'nil' || selfMech ? (s.abSrc.get(key) || '') : sname);
@@ -478,7 +480,7 @@ function build(A) {
         const act = [...wins.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0);
         const sum = (m) => [...m.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0); const tw = new Map(); for (const [g, ts] of s.tankSw) { const w = presence(ts, s.end).map(([a, b]) => [Math.max(a - 2, s.start), b]); if (w.length) tw.set(g, w); }
         return { tankTime: sum(tw), debuffs: wins.size ? uptimeW(s.debuffs, wins, s.start, tw) : {}, actDur: Math.round(act * 10) / 10, boss: s.name }; })() : {}),
-      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), kicks: s.kicks, kickCasts: s.kickCasts, mana: s.mana, active: s.active, manaEv: s.manaEv, npcHp: s.npcHp, gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
+      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), kicks: s.kicks, kickCasts: s.kickCasts, mana: s.mana, active: s.active, manaEv: s.manaEv, npcHp: s.npcHp, gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, avHits: s.avHits, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
   }
   // specs
   for (const [g, v] of players) {
@@ -494,7 +496,7 @@ function emitTk(out, pull, agg) {
 }
 function rowsOut(A, pulls) {
   const { players, castDur, castTimes } = A; const P = players; const nm = (g) => P.get(g).name;
-  const out = { buffs: [], pulls: [], perf: [], deaths: [], deathhits: [], taken: [], tank: [], debuffs: [], events: [], cc: [], flags: [] };
+  const out = { buffs: [], pulls: [], perf: [], deaths: [], deathhits: [], taken: [], avhits: [], tank: [], debuffs: [], events: [], cc: [], flags: [] };
   const NIGHT = 'night';
   // lowest boss HP of a wipe: the encounter's boss(es) by name (several bosses: average), else the enemy with the most HP
   const bossLow = (p) => { if (p.kind !== 'boss' || p.kill || !p.npcHp || !p.npcHp.size) return null; const enc = p.label.replace(/ #\d+.*$/, ''), names = BOSS_GROUP[enc] || [enc];
@@ -524,6 +526,7 @@ function rowsOut(A, pulls) {
       for (const [tt, sp0] of r.pots) { const sp = PRETTY[sp0] || sp0; out.events.push({ pull: pid, player: nm(g), kind: RUNE_HS.has(sp) ? 'Rune' : OTHER_POT.has(sp) ? 'Other' : 'Potion', spell: sp, t: tt }); }
       for (const [tt, sp] of r.engi) out.events.push({ pull: pid, player: nm(g), kind: 'Engineering', spell: sp, t: tt });
       for (const [tt, sp] of r.cds) { if (DROP.has(sp)) continue; out.events.push({ pull: pid, player: nm(g), kind: A.trinkets.has(sp) ? 'Trinket' : RACIALS.has(sp) ? 'Racial' : 'Cooldown', spell: sp, t: tt }); }
+      for (const [ab, l] of (p.avHits && p.avHits.get(g)) || []) out.avhits.push({ pull: pid, player: nm(g), ability: ab, hits: l });
       for (const [ab, v] of r.ab) out.taken.push({ pull: pid, player: nm(g), ability: ab, amount: v, prim: r.prim[ab] || 0, source: r.absrc[ab] || '', boss: p.kind === 'boss' ? p.name : 'Trash' });
       const m = r.melee;
       if (rl === 'Tank' || Object.values(m).reduce((a, b) => a + b, 0) > 30) {
