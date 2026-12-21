@@ -25,6 +25,9 @@ const SPEC_SIG = {
   WARLOCK: { Destruction: ['Conflagrate','Shadowburn','Incinerate'], Affliction: ['Siphon Life','Amplify Curse','Wrack'], Demonology: ['Demonic Sacrifice','Soul Link'] },
   PRIEST: { Shadow: ['Shadowform','Mind Flay','Vampiric Embrace'], Discipline: ['Power Infusion','Power Word: Shield','Penance'], Holy: ['Circle of Healing','Prayer of Healing','Greater Heal'] },
 };
+// talent trees left / middle / right as in the talent window
+const TREE_SPECS = { WARRIOR: ['Arms', 'Fury', 'Protection'], PALADIN: ['Holy', 'Protection', 'Retribution'], HUNTER: ['Beast Mastery', 'Marksmanship', 'Survival'], ROGUE: ['Assassination', 'Combat', 'Subtlety'],
+  PRIEST: ['Discipline', 'Holy', 'Shadow'], SHAMAN: ['Elemental', 'Enhancement', 'Restoration'], MAGE: ['Arcane', 'Fire', 'Frost'], WARLOCK: ['Affliction', 'Demonology', 'Destruction'], DRUID: ['Balance', 'Feral', 'Restoration'] };
 const HEAL_SPECS = new Set(['Restoration','Holy','Discipline']), TANK_SPECS = new Set(['Protection','Feral']);
 const BIG_CDS = new Set(['Blood Fury','Berserking','Stoneform','Perception','Analyzing Weaknesses','Lightning Mastery',"Nature's Swiftness",'Serenity',
   'Cold Blood','Innervate','Death Wish','Amplify Curse','Divine Favor','Divine Shield','Blade Flurry','Adrenaline Rush','Rage of the Farseer',
@@ -108,7 +111,7 @@ function analyse(text, progress, CONS) {
   CONS = CONS || { cons: {}, food: {}, temp: {} };
   const fixated = new Map();
   const hpSamples = new Map(), meleeTarget = new Map(), carriers = new Map(), trapTrig = new Map(), lastPos = new Map();
-  const talents = new Map(), uses = new Map(), casted = new Map(), firstSeen = new Set(), foodPrev = new Map(), foodLast = new Map(), lastGear = new Map();
+  const talents = new Map(), talSeen = new Map(), uses = new Map(), casted = new Map(), firstSeen = new Set(), foodPrev = new Map(), foodLast = new Map(), lastGear = new Map();
   const addUse = (g, t, name, price, spell) => listOf(uses, g).push([t, COST_POT.test(spell || '') || COST_POT.test(name) ? 'pot' : 'cons', name, price]);
   const pickItem = (sid, name) => { const l = CONS.cons[sid]; if (!l) return null; return l.find(x => x[0] === name) || l[0]; };
   const names = new Map(Object.entries(EXTRA_NAMES).map(([k, v]) => [String(k), v]));
@@ -156,7 +159,7 @@ function analyse(text, progress, CONS) {
       if (m) { const parts = m[1].split(','); for (let k = 1; k < parts.length; k += 3) auras.push(parts[k]); }
       const gear = [...body.matchAll(/\((\d+),(\d+),\(([^)]*)\),\([^)]*\),\([^)]*\)\)/g)].map(x => [x[1], x[2], x[3]]);
       lastGear.set(g, gear);
-      { const tm = body.match(/,\[(\(\d+,\d+,\d+\)(?:,\(\d+,\d+,\d+\))*)\]/); if (tm) talents.set(g, [...tm[1].matchAll(/\((\d+),\d+,(\d+)\)/g)].map(x => [+x[1], +x[2]])); }
+      { const tm = body.match(/,\[(\(\d+,\d+,\d+\)(?:,\(\d+,\d+,\d+\))*)\]/); if (tm) { /* dual spec: keep every set seen and how often (one COMBATANT_INFO per boss pull), the most used one counts */ let m = talSeen.get(g); if (!m) { m = new Map(); talSeen.set(g, m); } const o = m.get(tm[1]) || { n: 0, list: [...tm[1].matchAll(/\((\d+),\d+,(\d+)\)/g)].map(x => [+x[1], +x[2]]) }; o.n++; m.set(tm[1], o); talents.set(g, [...m.values()].sort((a, b) => b.n - a.n)[0].list); } }
       if (!firstSeen.has(g)) {
         firstSeen.add(g); const cs = casted.get(g) || new Set();
         for (const a of auras) if (CONS.cons[a] && !cs.has(a)) { const it = pickItem(a, ''); if (it) addUse(g, t - 0.001, it[0], it[1], ''); }
@@ -616,6 +619,8 @@ function rowsOut(A, pulls) {
   const tmap = (A.CONS && A.CONS.talents) || null;
   if (tmap) for (const r of out.perf) if (r.pull === NIGHT) { const g = [...P].find(([, v]) => v.name === r.player)[0], tl = A.talents && A.talents.get(g); if (!tl) continue;
     const t = [0, 0, 0]; for (const [id, rk] of tl) { const b = tmap[id]; if (b != null) t[b] += rk; } if (t[0] + t[1] + t[2]) r.tal = t.join('/'); }
+  // the spec is the tree with the most points (casts only when the log has no talents for the player); Holy Shock paladins stay as found above
+  if (tmap) for (const r of out.perf) if (r.pull === NIGHT && r.tal && TREE_SPECS[r.cls] && specOf.get(r.player) !== 'Holy Shock') { const t = r.tal.split('/').map(Number), i = t.indexOf(Math.max(...t)); specOf.set(r.player, TREE_SPECS[r.cls][i]); }
   for (const r of out.perf) r.spec = specOf.get(r.player) || '';
   // cc counts
   const ccn = new Map(); const bossIds = new Set(bossPulls.map(p => String(p.id)));
