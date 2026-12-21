@@ -14,6 +14,7 @@ const text = fs.readFileSync(LOG, 'utf8');
 const CONS = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/consumables.json')));
 CONS.castTimes = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/casttimes.json')));
 CONS.avoid = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/avoidable.json')));
+CONS.talents = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/talents.json')));
 const A = analyse(text, () => {}, CONS);
 
 // trinkets: item tooltips from Wowhead Forever tell which "Use:" spell belongs to which item

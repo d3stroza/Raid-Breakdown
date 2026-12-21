@@ -609,9 +609,13 @@ function rowsOut(A, pulls) {
   // paladins: Holy Shock is a talent, so a damage paladin who casts it is the Holy Shock ("Shockadin") build, not Retribution.
   // (COMBATANT_INFO lists the talents only as node ids without names or tree, so the casts are the reliable sign.)
   for (const r of out.perf) if (r.pull === NIGHT && r.cls === 'PALADIN' && r.role === 'DPS') { const g = [...P].find(([, v]) => v.name === r.player)[0], sc = A.specCount.get(g);
-    // talent nodes 105323 and 105325 (Holy tree) are only taken together with Holy Shock: every paladin with Holy Shock has both, Grook without it (16.12.) had neither
-    const tl = A.talents && A.talents.get(g), hasHS = tl && tl.some(([id]) => id === 105323) && tl.some(([id]) => id === 105325);
+    // talent node 105323 is Holy Shock (spell 1311606, from the game's TraitNode tables on wago.tools)
+    const tl = A.talents && A.talents.get(g), hasHS = tl && tl.some(([id]) => id === 105323);
     if (hasHS || (sc && (sc.get('Holy Shock') || 0) >= 3)) specOf.set(r.player, 'Holy Shock'); }
+  // talent points per tree (left / middle / right as in the talent window), from the node positions in data/talents.json
+  const tmap = (A.CONS && A.CONS.talents) || null;
+  if (tmap) for (const r of out.perf) if (r.pull === NIGHT) { const g = [...P].find(([, v]) => v.name === r.player)[0], tl = A.talents && A.talents.get(g); if (!tl) continue;
+    const t = [0, 0, 0]; for (const [id, rk] of tl) { const b = tmap[id]; if (b != null) t[b] += rk; } if (t[0] + t[1] + t[2]) r.tal = t.join('/'); }
   for (const r of out.perf) r.spec = specOf.get(r.player) || '';
   // cc counts
   const ccn = new Map(); const bossIds = new Set(bossPulls.map(p => String(p.id)));

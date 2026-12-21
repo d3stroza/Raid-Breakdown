@@ -12,8 +12,8 @@ const fetchJson = (u) => fetch(u).then(r => r.json());
 
 // ---------- loading ----------
 async function loadData() {
-  const [ench, pawn, cons, avoid, items, cast] = await Promise.all(['data/enchants.json', 'data/pawn.json', 'data/consumables.json', 'data/avoidable.json', 'data/itemids.json', 'data/casttimes.json'].map(fetchJson));
-  S.data = { ench, pawn, cons, avoid, items, cast };
+  const [ench, pawn, cons, avoid, items, cast, talents] = await Promise.all(['data/enchants.json', 'data/pawn.json', 'data/consumables.json', 'data/avoidable.json', 'data/itemids.json', 'data/casttimes.json', 'data/talents.json'].map(fetchJson));
+  S.data = { ench, pawn, cons, avoid, items, cast, talents };
 }
 const tipCache = new Map();
 async function wh(kind, id) {
@@ -39,7 +39,7 @@ function run(file) {
       w.postMessage({ type: 'trinkets', spellIds, pairs });
     } else if (d.type === 'done') { w.terminate(); S.D = d.out; S.D.meta = { file: file.name, built: new Date().toISOString() }; S.own = true; $('submitbtn').hidden = false; $('progress').hidden = true; start(); }
   };
-  w.postMessage({ type: 'file', file, cons: { ...S.data.cons, castTimes: S.data.cast, avoid: avList() } });
+  w.postMessage({ type: 'file', file, cons: { ...S.data.cons, castTimes: S.data.cast, avoid: avList(), talents: S.data.talents } });
 }
 
 // ---------- saved raids (from the repo's raids/ folder) ----------
@@ -343,11 +343,11 @@ function avOf(player) { const A = avList(), r = S.D.perf.find(x => x.player === 
   return S.D.taken.filter(t => t.player === player && (allSel() ? selBoss().has(t.pull) : t.pull === S.pull)).reduce((a, t) => a + avAmount(t, A[t.ability], r ? r.role : 'DPS'), 0); }
 DRAW.overview = () => {
   drawMe(); drawTimeline();
-  const rows = sorted('ov', S.D.perf.filter(inPull).map(r => ({ ...r, wcl: wclOf(r.player) ? wclOf(r.player).v : -1, ffd: ffOf(r.player), avd: Math.round(avOf(r.player)) })), (a, b) => S.wcl ? b.wcl - a.wcl || b.dps - a.dps : b.dps - a.dps);
+  const rows = sorted('ov', S.D.perf.filter(inPull).map(r => ({ ...r, tal: r.tal || (S.D.perf.find(x => x.pull === NIGHT && x.player === r.player) || {}).tal, wcl: wclOf(r.player) ? wclOf(r.player).v : -1, ffd: ffOf(r.player), avd: Math.round(avOf(r.player)) })), (a, b) => S.wcl ? b.wcl - a.wcl || b.dps - a.dps : b.dps - a.dps);
   const maxd = Math.max(1, ...rows.map(r => r.dps)), maxh = Math.max(1, ...rows.map(r => r.hps));
   const bar = (v, m, c) => `<td class="n barcell"><span>${fmt(v)}</span><div class="bartrack"><div class="barfill" style="width:${Math.max(0, Math.min(100, 100 * v / m))}%;background:${c}"></div></div></td>`;
   $('t_overview').innerHTML = head('ov', [['Spieler', 'player'], ['Klasse', 'cls'], ['Spec', 'spec'], ['Rolle', 'role'], ['DPS', 'dps', 1], ['HPS', 'hps', 1], ...(S.wcl ? [['WCL', 'wcl', 1]] : []), ['Taken', 'taken', 1], ['Vermeidbar', 'avd', 1], ['Friendly Fire', 'ffd', 1], ['Activity', 'act', 1], ['Tode', 'deaths', 1], ['Potions', 'pots', 1], ['CDs', 'cds', 1], ['Interrupts & Stuns', 'cc', 1], ['Dispels', 'disp', 1], ...(isOffi() ? [['Auffälligkeiten', null]] : [])]) + '<tbody>' +
-    rows.map(r => prow(r.player) + `<td>${esc(r.player)}</td><td class="muted">${r.cls ? r.cls[0] + r.cls.slice(1).toLowerCase() : ''}</td><td class="muted">${esc(r.spec)}</td><td class="rolec">${roleIcon(r.role)}</td>` +
+    rows.map(r => prow(r.player) + `<td>${esc(r.player)}</td><td class="muted">${r.cls ? r.cls[0] + r.cls.slice(1).toLowerCase() : ''}</td><td class="muted">${esc(r.spec)}${r.tal ? ` <span class="small" data-tip="Talentpunkte pro Baum (links / Mitte / rechts wie im Talentfenster)">${esc(r.tal)}</span>` : ''}</td><td class="rolec">${roleIcon(r.role)}</td>` +
       bar(r.dps, maxd, clsOf(r.player) || '#c9a25d') + bar(r.hps, maxh, clsOf(r.player) || '#5fbf6a') + (S.wcl ? wclCell(r.player) : '') + `<td class="n"><button class="cnt" data-go="damage" data-player="${esc(r.player)}" title="Zu Damage Taken">${fmt(r.taken)}</button></td>` +
       `<td class="n">${r.avd ? `<button class="cnt" data-go="damage" data-player="${esc(r.player)}" title="Zu Damage Taken: vermeidbarer Schaden">${fmt(r.avd)}</button>` : '<span class="muted">0</span>'}</td>` +
       `<td class="n">${r.ffd ? `<button class="cnt" data-go="damage" data-player="${esc(r.player)}" data-ff="1" title="Zu Friendly Fire">${fmt(Math.round(r.ffd))}</button>` : '<span class="muted">0</span>'}</td><td class="n"><button class="cnt ${r.act < 60 ? 'bad' : r.act < 75 ? 'warn' : ''}" data-tl="${esc(r.player)}" title="Zeitleiste: wann war der Spieler untätig?">${r.act} %</button></td>` +
@@ -1082,7 +1082,7 @@ DRAW.gear = async () => {
   const num = (v, w, cap) => `<td class="n ${w ? 'bad' : v ? '' : 'muted'}" ${w ? `title="unter ${cap}"` : ''}>${v ? fmt(Math.round(v * 10) / 10) : '·'}${w ? ex('bad', 'unter ' + cap) : ''}</td>`;
   $('t_gearsum').innerHTML = head('gs', [['Spieler', 'player'], ['Spec', 'spec'], ['Fehlend', 'missing', 1], ['Slots', 'slots'], ['Fehlende Stats mit bestem Enchant', 'stats'], ['Kosten (Gold)', 'gold', 1], ['Suboptimal', 'subopt', 1],
     ['Spell Power', 'sp', 1], ['Healing', 'heal', 1], ['Attack Power', 'ap', 1], ['Crit %', 'crit', 1], ['Hit %', 'hit', 1], ['Expertise %', 'exp', 1]]) + '<tbody>' +
-    rows.map(r => prow(r.player, 'click' + (S.gp === r.player ? ' sel' : ''), `data-gp="${esc(r.player)}" tabindex="0"`) + `<td>${esc(r.player)}${r.missing ? ex('bad', 'Fehlende Enchants: ' + r.slots) : ''}${r.subopt ? ex('sub', flags(r.player, 'gear').filter(f => f.sub).map(f => f.text).join('\n')) : ''}</td><td class="muted">${esc(r.spec)}</td>` +
+    rows.map(r => prow(r.player, 'click' + (S.gp === r.player ? ' sel' : ''), `data-gp="${esc(r.player)}" tabindex="0"`) + `<td>${esc(r.player)}${r.missing ? ex('bad', 'Fehlende Enchants: ' + r.slots) : ''}${r.subopt ? ex('sub', flags(r.player, 'gear').filter(f => f.sub).map(f => f.text).join('\n')) : ''}</td><td class="muted">${esc(r.spec)}${r.tal ? ` <span class="small" data-tip="Talentpunkte pro Baum (links / Mitte / rechts wie im Talentfenster)">${esc(r.tal)}</span>` : ''}</td>` +
       `<td class="n ${r.missing ? 'bad' : 'muted'}">${r.missing || '·'}</td><td class="muted">${esc(r.slots)}</td><td>${esc(r.stats)}</td><td class="n" ${r.extra ? 'title="Head: Libram und Materialien aus dem Auktionshaus eingerechnet. + = dazu kommt, was man selbst besorgen muss."' : ''}>${r.gold ? fmt(r.gold) + (r.extra ? ' +' : '') : ''}</td><td class="n ${r.subopt ? '' : 'muted'}">${r.subopt || '·'}</td>` +
       num(r.sp) + num(r.heal) + num(r.ap) + num(r.crit) + capCell(r.hit, r.gearhit, r.talhit, r.talname, r.warn.includes('shit') ? 'Spell-Hit-Cap von 17 %' : r.warn.includes('hit') ? 'Melee-Hit-Cap von 8 %' : '', r.conshitTxt) + capCell(r.exp, r.gearexp, r.talexp, 'Weapon Expertise', r.warn.includes('exp') ? 'Expertise-Softcap von 6,5 %' : '', r.consexpTxt) + '</tr>').join('') + '</tbody>';
   $('gear_title').textContent = S.gp ? 'Alle Slots: ' + S.gp : 'Klick oben auf einen Spieler, um sein ganzes Gear zu sehen';
