@@ -807,7 +807,7 @@ function drawMana() {
   if (!S.mhs || S.mhsRaid !== S.raid) { S.mhs = new Set(healers); S.mhsRaid = S.raid; }
   const pass = (pl) => S.mhs.has(pl);
   const it = (n) => { const k = clsKey(n); return `${k ? `<img src="https://wow.zamimg.com/images/wow/icons/small/classicon_${k.toLowerCase()}.jpg" alt="">` : ''}${esc(n)}`; };
-  $('manactl').innerHTML = '<div class="mgrp"><span class="mlab">Boss</span>' + avail.map(p => `<button class="mboss ${p.kill ? 'k' : 'w'}${p.pull === S.mpull ? ' on' : ''}" data-mpull="${p.pull}">${esc(p.label.replace(/ – (Kill|Wipe)$/, ''))}<span>${p.kill ? 'Kill' : 'Wipe'}</span></button>`).join('') + '</div>' +
+  $('manactl').innerHTML = '<div class="mgrp"><span class="mlab">Boss</span>' + avail.map(p => `<button class="mboss ${p.kill ? 'k' : 'w'}${p.pull === S.mpull ? ' on' : ''}" data-mpull="${p.pull}">${esc(p.label.replace(/ – (Kill|Wipe)( \(.*\))?$/, ''))}<span>${p.kill ? 'Kill' : 'Wipe' + (p.bossHp != null ? ' ' + String(p.bossHp).replace('.', ',') + ' %' : '')}</span></button>`).join('') + '</div>' +
     '<div class="mgrp"><span class="mlab">Heiler</span>' + healers.map(h => `<button class="mheal" aria-pressed="${S.mhs.has(h)}" data-mh="${esc(h)}" style="--hc:${clsOf(h) || '#ccc'}">${it(h)}</button>`).join('') + '</div>';
   const L = MS.filter(m => m.pull === S.mpull && pass(m.player));
   const W = 900, H = 290, n = Math.max(2, ...L.map(m => m.v.length)), X = (i) => 40 + (W - 50) * i / (n - 1), Y = (v) => 10 + (H - 30) * (1 - v / 100);
