@@ -10,10 +10,5 @@
  },
  "guildId": 833974,
  "server": "normal",
- "region": "EU",
- "extraDays": {
-  "raid-2026-12-16-Hyjal-Summit.json": [
-   "2026-12-21"
-  ]
- }
+ "region": "EU"
 }
