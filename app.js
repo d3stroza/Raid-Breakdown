@@ -1304,3 +1304,22 @@ document.addEventListener('click', (e) => { const b = e.target.closest('[data-om
   document.addEventListener('focusout', hide);
   addEventListener('scroll', hide, true);
 })();
+
+// wide tables: hold the left mouse button and drag to scroll sideways; a real drag swallows the click that ends it
+(() => {
+  let box = null, x0 = 0, s0 = 0, moved = false;
+  document.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || e.target.closest('input,select,textarea,button.ver')) return;
+    const w = e.target.closest('.wrap'); if (!w || w.scrollWidth <= w.clientWidth + 1) return;
+    box = w; x0 = e.clientX; s0 = w.scrollLeft; moved = false;
+  });
+  document.addEventListener('mousemove', (e) => {
+    if (!box) return;
+    const dx = e.clientX - x0;
+    if (!moved && Math.abs(dx) < 6) return;
+    if (!moved) { moved = true; document.body.classList.add('dragx'); window.getSelection()?.removeAllRanges(); }
+    box.scrollLeft = s0 - dx; e.preventDefault();
+  });
+  document.addEventListener('mouseup', () => { if (!box) return; box = null; document.body.classList.remove('dragx');
+    if (moved) { const stop = (ev) => { ev.stopPropagation(); ev.preventDefault(); }; document.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => document.removeEventListener('click', stop, { capture: true }), 0); } });
+})();
