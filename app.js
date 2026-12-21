@@ -454,10 +454,12 @@ function cdTargets(ev, player, spell) {
   const l = ev.filter(e => e.player === player && e.spell === spell && e.target); if (!l.length) return '';
   const m = new Map(); for (const e of l) { const o = m.get(e.target) || { n: 0, at: [] }; o.n++; o.at.push(e); m.set(e.target, o); }
   const pc = (n) => { const c = clsOf(n), k = clsKey(n); return `<span class="pname" style="color:${c || 'inherit'}">${k ? `<img src="https://wow.zamimg.com/images/wow/icons/small/classicon_${k.toLowerCase()}.jpg" alt="">` : ''}${esc(n)}</span>`; };
-  const when = (e) => `${esc(pullLabel(e.pull).split(' – ')[0].replace(/^Trash: /, '').replace(/^(.{22}).+?( #\d+)?$/, '$1…$2'))} <span class="muted">${fmt(e.t)} s</span>`;
-  return `<span class="tip"><div class="wtt">${esc(spell)}: Ziele von ${pc(player)}</div><div class="tgl">` +
+  // one line per use: boss and pull number, then the second of the pull
+  const when = (e) => { const lb = pullLabel(e.pull).split(' – ')[0];
+    return `<div class="tgu"><span>${esc(lb)}</span><span class="muted">${fmt(e.t)} s</span></div>`; };
+  return `<span class="tip"><div class="wtt">${esc(spell)}: Ziele von ${pc(player)}</div>` +
     [...m].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map(([n, o]) =>
-      `<span>${pc(n)}${n === player ? ' <span class="muted">(selbst)</span>' : ''}</span><span class="n">${o.n}×</span><span class="muted small">${o.at.slice(0, 4).map(when).join(' · ')}${o.at.length > 4 ? ` · +${o.at.length - 4}` : ''}</span>`).join('') + '</div></span>';
+      `<div class="tgh">${pc(n)}${n === player ? ' <span class="muted">(selbst)</span>' : ''}<span class="tgn">${o.n}×</span></div>` + o.at.map(when).join('')).join('') + '</span>';
 }
 DRAW.cooldowns = () => {
   const ev = S.D.events.filter(inPullEv).filter(e => e.spell !== 'Holy Power'), kindOf = new Map(S.D.events.map(e => [e.spell, e.kind === 'Cooldown' ? CD_CAT[e.spell] || 'CdOff' : e.kind])); for (const [k, v] of Object.entries(TOTALS)) kindOf.set(k, v);
