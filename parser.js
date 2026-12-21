@@ -25,10 +25,6 @@ const SPEC_SIG = {
   WARLOCK: { Destruction: ['Conflagrate','Shadowburn','Incinerate'], Affliction: ['Siphon Life','Amplify Curse','Wrack'], Demonology: ['Demonic Sacrifice','Soul Link'] },
   PRIEST: { Shadow: ['Shadowform','Mind Flay','Vampiric Embrace'], Discipline: ['Power Infusion','Power Word: Shield','Penance'], Holy: ['Circle of Healing','Prayer of Healing','Greater Heal'] },
 };
-// paladin talent nodes in the combat log (COMBATANT_INFO), by tree (WoW Forever node ids)
-function palTrees(list) { if (!list || !list.length) return null; const t = { holy: 0, prot: 0, ret: 0 };
-  for (const [id, r] of list) { if ((id >= 105300 && id < 105400) || id === 110873 || id === 113631) t.holy += r; else if (id >= 105600 && id < 105690) t.prot += r; else if ((id >= 105690 && id < 105800) || id === 110872 || id === 110882 || id === 113630) t.ret += r; }
-  return t.holy + t.prot + t.ret ? t : null; }
 const HEAL_SPECS = new Set(['Restoration','Holy','Discipline']), TANK_SPECS = new Set(['Protection','Feral']);
 const BIG_CDS = new Set(['Blood Fury','Berserking','Stoneform','Perception','Analyzing Weaknesses','Lightning Mastery',"Nature's Swiftness",'Serenity',
   'Cold Blood','Innervate','Death Wish','Amplify Curse','Divine Favor','Divine Shield','Blade Flurry','Adrenaline Rush','Rage of the Farseer',
@@ -606,9 +602,10 @@ function rowsOut(A, pulls) {
     const ok = (s) => (HEAL_SPECS.has(s) === (r.role === 'Healer')) && (r.role !== 'Tank' || TANK_SPECS.has(s));
     const cand = specs.filter(ok).length ? specs.filter(ok) : specs; specOf.set(r.player, cand.sort((x, y) => sc[y] - sc[x])[0] || '');
   }
-  // paladins: a damage paladin with Holy Shock (21+ points in Holy) is the Holy Shock ("Shockadin") build, not Retribution
-  for (const r of out.perf) if (r.pull === NIGHT && r.cls === 'PALADIN' && r.role === 'DPS') { const g = [...P].find(([, v]) => v.name === r.player)[0], t = palTrees(A.talents && A.talents.get(g));
-    if (t && t.holy >= 21) specOf.set(r.player, 'Holy Shock'); else if (t && t.ret >= t.holy && t.ret >= t.prot) specOf.set(r.player, 'Retribution'); }
+  // paladins: Holy Shock is a talent, so a damage paladin who casts it is the Holy Shock ("Shockadin") build, not Retribution.
+  // (COMBATANT_INFO lists the talents only as node ids without names or tree, so the casts are the reliable sign.)
+  for (const r of out.perf) if (r.pull === NIGHT && r.cls === 'PALADIN' && r.role === 'DPS') { const g = [...P].find(([, v]) => v.name === r.player)[0], sc = A.specCount.get(g);
+    if (sc && (sc.get('Holy Shock') || 0) >= 3) specOf.set(r.player, 'Holy Shock'); }
   for (const r of out.perf) r.spec = specOf.get(r.player) || '';
   // cc counts
   const ccn = new Map(); const bossIds = new Set(bossPulls.map(p => String(p.id)));
