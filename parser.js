@@ -246,7 +246,8 @@ function analyse(text, progress, CONS) {
       if (cur && isP(src) && isP(dst) && src !== dst && FF_DIRECT.has(ab)) cur.ff.push([src, dst, ab, amt, t - cur.start]);
       // boss debuffs that tick on the player with the player as source (Mycosis, Reeking Miasma, ...): Forever spell ids, never the player's own
       const selfMech = ev !== 'SWING_DAMAGE' && src === dst && isP(src) && +p[9] >= 1250000;
-      if (isP(dst) && (hostile(sflags) || (ev === 'SPELL_DAMAGE' && !isP(src)) || selfMech)) {
+      // any non-player source that no player controls: a unit can turn neutral as it dies or despawns (Fragmented Soul's last Malady tick)
+      if (isP(dst) && (hostile(sflags) || (ev !== 'DAMAGE_SHIELD' && !isP(src) && !owner.has(src) && !(parseInt(sflags, 16) & 0x100)) || selfMech)) {
         inc(s.taken, dst, amt);
         let key = ab !== 'Melee' ? ab : 'Melee (' + sname + ')';
         const isChaos = ab === 'Chaotic Attack' && ev === 'SPELL_DAMAGE'; if (isChaos) key = 'Chaotic Attack (Splash)';
@@ -278,10 +279,21 @@ function analyse(text, progress, CONS) {
           if (crush && crush !== 'nil') sw.crush = (sw.crush || 0) + 1;
         }
       }
+    } else if (ev === 'ENVIRONMENTAL_DAMAGE' && isP(dst)) {
+      // falling, lava, drowning ...: no source, the type in p[28], the amount in p[29], HP of the victim in p[11]/p[12]
+      const amt = +p[29], key = p[28] || 'Environment';
+      if (amt > 0) { inc(s.taken, dst, amt); let m = s.takenAb.get(dst); if (!m) { m = new Map(); s.takenAb.set(dst, m); } inc(m, key, amt); s.abSrc.set(key, '');
+        const hpp = p[9] === dst && +p[12] ? Math.round(100 * (+p[11]) / (+p[12])) : null;
+        const rl = listOf(s.recent, dst); rl.push([Math.round((t - s.start) * 10) / 10, key, amt, 'nil', hpp]); if (rl.length > 40) rl.shift(); }
+    } else if (ev === 'SPELL_INSTAKILL' && isP(dst)) {
+      // killed outright by a spell: no damage event, so the recap would end on the hit before
+      const rl = listOf(s.recent, dst); rl.push([Math.round((t - s.start) * 10) / 10, p[10], 0, sname, 0, 1]); if (rl.length > 40) rl.shift();
+      if (!nameId.has(p[10])) nameId.set(p[10], p[9]);
     } else if (ev === 'SWING_MISSED') {
       if (isP(dst) && hostile(sflags)) { let sw = s.swing.get(dst); if (!sw) { sw = {}; s.swing.set(dst, sw); } const k = p[9].toLowerCase(); sw[k] = (sw[k] || 0) + 1; }
       else { const who = isP(src) ? src : owner.get(src); if (who) listOf(s.active, who).push(who === src ? [t, 3.8] : t); }
     } else if (ev === 'SPELL_HEAL' || ev === 'SPELL_PERIODIC_HEAL') {
+      if (!nameId.has(p[10])) nameId.set(p[10], p[9]);
       const who = isP(src) ? src : owner.get(src);
       if (isP(dst)) { const rh = listOf(s.recentHeal, dst); rh.push([Math.round((t - s.start) * 10) / 10, p[10], (+p[31]) - (+p[33]), who ? (players.get(who) || {}).name || '' : '', +p[33]]); if (rh.length > 60) rh.shift(); }
       if (who) { inc(s.heal, who, (+p[31]) - (+p[33]));
@@ -541,7 +553,7 @@ function rowsOut(A, pulls) {
       const tot10 = [...byab.values()].reduce((a, b) => a + b, 0);
       for (const x of d.heals || []) (out.deathheals = out.deathheals || []).push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, spell: x[1], amount: Math.round(x[2]), healer: x[3] });
       for (const x of d.casts || []) (out.deathcasts = out.deathcasts || []).push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, spell: x[1] });
-      for (const x of d.last) out.deathhits.push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, ability: x[1], source: x[3] === 'nil' ? '' : x[3], amount: x[2], hp: x[4] });
+      for (const x of d.last) out.deathhits.push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, ability: x[1], source: x[3] === 'nil' ? '' : x[3], amount: x[2], hp: x[4], ...(x[5] ? { instakill: 1 } : {}) });
       out.deaths.push({ pull: pid, player: nm(d.p), t: d.t, killer: last ? last[1] : 'unknown', hit: last ? last[2] : 0, source: last && last[3] !== 'nil' ? last[3] : '',
         dmg10: tot10, pct: Math.round(100 * d.t / p.dur), kill: p.kill, order: di + 1,
         top10: tot10 ? [...byab].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => k + ' ' + Math.round(100 * v / tot10) + '%').join(', ') : '' });

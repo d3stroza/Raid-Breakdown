@@ -529,17 +529,24 @@ function deathRecap(r, hits) {
   const casts = (S.D.deathcasts || []).filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t);
   const ev = [...hits.map(h => ({ ...h, k: 'hit' })), ...heals.map(h => ({ ...h, k: 'heal' }))].sort((a, b) => a.dt - b.dt);
   const mx = Math.max(1, ...ev.map(h => h.amount)), dmg = hits.reduce((a, h) => a + h.amount, 0), hl = heals.reduce((a, h) => a + h.amount, 0);
+  // players in class color (log names come as Name-Realm), NPCs muted
+  const who = (n) => { const s = String(n || '').split('-')[0], c = clsOf(s); return c ? `<span style="color:${c}">${esc(s)}</span>` : `<span class="muted">${esc(n)}</span>`; };
   const line = ev.map(h => h.k === 'hit'
-    ? `<span class="rdt">${fmt(h.dt)} s</span><span>${abLink(h.ability)} <span class="muted">${esc(h.source)}</span></span><div class="hbar" style="width:${100 * h.amount / mx}%"></div><span class="n bad">−${fmt(h.amount)}${h.hp != null ? ` <span class="chip">${h.hp} % HP</span>` : ''}</span>`
-    : `<span class="rdt">${fmt(h.dt)} s</span><span>${abLink(h.spell)} <span class="muted">von ${esc(h.healer)}</span></span><div class="hbar hheal" style="width:${100 * h.amount / mx}%"></div><span class="n ok">+${fmt(h.amount)}</span>`).join('');
+    ? `<span class="rdt">${fmt(h.dt)} s</span><span>${abLink(h.ability)} ${who(h.source)}</span>` + (h.instakill
+      ? `<div class="hbar" style="width:100%"></div><span class="n bad">Sofortkill</span>`
+      : `<div class="hbar" style="width:${100 * h.amount / mx}%"></div><span class="n bad">−${fmt(h.amount)}${h.hp != null ? ` <span class="chip">${h.hp} % HP</span>` : ''}</span>`)
+    : `<span class="rdt">${fmt(h.dt)} s</span><span>${abLink(h.spell)} <span class="muted">von</span> ${who(h.healer)}</span><div class="hbar hheal" style="width:${100 * h.amount / mx}%"></div><span class="n ok">+${fmt(h.amount)}</span>`).join('');
+  // the log ends on a hit that left HP: whatever killed is not in it (out of the logger's range, or a mechanic without a damage event)
+  const lastHit = hits[hits.length - 1], gap = lastHit && !lastHit.instakill && lastHit.hp > 0;
   // defensives this player has used during the night, ready = not used within its cooldown before the death
   const p0 = clk((S.D.pulls.find(p => p.pull === r.pull) || {}).start), at = p0 != null ? p0 + r.t : null;
   const mine = S.D.events.filter(e => e.player === r.player && (DEF_CD[e.spell] || e.kind === 'Potion')).map(e => ({ sp: e.kind === 'Potion' ? 'Potion' : e.spell, at: (clk((S.D.pulls.find(p => p.pull === e.pull) || {}).start) ?? 0) + e.t }));
   const kinds = [...new Set(mine.map(m => m.sp))];
   const ready = at == null ? [] : kinds.map(k => { const cd = k === 'Potion' ? 120 : DEF_CD[k], last = mine.filter(m => m.sp === k && m.at <= at).sort((a, b) => b.at - a.at)[0];
     return [k, !last || at - last.at >= cd, last ? Math.round(at - last.at) : null]; });
-  return `<div class="recap"><div class="rsum"><b>Letzte 10 s:</b> <span class="bad">${fmt(dmg)} Schaden</span> in ${hits.length} Treffern, <span class="ok">${fmt(hl)} Heilung</span> von ${new Set(heals.map(h => h.healer)).size} Heiler${new Set(heals.map(h => h.healer)).size === 1 ? '' : 'n'}</div>` +
+  return `<div class="recap"><div class="rsum"><b>Letzte 10 s:</b> <span class="bad">${fmt(dmg)} Schaden</span> in ${hits.length} Treffer${hits.length === 1 ? '' : 'n'}, <span class="ok">${fmt(hl)} Heilung</span> von ${new Set(heals.map(h => h.healer)).size} Heiler${new Set(heals.map(h => h.healer)).size === 1 ? '' : 'n'}</div>` +
     `<div class="hits recapl">${line || '<span class="muted">Keine Ereignisse.</span>'}</div>` +
+    (gap ? `<div class="rsum muted small">Der tödliche Treffer fehlt im Log: Nach dem letzten Treffer hatte ${esc(r.player)} noch ${lastHit.hp} % HP. Meist war der Spieler außer Reichweite dessen, der geloggt hat, oder eine Mechanik tötet ohne Schadenseintrag.</div>` : '') +
     `<div class="rsum"><b>Eigene Aktionen (letzte 15 s):</b> ${casts.length ? casts.map(c => `${abLink(c.spell)} <span class="muted">${fmt(c.dt)} s</span>`).join(' · ') : '<span class="muted">keine</span>'}</div>` +
     (ready.length ? `<div class="rsum"><b>Defensive:</b> ${ready.map(([k, ok, ago]) => ok ? `<span class="chip cbad" title="War bereit">${k === 'Potion' ? 'Potion' : abLink(k)} bereit</span>` : `<span class="chip" title="Vor ${ago} s benutzt">${k === 'Potion' ? 'Potion' : abLink(k)} auf CD</span>`).join(' ')} <span class="muted small">nur was der Spieler an dem Abend überhaupt benutzt hat</span></div>` : '') + '</div>';
 }
