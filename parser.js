@@ -210,7 +210,7 @@ function analyse(text, progress, CONS) {
       else { const o = dbState.get(k) || [1, null]; if (/^\d+$/.test(p[13] || '') && ev.endsWith('_DOSE')) o[0] = +p[13]; if (ev === 'SPELL_AURA_APPLIED') o[0] = 1; const w = isP(src) ? src : (owner.get(src) || null); if (w) o[1] = w; dbState.set(k, o); } }
     if (ev === 'UNIT_DIED' && !isP(dst)) for (const k of [...dbState.keys()]) if (k.startsWith(dst + '|')) dbState.delete(k);
     if (isP(dst) && BUFF_GROUP[p[10]] && p[12] === 'BUFF' && ev.startsWith('SPELL_AURA_')) { const k = dst + '|' + BUFF_GROUP[p[10]];
-      if (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') { if (!buffOn.has(k)) buffOn.set(k, t); if (isP(src)) { const b = listOf(buffBy, BUFF_GROUP[p[10]]); b.push(src); } }
+      if (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') { if (!buffOn.has(k)) buffOn.set(k, ev === 'SPELL_AURA_REFRESH' && !(buffIv.get(k) || []).length ? t0 : t); /* a refresh without an apply: it was already on when logging started */ if (isP(src)) { const b = listOf(buffBy, BUFF_GROUP[p[10]]); b.push(src); } }
       else if (ev === 'SPELL_AURA_REMOVED') { listOf(buffIv, k).push([buffOn.has(k) ? buffOn.get(k) : t0, t]); buffOn.delete(k); } }
     if (ev === 'SPELL_CAST_SUCCESS' && p[10] === 'Windfury Totem' && isP(src)) wfCasts.push([t, src]);
     if (ev === 'UNIT_DIED' && isP(dst)) listOf(diedAt, dst).push(t);
@@ -347,6 +347,8 @@ function analyse(text, progress, CONS) {
   progress(1);
   const maxhp = new Map(); for (const [g, l] of hpSamples) { l.sort((a, b) => a - b); maxhp.set(g, l[l.length >> 1]); }
   flushChaos();
+  // buffs that were already running when logging started (flask, elixirs, scrolls) never show up with a name in the log: take the name from the data file
+  for (const [id, n] of Object.entries(CONS.aura || {})) if (!names.has(id)) names.set(id, n);
   return { segs, players, names, nameId, specCount, npcLast, uses, lastGear, maxhp, CONS, castDur, buffIv: (() => { for (const [k, a] of buffOn) listOf(buffIv, k).push([a, tLast]); return buffIv; })(), buffBy, wfCasts, diedAt, castTimes: (CONS && CONS.castTimes) || {} };
 }
 
