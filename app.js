@@ -14,6 +14,14 @@ const fetchJson = (u) => fetch(u).then(r => r.json());
 async function loadData() {
   const [ench, pawn, cons, avoid, items, cast] = await Promise.all(['data/enchants.json', 'data/pawn.json', 'data/consumables.json', 'data/avoidable.json', 'data/itemids.json', 'data/casttimes.json'].map(fetchJson));
   S.data = { ench, pawn, cons, avoid, items, cast };
+  scanBadge();
+}
+// officers: when the auction prices behind the gold columns were scanned
+function scanBadge() {
+  const E = S.data && S.data.ench, el = $('offiscan'); if (!el || !E || !E.priceAt) return;
+  const d = new Date(E.priceAt * 1000), tz = { timeZone: 'Europe/Berlin' };
+  el.innerHTML = `<span class="coin"></span>${d.toLocaleDateString('de-DE', { ...tz, day: '2-digit', month: '2-digit' })}`;
+  el.title = `Preise vom ${d.toLocaleDateString('de-DE', { ...tz, day: '2-digit', month: '2-digit', year: 'numeric' })}, ${d.toLocaleTimeString('de-DE', { ...tz, hour: '2-digit', minute: '2-digit' })} Uhr\n${E.priceSource || ''}`;
 }
 const tipCache = new Map();
 async function wh(kind, id) {
