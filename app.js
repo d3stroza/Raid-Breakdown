@@ -530,19 +530,20 @@ DRAW.cc = () => {
 };
 // avoidable part of a damage-taken row: all, not for tanks, or not for the primary target (whoever the source was hitting)
 function avAmount(t, a, role) { if (!a) return 0; if (a === 'all') return t.amount; if (a === 'nontank') return role === 'Tank' ? 0 : t.amount; if (a === 'nonprimary') return Math.max(0, t.amount - (t.prim || 0)); return 0; }
-function isAvoid(player, ability) { const a = avList()[ability]; if (!a) return false; if (a !== 'nontank') return true; const p = S.D.perf.find(x => x.pull === NIGHT && x.player === player); return !(p && p.role === 'Tank'); }
+// prim: the hit was on the primary target, which can't avoid abilities set to "not for the primary target"
+function isAvoid(player, ability, prim) { const a = avList()[ability]; if (!a) return false; if (a === 'nonprimary') return !prim; if (a !== 'nontank') return true; const p = S.D.perf.find(x => x.pull === NIGHT && x.player === player); return !(p && p.role === 'Tank'); }
 function drawWipes() {
   const wp = S.D.pulls.filter(p => p.kind === 'boss' && !p.kill && (S.pull === NIGHT || S.pull === WIPES || p.pull === S.pull));
   $('wipecard').hidden = !wp.length; $('nowipes').hidden = !!wp.length; if (!wp.length) return;
   const tank = (pl) => (S.D.perf.find(x => x.pull === NIGHT && x.player === pl) || {}).role === 'Tank';
   const rows = wp.map(p => { const d = S.D.deaths.filter(x => x.pull === p.pull).sort((a, b) => a.t - b.t), f = d.slice(0, 3);
-    const av = d.filter(x => isAvoid(x.player, x.killer)).length, early = d.filter(x => x.t < p.dur * 0.8);
+    const av = d.filter(x => isAvoid(x.player, x.killer, x.prim)).length, early = d.filter(x => x.t < p.dur * 0.8);
     return { p, d, f, av, first: d[0] ? d[0].t : null, tankFirst: d[0] && tank(d[0].player), five: d.length >= 5 ? d[4].t : null, early: early.length }; });
   $('t_wipes').innerHTML = '<thead><tr><th class="nosort">Wipe</th><th class="n nosort">Dauer</th><th class="n nosort">Tode</th><th class="n nosort">Vermeidbar</th><th class="n nosort">5. Tod nach</th><th class="nosort">Erste Tode (Sekunde · Spieler · letzter Treffer)</th></tr></thead><tbody>' +
     rows.map(r => `<tr><td>${esc(r.p.label)}</td><td class="n muted">${mmss(r.p.dur)}</td><td class="n">${r.d.length}</td><td class="n ${r.av ? 'bad' : 'muted'}">${r.av}</td><td class="n">${r.five != null ? fmt(r.five) + ' s' : '—'}</td><td>` +
-      r.f.map(x => `<span class="muted">${fmt(x.t)} s</span> <span style="color:${clsOf(x.player) || 'inherit'}">${esc(x.player)}</span>${tank(x.player) ? ' <span class="muted">(Tank)</span>' : ''} · ${isAvoid(x.player, x.killer) ? `<span class="bad">${esc(x.killer)}</span>` : esc(x.killer)}`).join('<br>') + '</td></tr>').join('') + '</tbody>';
+      r.f.map(x => `<span class="muted">${fmt(x.t)} s</span> <span style="color:${clsOf(x.player) || 'inherit'}">${esc(x.player)}</span>${tank(x.player) ? ' <span class="muted">(Tank)</span>' : ''} · ${isAvoid(x.player, x.killer, x.prim) ? `<span class="bad">${esc(x.killer)}</span>` : esc(x.killer)}`).join('<br>') + '</td></tr>').join('') + '</tbody>';
   // most frequent killing abilities on wipes
-  const c = new Map(); for (const r of rows) for (const x of r.d) { const k = x.killer; const o = c.get(k) || { n: 0, first: 0, av: isAvoid(x.player, k) }; o.n++; if (r.f.includes(x)) o.first++; c.set(k, o); }
+  const c = new Map(); for (const r of rows) for (const x of r.d) { const k = x.killer; const o = c.get(k) || { n: 0, first: 0, av: false }; if (isAvoid(x.player, k, x.prim)) o.av = true; o.n++; if (r.f.includes(x)) o.first++; c.set(k, o); }
   const top = [...c].sort((a, b) => b[1].first - a[1].first || b[1].n - a[1].n).slice(0, 8);
   $('t_wipekill').innerHTML = '<thead><tr><th class="nosort">Letzter Treffer</th><th class="n nosort" title="Wie oft unter den ersten 3 Toden eines Wipes">Früh</th><th class="n nosort">Gesamt</th></tr></thead><tbody>' +
     top.map(([k, o]) => `<tr><td>${link(k)}${o.av ? ex('bad', 'vermeidbar') : ''}</td><td class="n">${o.first}</td><td class="n muted">${o.n}</td></tr>`).join('') + '</tbody>';
@@ -580,8 +581,8 @@ DRAW.deaths = () => {
   let html = head('de', [['Sekunde', 't', 1], ['% des Pulls', 'pct', 1], ['Spieler', 'player'], ['Letzter Treffer', 'killer'], ['Quelle', 'source'], ['Schaden 10 s', 'dmg10', 1], ['Größte Anteile', null], ['Pull', 'pull']]) + '<tbody>';
   for (const r of rows) { const k = r.pull + '|' + r.player + '|' + r.t, open = S.open.has(k) || (S.dp && rows.length <= 6);
     html += prow(r.player, 'click', `data-death="${esc(k)}" tabindex="0" aria-expanded="${open}"`) + `<td class="n">${fmt(r.t)}</td><td class="n ${r.kill ? 'bad' : r.pct < 80 ? 'warn' : 'muted'}">${r.pct} %</td><td>${esc(r.player)}</td><td>${abLink(r.killer)}${(() => { const hs = S.D.deathhits.filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t); const tot = hs.reduce((a, h) => a + h.amount, 0);
-      const share = tot ? Math.round(100 * hs.filter(h => isAvoid(r.player, h.ability)).reduce((a, h) => a + h.amount, 0) / tot) : 0;
-      return (isAvoid(r.player, r.killer) ? ex('bad', `Letzter Treffer war vermeidbar. ${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : share > 0 ? ex('sub', `${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : '') + (share > 0 ? `<span class="offionly muted small"> ${share} %</span>` : ''); })()}</td><td class="muted">${esc(r.source)}</td><td class="n">${fmt(r.dmg10)}</td><td class="muted">${esc(r.top10)}</td><td class="muted">${esc(pullLabel(r.pull))}</td></tr>`;
+      const share = tot ? Math.round(100 * hs.filter(h => isAvoid(r.player, h.ability, h.prim)).reduce((a, h) => a + h.amount, 0) / tot) : 0;
+      return (isAvoid(r.player, r.killer, r.prim) ? ex('bad', `Letzter Treffer war vermeidbar. ${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : share > 0 ? ex('sub', `${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : '') + (share > 0 ? `<span class="offionly muted small"> ${share} %</span>` : ''); })()}</td><td class="muted">${esc(r.source)}</td><td class="n">${fmt(r.dmg10)}</td><td class="muted">${esc(r.top10)}</td><td class="muted">${esc(pullLabel(r.pull))}</td></tr>`;
     if (open) { const hits = S.D.deathhits.filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t); const mx = Math.max(1, ...hits.map(h => h.amount));
       html += `<tr class="detail"><td colspan="8">${deathRecap(r, hits)}</td></tr>`; } }
   $('t_deaths').innerHTML = html + (rows.length ? '' : `<tr><td class="muted" colspan="8">${S.dp ? esc(S.dp) + ' ist hier nicht gestorben.' : 'Keine Tode.'}</td></tr>`) + '</tbody>';

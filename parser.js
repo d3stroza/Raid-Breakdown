@@ -125,6 +125,9 @@ function analyse(text, progress, CONS) {
   const dbState = new Map(); // debuffs currently on enemies (also outside fights), to seed a pull with what was applied before it
   const buffOn = new Map(), buffIv = new Map(), buffBy = new Map(), wfCasts = [], diedAt = new Map(); let t0 = null, tLast = 0;
   // abilities whose primary target is the player standing nearest to the caster (Sonya jumps onto a ranged player, then Fan of Knives)
+  // spells that jump on from a target: the primary target is the one the cast was aimed at, everyone else was hit by the chain
+  const CAST_PRIM = new Set(['Chain Lightning']), castAt = new Map(); // castAt: src|ability -> [time, target]
+  const primHit = (src, key, dst) => { if (CAST_PRIM.has(key)) { const c = castAt.get(src + '|' + key); if (c && t - c[0] <= 3) return c[1] === dst; } return meleeTarget.get(src) === dst; };
   const nearHits = [], castPos = new Map(), nearPrim = new Map(); // nearPrim: src|ability|player -> until when that player's bleed counts as primary
   function flushNear() {
     const l = nearHits.splice(0); if (!l.length) return;
@@ -132,7 +135,7 @@ function analyse(text, progress, CONS) {
     for (const [k, hs] of by) { const cp = castPos.get(k); if (!cp || hs[0].t - cp[0] > 3) continue;
       const pr = hs.reduce((a, b) => Math.hypot(b.x - cp[1], b.y - cp[2]) < Math.hypot(a.x - cp[1], a.y - cp[2]) ? b : a);
       nearPrim.set(k + '|' + pr.dst, pr.t + 20);
-      let pm = pr.s.takenPrim.get(pr.dst); if (!pm) { pm = new Map(); pr.s.takenPrim.set(pr.dst, pm); } inc(pm, pr.key, pr.amt);
+      let pm = pr.s.takenPrim.get(pr.dst); if (!pm) { pm = new Map(); pr.s.takenPrim.set(pr.dst, pm); } inc(pm, pr.key, pr.amt); if (pr.rl) pr.rl[5] = 1;
       const al = pr.s.avHits.get(pr.dst) && pr.s.avHits.get(pr.dst).get(pr.key), i = al ? al.findIndex(x => x[0] === pr.rel && x[1] === pr.amt) : -1; if (i >= 0) al.splice(i, 1); }
   }
   function flushChaos() {
@@ -234,6 +237,7 @@ function analyse(text, progress, CONS) {
     if (ev === 'SPELL_CAST_SUCCESS' && p[10] === 'Windfury Totem' && isP(src)) wfCasts.push([t, src]);
     if (ev === 'UNIT_DIED' && isP(dst)) listOf(diedAt, dst).push(t);
     // Wild Spirit (The Wild King): its Detonate counts as friendly fire for the player it was fixated on
+    if (ev === 'SPELL_CAST_SUCCESS' && !isP(src) && CAST_PRIM.has(p[10]) && isP(dst)) castAt.set(src + '|' + p[10], [t, dst]);
     if (ev === 'SPELL_CAST_SUCCESS' && !isP(src) && NEAR_PRIM.has(p[10]) && p[12] === src && !isNaN(+p[25])) castPos.set(src + '|' + p[10], [t, +p[25], +p[26]]);
     if (p[10] === 'Fixate' && !isP(src) && isP(dst) && (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_CAST_SUCCESS')) fixated.set(src, dst);
     if (isP(dst) && FF_CARRY[p[10]] && p[12] === 'DEBUFF') { let m = carriers.get(p[10]); if (!m) { m = new Map(); carriers.set(p[10], m); }
@@ -287,18 +291,19 @@ function analyse(text, progress, CONS) {
           for (const g of who) cur.ff.push([g, dst, ab, amt / who.length, t - cur.start]); }
         let m = s.takenAb.get(dst); if (!m) { m = new Map(); s.takenAb.set(dst, m); } inc(m, key, amt);
         // timestamps of avoidable hits (guild list) for the list under "Vermeidbarer Schaden pro Spieler"
-        if (CONS.avoid && CONS.avoid[key] && amt > 0 && !(CONS.avoid[key] === 'nonprimary' && !isP(src) && !NEAR_PRIM.has(key) && meleeTarget.get(src) === dst) && !(NEAR_PRIM.has(key) && ev === 'SPELL_PERIODIC_DAMAGE' && (nearPrim.get(src + '|' + key + '|' + dst) || 0) >= t)) { let h = s.avHits.get(dst); if (!h) { h = new Map(); s.avHits.set(dst, h); } listOf(h, key).push([Math.round((t - s.start) * 10) / 10, amt]); }
+        if (CONS.avoid && CONS.avoid[key] && amt > 0 && !(CONS.avoid[key] === 'nonprimary' && !isP(src) && !NEAR_PRIM.has(key) && primHit(src, key, dst)) && !(NEAR_PRIM.has(key) && ev === 'SPELL_PERIODIC_DAMAGE' && (nearPrim.get(src + '|' + key + '|' + dst) || 0) >= t)) { let h = s.avHits.get(dst); if (!h) { h = new Map(); s.avHits.set(dst, h); } listOf(h, key).push([Math.round((t - s.start) * 10) / 10, amt]); }
         // part of it on the primary target (whoever the source is hitting in melee): for "not for the primary target"
         const nearTick = NEAR_PRIM.has(key) && !isP(src) && ev === 'SPELL_PERIODIC_DAMAGE', tickPrim = nearTick && (nearPrim.get(src + '|' + key + '|' + dst) || 0) >= t;
+        let isPrim = tickPrim, near = null; // isPrim: this hit was on the primary target
         if (tickPrim) { let pm = s.takenPrim.get(dst); if (!pm) { pm = new Map(); s.takenPrim.set(dst, pm); } inc(pm, key, amt); }
         else if (nearTick) { /* bleed on a bystander: avoidable */ }
-        else if (!isP(src) && NEAR_PRIM.has(key) && p[12] === dst && !isNaN(+p[25])) nearHits.push({ t, s, src, dst, key, amt, rel: Math.round((t - s.start) * 10) / 10, x: +p[25], y: +p[26] });
-        else if (!isP(src) && meleeTarget.get(src) === dst) { let pm = s.takenPrim.get(dst); if (!pm) { pm = new Map(); s.takenPrim.set(dst, pm); } inc(pm, key, amt); }
+        else if (!isP(src) && NEAR_PRIM.has(key) && p[12] === dst && !isNaN(+p[25])) nearHits.push(near = { t, s, src, dst, key, amt, rel: Math.round((t - s.start) * 10) / 10, x: +p[25], y: +p[26] });
+        else if (!isP(src) && primHit(src, key, dst)) { isPrim = true; let pm = s.takenPrim.get(dst); if (!pm) { pm = new Map(); s.takenPrim.set(dst, pm); } inc(pm, key, amt); }
         s.abSrc.set(key, sname === 'nil' || selfMech ? (s.abSrc.get(key) || '') : sname);
         let hpp = null;
         const hp = ev === 'SWING_DAMAGE' ? (p[9] === dst ? [p[11], p[12]] : null) : (p[12] === dst ? [p[14], p[15]] : null);
         if (hp && +hp[1]) hpp = Math.round(100 * hp[0] / hp[1]);
-        const rl = listOf(s.recent, dst), re = [Math.round((t - s.start) * 10) / 10, key, amt, sname, hpp]; rl.push(re); if (rl.length > 40) rl.shift();
+        const rl = listOf(s.recent, dst), re = [Math.round((t - s.start) * 10) / 10, key, amt, sname, hpp, isPrim ? 1 : 0]; rl.push(re); if (rl.length > 40) rl.shift(); if (near) near.rl = re;
         if (isChaos && p[12] === dst) chaos.push({ t, s, dst, amt, rl: re, sname, x: +p[25], y: +p[26] });
         if (ev === 'SWING_DAMAGE') {
           let sw = s.swing.get(dst); if (!sw) { sw = {}; s.swing.set(dst, sw); }
@@ -544,6 +549,7 @@ function rowsOut(A, pulls) {
   const bossLow = (p) => { if (p.kind !== 'boss' || p.kill || !p.npcHp || !p.npcHp.size) return null; const enc = p.label.replace(/ #\d+.*$/, ''), names = BOSS_GROUP[enc] || COUNCIL[enc] || [enc];
     const ok = [...p.npcHp.values()].filter(o => o.max < 2147483647); if (!ok.length) return null; let l = ok.filter(o => names.includes(o.n)); if (!l.length) l = [ok.sort((a, b) => b.max - a.max)[0]];
     const by = new Map(); for (const o of l) by.set(o.n, Math.min(by.get(o.n) ?? 1, o.min)); const v = [...by.values()], r = 100 * v.reduce((a, x) => a + x, 0) / v.length; return r < 10 ? Math.round(r * 10) / 10 : Math.round(r); };
+  const np = (ab) => ((A.CONS && A.CONS.avoid) || {})[ab] === 'nonprimary'; // only these need to know the primary target
   const dbRow = (n, v) => ({ debuff: n, up: v.up, full: v.full ?? null, first: v.first, five: v.five ?? null, ...(v.on ? { on: v.on } : {}),
     by: Object.entries(v.by || {}).filter(([g]) => P.has(g)).map(([g, c]) => [nm(g), c]).sort((a, b) => b[1] - a[1]) });
   for (const p of pulls) { const lo = bossLow(p); out.pulls.push({ pull: String(p.id), label: p.label + (p.kind === 'trash' ? '' : (p.kill ? ' – Kill' : ' – Wipe' + (lo != null ? ` (${String(lo).replace('.', ',')} %)` : ''))), bossHp: lo, kind: p.kind, kill: p.kill,
@@ -596,8 +602,8 @@ function rowsOut(A, pulls) {
       const tot10 = [...byab.values()].reduce((a, b) => a + b, 0);
       for (const x of d.heals || []) (out.deathheals = out.deathheals || []).push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, spell: x[1], amount: Math.round(x[2]), healer: x[3] });
       for (const x of d.casts || []) (out.deathcasts = out.deathcasts || []).push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, spell: x[1] });
-      for (const x of d.last) out.deathhits.push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, ability: x[1], source: x[3] === 'nil' ? '' : x[3], amount: x[2], hp: x[4] });
-      out.deaths.push({ pull: pid, player: nm(d.p), t: d.t, killer: last ? last[1] : 'unknown', hit: last ? last[2] : 0, source: last && last[3] !== 'nil' ? last[3] : '',
+      for (const x of d.last) out.deathhits.push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, ability: x[1], source: x[3] === 'nil' ? '' : x[3], amount: x[2], hp: x[4], ...(x[5] && np(x[1]) ? { prim: 1 } : {}) });
+      out.deaths.push({ pull: pid, player: nm(d.p), t: d.t, killer: last ? last[1] : 'unknown', hit: last ? last[2] : 0, source: last && last[3] !== 'nil' ? last[3] : '', ...(last && last[5] && np(last[1]) ? { prim: 1 } : {}),
         dmg10: tot10, pct: Math.round(100 * d.t / p.dur), kill: p.kill, order: di + 1,
         top10: tot10 ? [...byab].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => k + ' ' + Math.round(100 * v / tot10) + '%').join(', ') : '' });
     }

@@ -22,7 +22,7 @@ for (const file of files) {
   const role = new Map(night.map(r => [r.player, r.role]));
   const isAv = (pl, ab) => { const a = avoid[ab]; return a === 'all' || a === 'nonprimary' || (a === 'nontank' && role.get(pl) !== 'Tank'); };
   const avDmg = new Map(); for (const t of D.taken) if (boss.has(t.pull) && isAv(t.player, t.ability)) avDmg.set(t.player, (avDmg.get(t.player) || 0) + (avoid[t.ability] === 'nonprimary' ? Math.max(0, t.amount - (t.prim || 0)) : t.amount));
-  const avDeaths = new Map(); for (const d of D.deaths) if (boss.has(d.pull) && isAv(d.player, d.killer)) avDeaths.set(d.player, (avDeaths.get(d.player) || 0) + 1);
+  const avDeaths = new Map(); for (const d of D.deaths) if (boss.has(d.pull) && isAv(d.player, d.killer) && !(avoid[d.killer] === 'nonprimary' && d.prim)) avDeaths.set(d.player, (avDeaths.get(d.player) || 0) + 1);
   const gold = new Map(); for (const c of D.costs || []) if (c.pull === 'night') gold.set(c.player, (gold.get(c.player) || 0) + c.gold);
   for (const r of night) {
     const p = out.players[r.player] || (out.players[r.player] = { cls: r.cls, spec: r.spec, role: r.role, r: {} });
