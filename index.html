@@ -112,13 +112,25 @@
       <div class="wrap"><table id="t_ccdetail"></table></div>
     </section>
 
-    <section id="wipes" hidden>
-     <div class="card" id="wipecard">
+    <section id="wipes" class="card" hidden>
       <h2>Wipe-Analyse</h2>
-      <p class="note">Pro Wipe die ersten drei Tode mit letztem Treffer (rot = vermeidbar) und wann der 5. Spieler starb. Rechts: welche Fähigkeiten auf Wipes am häufigsten unter den ersten Toden waren, also was die Wipes meistens auslöst.</p>
-      <div class="grid wipes"><div class="wrap"><table id="t_wipes"></table></div><div class="wrap"><table id="t_wipekill"></table></div></div>
-     </div>
-     <div class="card" id="nowipes" hidden><p class="muted">In dieser Auswahl gibt es keine Wipes. Wähl oben „Alle Boss-Pulls inkl. Wipes“ oder „Nur Wipes“.</p></div>
+      <p class="note">Alle Versuche an einem Boss zusammen, unabhängig von der Pull-Auswahl oben. Gewertet werden pro Wipe die ersten 5 Tode, danach bricht meistens ohnehin alles zusammen.</p>
+      <div class="pick" id="wipesel" role="group" aria-label="Boss"></div>
+      <p class="lead" id="wipesum"></p>
+      <div id="wipebody">
+        <h3>Hauptursachen</h3>
+        <p class="note">Ursache = die Fähigkeit, die in den letzten 10 s vor dem Tod am meisten Schaden gemacht hat. Sortiert danach, in wie vielen Wipes sie vorkam. Rotes ! = vermeidbar.</p>
+        <div class="wrap"><table id="t_wcause"></table></div>
+        <h3>Alle Versuche</h3>
+        <p class="note wleg">Jeder Punkt ist ein Tod: <i class="wdot av"></i> mit vermeidbarem Schaden, <i class="wdot"></i> ohne. Blass = ab dem 6. Tod. Klick auf einen Versuch zeigt die ersten Tode.</p>
+        <div id="wipeline"></div>
+        <h3>Was war beim Kill anders?</h3>
+        <p class="note">Tode, vermeidbarer Schaden, Potions und Cooldowns zählen bei allen nur bis zur Länge des kürzesten Versuchs, damit es vergleichbar bleibt. Grün = beim Kill besser, rot = schlechter.</p>
+        <div class="wrap"><table id="t_wvk"></table></div>
+        <h3>Ungenutzte Rettung</h3>
+        <p class="note">Früh gestorben, obwohl Healthstone, Potion oder ein Defensive bereit war. Zählt nur, wenn der Spieler mindestens 1,5 s vor dem Tod schon bei höchstens 60 % HP war, also Zeit zum Reagieren hatte. Berücksichtigt wird nur, was der Spieler an dem Abend überhaupt benutzt hat.</p>
+        <div class="wrap"><table id="t_wunused"></table></div>
+      </div>
     </section>
 
     <section id="deaths" hidden>
