@@ -557,10 +557,10 @@ function deathRecap(r, hits) {
   const casts = (S.D.deathcasts || []).filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t);
   const ev = [...hits.map((h, i) => ({ ...h, k: 'hit', i })), ...heals.map(h => ({ ...h, k: 'heal' }))].sort((a, b) => a.dt - b.dt);
   const mx = Math.max(1, ...ev.map(h => h.amount)), dmg = hits.reduce((a, h) => a + h.amount, 0), hl = heals.reduce((a, h) => a + h.amount, 0);
-  // avoidable hits get a mark in front of the time: red = the killing blow, orange = any other hit (mark for officers, text on mouse-over for everyone)
+  // avoidable hits get a red mark in front of the time, visible for everyone
   const last = hits[hits.length - 1];
   const rdt = (h) => { if (!isAvoid(r.player, h.ability, h.prim)) return `<span class="rdt">${fmt(h.dt)} s</span>`;
-    const k = h === last; return `<span class="rdt" title="${k ? 'Tödlicher Treffer, war vermeidbar' : 'Vermeidbarer Treffer'}"><b class="avm offionly ${k ? 'k' : ''}">!</b>${fmt(h.dt)} s</span>`; };
+    const k = h === last; return `<span class="rdt" title="${k ? 'Tödlicher Treffer, war vermeidbar' : 'Vermeidbarer Treffer'}"><b class="avm">!</b>${fmt(h.dt)} s</span>`; };
   const line = ev.map(h => h.k === 'hit'
     ? `${rdt(hits[h.i])}<span>${abLink(h.ability)} <span class="muted">${esc(h.source)}</span></span><div class="hbar" style="width:${100 * h.amount / mx}%"></div><span class="n bad">−${fmt(h.amount)}${h.hp != null ? ` <span class="chip">${h.hp} % HP</span>` : ''}</span>`
     : `<span class="rdt">${fmt(h.dt)} s</span><span>${abLink(h.spell)} <span class="muted">von ${esc(h.healer)}</span></span><div class="hbar hheal" style="width:${100 * h.amount / mx}%"></div><span class="n ok">+${fmt(h.amount)}</span>`).join('');
@@ -586,7 +586,7 @@ DRAW.deaths = () => {
   for (const r of rows) { const k = r.pull + '|' + r.player + '|' + r.t, open = S.open.has(k) || (S.dp && rows.length <= 6);
     html += prow(r.player, 'click', `data-death="${esc(k)}" tabindex="0" aria-expanded="${open}"`) + `<td class="n">${fmt(r.t)}</td><td class="n ${r.kill ? 'bad' : r.pct < 80 ? 'warn' : 'muted'}">${r.pct} %</td><td>${esc(r.player)}</td><td>${abLink(r.killer)}${(() => { const hs = S.D.deathhits.filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t); const tot = hs.reduce((a, h) => a + h.amount, 0);
       const share = tot ? Math.round(100 * hs.filter(h => isAvoid(r.player, h.ability, h.prim)).reduce((a, h) => a + h.amount, 0) / tot) : 0;
-      return (isAvoid(r.player, r.killer, r.prim) ? ex('bad', `Letzter Treffer war vermeidbar. ${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : share > 0 ? ex('sub', `${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : '') + (share > 0 ? `<span class="offionly muted small"> ${share} %</span>` : ''); })()}</td><td class="muted">${esc(r.source)}</td><td class="n">${fmt(r.dmg10)}</td><td class="muted">${esc(r.top10)}</td><td class="muted">${esc(pullLabel(r.pull))}</td></tr>`;
+      return (isAvoid(r.player, r.killer, r.prim) ? ex('bad pub', `Letzter Treffer war vermeidbar. ${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : share > 0 ? ex('bad pub', `Letzter Treffer war nicht vermeidbar, aber ${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : '') + (share > 0 ? `<span class="muted small"> ${share} %</span>` : ''); })()}</td><td class="muted">${esc(r.source)}</td><td class="n">${fmt(r.dmg10)}</td><td class="muted">${esc(r.top10)}</td><td class="muted">${esc(pullLabel(r.pull))}</td></tr>`;
     if (open) { const hits = S.D.deathhits.filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t); const mx = Math.max(1, ...hits.map(h => h.amount));
       html += `<tr class="detail"><td colspan="8">${deathRecap(r, hits)}</td></tr>`; } }
   $('t_deaths').innerHTML = html + (rows.length ? '' : `<tr><td class="muted" colspan="8">${S.dp ? esc(S.dp) + ' ist hier nicht gestorben.' : 'Keine Tode.'}</td></tr>`) + '</tbody>';
@@ -1248,13 +1248,13 @@ $('submitbtn').onclick = submitRaid;
 function offiBar() { $('offibar').hidden = !O.data; $('loginbtn').hidden = !!O.data; const b = $('offiview'); if (b) { b.textContent = S.offiOff ? 'Offi-Ansicht: aus' : 'Offi-Ansicht: an'; b.classList.toggle('off', !!S.offiOff); } }
 function hideMarks() {
   document.body.classList.toggle('offi', isOffi()); offiBar(); if (isOffi()) return;
-  for (const m of document.querySelectorAll('#app .flag, #app .ex')) {
+  for (const m of document.querySelectorAll('#app .flag, #app .ex:not(.pub)')) {
     const t = (m.querySelector('.tip') ? m.querySelector('.tip').textContent : m.getAttribute('title') || m.dataset.tip || '').trim();
     const host = m.parentElement.closest('td,th,li,p,div') || m.parentElement; m.remove(); if (!t) continue;
     const cur = (host.getAttribute('title') || host.dataset.tip || '').trim(); host.removeAttribute('title');
     host.dataset.tip = cur && cur.includes(t) ? cur : cur ? cur + '\n' + t : t; }
 }
-new MutationObserver(() => { if (!isOffi() && document.querySelector('#app .flag, #app .ex')) hideMarks(); }).observe(document.body, { childList: true, subtree: true });
+new MutationObserver(() => { if (!isOffi() && document.querySelector('#app .flag, #app .ex:not(.pub)')) hideMarks(); }).observe(document.body, { childList: true, subtree: true });
 $('offigo').onclick = () => { $('start').hidden = true; $('app').hidden = true; $('offi').hidden = false; offiDraw(); };
 $('offiout').onclick = () => { $('offilock').click(); };
 $('offiview').onclick = () => { S.offiOff = !S.offiOff; try { sessionStorage.setItem('rb-offioff', S.offiOff ? '1' : ''); } catch (e) {} offiBar(); if (S.D && !$('app').hidden) draw(); };
