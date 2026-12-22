@@ -1168,6 +1168,7 @@ function start(st) {
   S.D.nameId.Bloom = '1328622'; // the heal itself; raids saved earlier have no id for it, or the talent's
   $('start').hidden = true; $('app').hidden = false; $('savebar').hidden = !S.own; tab = 'overview'; S.pull = S.D.pulls.some(r => r.pull === KILLS) ? KILLS : NIGHT; S.me = ''; S.gear = null; S.elixFl = null; S.playFl = null;
   if (st) { if (st.tab && DRAW[st.tab]) tab = st.tab; if (st.pull && S.D.pulls.some(r => r.pull === st.pull)) S.pull = st.pull; if (st.p) { S.hl = st.p; S.flash = true; if (tab === 'gear') S.gp = st.p; if (tab === 'healers') S.hp = st.p; if (tab === 'deaths') S.dp = st.p; } }
+  { const w = S.D.pulls.some(p => p.kind === 'boss' && !p.kill); document.querySelector('.tab[data-tab=wipes]').hidden = !w; if (!w && tab === 'wipes') tab = 'overview'; } // no wipes that night: no wipe tab
   $('pullsel').value = S.pull; pullCls(); $('sharebtn').hidden = S.own; S.gearP = buildGear(); draw();
   S.gearP.then(() => { if (tab === 'overview') draw(); }).catch(() => {});
 }
