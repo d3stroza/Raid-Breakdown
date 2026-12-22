@@ -555,10 +555,14 @@ const clk = (x) => { const m = String(x || '').match(/(\d+):(\d+):(\d+)/); retur
 function deathRecap(r, hits) {
   const heals = (S.D.deathheals || []).filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t);
   const casts = (S.D.deathcasts || []).filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t);
-  const ev = [...hits.map(h => ({ ...h, k: 'hit' })), ...heals.map(h => ({ ...h, k: 'heal' }))].sort((a, b) => a.dt - b.dt);
+  const ev = [...hits.map((h, i) => ({ ...h, k: 'hit', i })), ...heals.map(h => ({ ...h, k: 'heal' }))].sort((a, b) => a.dt - b.dt);
   const mx = Math.max(1, ...ev.map(h => h.amount)), dmg = hits.reduce((a, h) => a + h.amount, 0), hl = heals.reduce((a, h) => a + h.amount, 0);
+  // avoidable hits get a mark in front of the time: red = the killing blow, orange = any other hit (mark for officers, text on mouse-over for everyone)
+  const last = hits[hits.length - 1];
+  const rdt = (h) => { if (!isAvoid(r.player, h.ability, h.prim)) return `<span class="rdt">${fmt(h.dt)} s</span>`;
+    const k = h === last; return `<span class="rdt" title="${k ? 'Tödlicher Treffer, war vermeidbar' : 'Vermeidbarer Treffer'}"><b class="avm offionly ${k ? 'k' : ''}">!</b>${fmt(h.dt)} s</span>`; };
   const line = ev.map(h => h.k === 'hit'
-    ? `<span class="rdt">${fmt(h.dt)} s</span><span>${abLink(h.ability)} <span class="muted">${esc(h.source)}</span></span><div class="hbar" style="width:${100 * h.amount / mx}%"></div><span class="n bad">−${fmt(h.amount)}${h.hp != null ? ` <span class="chip">${h.hp} % HP</span>` : ''}</span>`
+    ? `${rdt(hits[h.i])}<span>${abLink(h.ability)} <span class="muted">${esc(h.source)}</span></span><div class="hbar" style="width:${100 * h.amount / mx}%"></div><span class="n bad">−${fmt(h.amount)}${h.hp != null ? ` <span class="chip">${h.hp} % HP</span>` : ''}</span>`
     : `<span class="rdt">${fmt(h.dt)} s</span><span>${abLink(h.spell)} <span class="muted">von ${esc(h.healer)}</span></span><div class="hbar hheal" style="width:${100 * h.amount / mx}%"></div><span class="n ok">+${fmt(h.amount)}</span>`).join('');
   // defensives this player has used during the night, ready = not used within its cooldown before the death
   const p0 = clk((S.D.pulls.find(p => p.pull === r.pull) || {}).start), at = p0 != null ? p0 + r.t : null;

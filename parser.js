@@ -549,7 +549,6 @@ function rowsOut(A, pulls) {
   const bossLow = (p) => { if (p.kind !== 'boss' || p.kill || !p.npcHp || !p.npcHp.size) return null; const enc = p.label.replace(/ #\d+.*$/, ''), names = BOSS_GROUP[enc] || COUNCIL[enc] || [enc];
     const ok = [...p.npcHp.values()].filter(o => o.max < 2147483647); if (!ok.length) return null; let l = ok.filter(o => names.includes(o.n)); if (!l.length) l = [ok.sort((a, b) => b.max - a.max)[0]];
     const by = new Map(); for (const o of l) by.set(o.n, Math.min(by.get(o.n) ?? 1, o.min)); const v = [...by.values()], r = 100 * v.reduce((a, x) => a + x, 0) / v.length; return r < 10 ? Math.round(r * 10) / 10 : Math.round(r); };
-  const np = (ab) => ((A.CONS && A.CONS.avoid) || {})[ab] === 'nonprimary'; // only these need to know the primary target
   const dbRow = (n, v) => ({ debuff: n, up: v.up, full: v.full ?? null, first: v.first, five: v.five ?? null, ...(v.on ? { on: v.on } : {}),
     by: Object.entries(v.by || {}).filter(([g]) => P.has(g)).map(([g, c]) => [nm(g), c]).sort((a, b) => b[1] - a[1]) });
   for (const p of pulls) { const lo = bossLow(p); out.pulls.push({ pull: String(p.id), label: p.label + (p.kind === 'trash' ? '' : (p.kill ? ' – Kill' : ' – Wipe' + (lo != null ? ` (${String(lo).replace('.', ',')} %)` : ''))), bossHp: lo, kind: p.kind, kill: p.kill,
@@ -602,8 +601,8 @@ function rowsOut(A, pulls) {
       const tot10 = [...byab.values()].reduce((a, b) => a + b, 0);
       for (const x of d.heals || []) (out.deathheals = out.deathheals || []).push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, spell: x[1], amount: Math.round(x[2]), healer: x[3] });
       for (const x of d.casts || []) (out.deathcasts = out.deathcasts || []).push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, spell: x[1] });
-      for (const x of d.last) out.deathhits.push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, ability: x[1], source: x[3] === 'nil' ? '' : x[3], amount: x[2], hp: x[4], ...(x[5] && np(x[1]) ? { prim: 1 } : {}) });
-      out.deaths.push({ pull: pid, player: nm(d.p), t: d.t, killer: last ? last[1] : 'unknown', hit: last ? last[2] : 0, source: last && last[3] !== 'nil' ? last[3] : '', ...(last && last[5] && np(last[1]) ? { prim: 1 } : {}),
+      for (const x of d.last) out.deathhits.push({ pull: pid, player: nm(d.p), death: d.t, dt: Math.round((x[0] - d.t) * 10) / 10, ability: x[1], source: x[3] === 'nil' ? '' : x[3], amount: x[2], hp: x[4], ...(x[5] ? { prim: 1 } : {}) });
+      out.deaths.push({ pull: pid, player: nm(d.p), t: d.t, killer: last ? last[1] : 'unknown', hit: last ? last[2] : 0, source: last && last[3] !== 'nil' ? last[3] : '', ...(last && last[5] ? { prim: 1 } : {}),
         dmg10: tot10, pct: Math.round(100 * d.t / p.dur), kill: p.kill, order: di + 1,
         top10: tot10 ? [...byab].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => k + ' ' + Math.round(100 * v / tot10) + '%').join(', ') : '' });
     }
