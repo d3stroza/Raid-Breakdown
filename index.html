@@ -12,7 +12,7 @@
 <div class="rb">
   <header>
     <h1>Raid Breakdown <span class="muted">· WoW Forever</span></h1>
-    <span class="hdr-r"><button class="ver" id="submitbtn" hidden title="Lädt deinen Log gepackt herunter und öffnet ein GitHub-Issue, an das du ihn anhängst. Nach Freigabe durch einen Offi ist der Raid für alle sichtbar.">Für die Gilde einreichen</button> <span id="offibar" hidden><button class="ver" id="offigo" title="Zur Offi-Ecke">Offi-Ecke</button> <button class="ver" id="offiview" title="Auffälligkeiten, Goldspalten und ⚠/! ein- oder ausblenden, ohne sich abzumelden">Offi-Ansicht: an</button> <button class="ver" id="offiout" title="Abmelden: Auffälligkeiten, Goldspalten und Offi-Ecke ausblenden">Abmelden</button></span> <a class="ver fbk" id="fb" href="https://github.com/d3stroza/Raid-Breakdown/issues/new" target="_blank" rel="noopener" title="Fehler oder Idee melden (öffnet GitHub, kostenloses Konto nötig)">Feedback</a> <a class="ver" href="changelog.html" title="Was ist neu?">Beta 2.1</a></span>
+    <span class="hdr-r"><button class="ver" id="submitbtn" hidden title="Lädt deinen Log gepackt herunter und öffnet ein GitHub-Issue, an das du ihn anhängst. Nach Freigabe durch einen Offi ist der Raid für alle sichtbar.">Für die Gilde einreichen</button> <button class="ver" id="loginbtn" title="Login für Offis">Login</button><span id="offibar" hidden><button class="ver" id="offigo" title="Zur Offi-Ecke">Offi-Ecke</button> <button class="ver" id="offiview" title="Auffälligkeiten, Goldspalten und ⚠/! ein- oder ausblenden, ohne sich abzumelden">Offi-Ansicht: an</button> <button class="ver" id="offiout" title="Abmelden: Auffälligkeiten, Goldspalten und Offi-Ecke ausblenden">Abmelden</button></span> <a class="ver fbk" id="fb" href="https://github.com/d3stroza/Raid-Breakdown/issues/new" target="_blank" rel="noopener" title="Fehler oder Idee melden (öffnet GitHub, kostenloses Konto nötig)">Feedback</a> <a class="ver" href="changelog.html" title="Was ist neu?">Beta 2.1</a></span>
   </header>
 
   <div id="start" class="startgrid">
@@ -31,9 +31,6 @@
         <div class="progress" id="progress" hidden><div class="bar" id="bar"></div><span id="ptext"></span></div>
       </div>
     </section>
-    <details class="offilogin"><summary>Login</summary>
-      <form id="offiform" class="bar-row"><input type="password" id="offipw" placeholder="Passwort" autocomplete="current-password" aria-label="Passwort"> <button class="btn small" type="submit">Öffnen</button> <span class="bad" id="offierr"></span></form>
-    </details>
     <p class="bad" id="err" hidden></p>
   </div>
 
@@ -188,13 +185,13 @@
       <p class="note">Uptime auf den Spielern, die den Buff im Pull überhaupt bekommen haben (Battle Shout erreicht nur die eigene Gruppe), Thorns auf den Tanks. Wer im Kampf stirbt, zählt ab seinem Tod nicht mehr mit. Windfury Totem: 5 min ab dem Setzen, solange der Shaman lebt. Haupt-Buffer = wer den Buff am häufigsten gegeben hat; Mouse-over zeigt alle.</p>
       <div class="wrap"><table id="t_buffs" class="bossgrid"></table></div>
       <h2>Debuff-Uptime auf dem Boss</h2>
-      <p class="note">Uptime über die Lebenszeit des Haupt-Gegners, beim ganzen Abend nach Dauer gewichtet. Haupt-Debuffer = wer den Debuff am häufigsten aufgetragen oder erneuert hat; Mouse-over auf die Zeile zeigt alle mit Anteil. Faerie Fire und Curse of Recklessness zählen zusammen als Minor Armor Reduction. Thunder Clap und Demoralizing Shout zählen bei Time-Lost Battalion und Sylvestris and Stormwraith nur auf dem Boss, den gerade ein Warrior oder Druid tankt.</p>
+      <p class="note">Uptime über die Lebenszeit des Haupt-Gegners, beim ganzen Abend nach Dauer gewichtet. Haupt-Debuffer = wer den Debuff am häufigsten aufgetragen oder erneuert hat; Mouse-over auf die Zeile zeigt alle mit Anteil. Faerie Fire und Curse of Recklessness zählen zusammen als Minor Armor Reduction. Council of Thorns: es zählt der Boss mit der längsten Uptime unter denen, die der Raid angegriffen hat (steht unter der Prozentzahl), denn Hunter's Mark, Judgements und Curses gehen nicht auf alle gleichzeitig. Thunder Clap und Demoralizing Shout zählen bei Time-Lost Battalion und Sylvestris and Stormwraith nur auf dem Boss, den gerade ein Warrior oder Druid tankt.</p>
       <div class="wrap"><table id="t_debuffs"></table></div>
       <h3>Sunder Armor: Zeit bis 5 Stacks</h3>
       <p class="note">Pro Boss-Pull: wann der erste Sunder Armor kam und nach wie vielen Sekunden 5 Stacks drauf waren. Ziel: 15 s bei einem Warrior, für jeden weiteren Warrior im Raid 1,5 s weniger, mindestens 9 s (später zählen Rogues mit). Grün bis zum Ziel, gelb bis 10 s darüber, rot darüber oder nie. Sunder ist Gruppenaufgabe: ist es auf mindestens einem Drittel der Boss-Pulls langsamer als das Ziel (oder sind 5 Stacks unter 85 % der Zeit drauf), bekommen alle Warrior einen kleinen Hinweis in der Übersicht. Mouse-over zeigt, wer wie oft gesundert hat.</p>
       <div class="wrap"><table id="t_sunder"></table></div>
       <h3>Uptime pro Boss</h3>
-      <p class="note">Uptime über alle Pulls des Bosses, nach Dauer gewichtet. Bei Elder Minderel zählt nur die Zeit, in der er angreifbar ist (ab Ala'ro auf 100 % geheilt, erkennbar am Ende seiner Thorns Aura); Pulls, auf denen er nie angreifbar wurde, zählen nicht. Time-Lost Battalion zählt als ein Encounter: Vaelorian, Basaltus und Astraea kommen je zweimal, und jeder zählt nur, solange er da ist (aus dem Log erkannt). Boss-Zeit = Summe dieser Zeiten; stehen zwei gleichzeitig, zählt die Zeit für beide. Kopfzeile: gesamte Kampfzeit am Boss und Anzahl Pulls. In der Zelle: Uptime in % und wie lange der Debuff insgesamt drauf war (Mouse-over für Details). Der oben gewählte Boss ist markiert.</p>
+      <p class="note">Uptime über alle Pulls des Bosses, nach Dauer gewichtet. Bei Elder Minderel zählt nur die Zeit, in der er angreifbar ist (ab Ala'ro auf 100 % geheilt, erkennbar am Ende seiner Thorns Aura); Pulls, auf denen er nie angreifbar wurde, zählen nicht. Time-Lost Battalion zählt als ein Encounter: Vaelorian, Basaltus und Astraea kommen je zweimal, und jeder zählt nur, solange er da ist (aus dem Log erkannt). Boss-Zeit = Summe dieser Zeiten; stehen zwei gleichzeitig, zählt die Zeit für beide. Council of Thorns hat eine Spalte pro Boss, sortiert nach Anteil am Schaden; Bosse mit unter 10 % des Schadens sind ausgegraut und zählen nirgends mit. Kopfzeile: gesamte Kampfzeit am Boss und Anzahl Pulls. In der Zelle: Uptime in % und wie lange der Debuff insgesamt drauf war (Mouse-over für Details). Der oben gewählte Boss ist markiert.</p>
       <div class="wrap"><table id="t_debuffboss" class="bossgrid"></table></div>
     </section>
 
@@ -226,6 +223,7 @@
   </main>
   <footer class="muted">Tooltips und Icons von Wowhead. Preise und Enchant-Daten aus Naowh Forever. Gebaut von Destroza.</footer>
 </div>
+<script src="login.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

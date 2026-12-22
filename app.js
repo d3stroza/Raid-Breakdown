@@ -697,23 +697,27 @@ const mmss = (s) => { s = Math.round(s); return Math.floor(s / 60) + ':' + Strin
 DRAW.debuffs = () => {
   const bp = S.D.pulls.filter(r => r.kind === 'boss'), bosses = [];
   for (const p of bp) { let b = bosses.find(x => x.boss === p.boss); if (!b) bosses.push(b = { boss: p.boss, ids: [], dur: 0, kill: 0 }); b.ids.push(p.pull); b.dur += (p.act ?? p.dur); if (p.act != null) b.act = p.grp ? 'grp' : 'act'; if (p.kill) b.kill++; }
+  // councils (several bosses, one health pool): one column per boss in the debuff table, bosses the raid ignored are greyed out
+  const cols = bosses.flatMap(b => { const ps = bp.filter(p => p.boss === b.boss && p.parts); if (!ps.length) return [b];
+    return [...new Set(ps.flatMap(p => p.parts.map(x => x.boss)))].map(n => { const l = ps.map(p => [p, p.parts.find(x => x.boss === n)]).filter(x => x[1]), d = l.reduce((s, [p]) => s + p.dur, 0) || 1;
+      return { ...b, part: n, dim: !l.some(x => x[1].focus), share: Math.round(l.reduce((s, [p, x]) => s + x.share * p.dur, 0) / d), rows: l.flatMap(([p, x]) => x.debuffs.map(r => ({ ...r, pull: p.pull }))) }; }).sort((x, y) => y.share - x.share); });
   const dur = new Map(bp.map(p => [p.pull, p.act ?? p.dur])), sel = (bp.find(p => p.pull === S.pull) || {}).boss;
   const names = [...new Set(S.D.debuffs.filter(r => r.pull === NIGHT && !HIDE_DEBUFF.has(r.debuff)).sort((x, y) => y.up - x.up).map(r => r.debuff))];
-  const cell = (n, b) => { const l = S.D.debuffs.filter(r => r.debuff === n && b.ids.includes(r.pull)); if (!l.length) return '<td class="n muted">—</td>';
+  const cell = (n, b) => { const l = (b.rows || S.D.debuffs).filter(r => r.debuff === n && b.ids.includes(r.pull)); if (!l.length) return `<td class="n muted${b.boss === sel ? ' selc' : ''}${b.dim ? ' dim' : ''}">—</td>`;
     const TO = ['Thunder Clap', 'Demoralizing Shout', 'Demoralizing Roar', 'Demoralizing Shout / Roar'].includes(n), dd = (pl) => { const p = bp.find(q => q.pull === pl); return TO && p && p.tt != null ? p.tt : dur.get(pl); };
     const base = b.ids.reduce((s, id) => s + (dd(id) || 0), 0) || 1, on = l.reduce((s, r) => s + r.up / 100 * dd(r.pull), 0), up = Math.round(100 * on / base);
-    return `<td class="n${b.boss === sel ? ' selc' : ''}" title="${esc(n + ' auf ' + b.boss + ': ' + mmss(on) + ' von ' + mmss(base) + ' aktiv' + (TO && base !== b.dur ? ' (nur Zeit, in der ein Warrior oder Druid den Boss tankt)' : ''))}"><span class="${up < 50 ? 'bad' : up < 80 ? 'warn' : 'ok'}">${up} %</span><br><span class="muted small">${mmss(on)}</span></td>`; };
+    return `<td class="n${b.boss === sel ? ' selc' : ''}${b.dim ? ' dim' : ''}" title="${esc(n + ' auf ' + (b.part || b.boss) + ': ' + mmss(on) + ' von ' + mmss(base) + ' aktiv' + (TO && base !== b.dur ? ' (nur Zeit, in der ein Warrior oder Druid den Boss tankt)' : ''))}"><span class="${up < 50 ? 'bad' : up < 80 ? 'warn' : 'ok'}">${up} %</span><br><span class="muted small">${mmss(on)}</span></td>`; };
   // Sunder Armor: time to 5 stacks per boss pull
-  const sp = bp.filter(p => S.pull === NIGHT || (S.pull === KILLS && p.kill) || (S.pull === WIPES && !p.kill) || p.pull === S.pull).map(p => { const r = S.D.debuffs.find(x => x.pull === p.pull && x.debuff === 'Sunder Armor') || {};
-    return { pull: p.pull, label: p.label, lim: sunderLimit(p.pull), dur: p.grp ? p.dur : (p.act ?? p.dur), inact: p.act === 0, first: r.first ?? null, five: r.five ?? null, full: r.full ?? null, main: (r.by && r.by[0]) ? r.by[0][0] : '', by: r.by || [] }; });
+  const sp = bp.filter(p => S.pull === NIGHT || (S.pull === KILLS && p.kill) || (S.pull === WIPES && !p.kill) || p.pull === S.pull).flatMap(p => p.parts ? p.parts.filter(x => x.focus).map(x => [p, x]) : [[p, null]]).map(([p, part]) => { const r = (part ? part.debuffs.find(x => x.debuff === 'Sunder Armor') : S.D.debuffs.find(x => x.pull === p.pull && x.debuff === 'Sunder Armor')) || {};
+    return { pull: p.pull, label: p.label + (part ? ' · ' + part.boss : ''), lim: sunderLimit(p.pull), dur: p.grp ? p.dur : (p.act ?? p.dur), inact: p.act === 0, first: r.first ?? null, five: r.five ?? null, full: r.full ?? null, main: (r.by && r.by[0]) ? r.by[0][0] : '', by: r.by || [] }; });
   const fc = (v, lim) => v == null ? 'bad' : v > lim + 10 ? 'bad' : v > lim ? 'warn' : 'ok';
   $('t_sunder').innerHTML = head('sun', [['Pull', 'pull'], ['Dauer', 'dur', 1], ['Erster Sunder (s)', 'first', 1], ['5 Stacks nach (s)', 'five', 1], ['Ziel (s)', 'lim', 1], ['Uptime mit 5 Stacks', 'full', 1], ['Haupt-Sunderer', 'main']]) + '<tbody>' +
     sorted('sun', sp, (x, y) => +x.pull - +y.pull).map(r => { const tot = r.by.reduce((s, x) => s + x[1], 0) || 1;
       return `<tr title="${esc(r.by.map(([p, c]) => `${p}: ${c}×`).join('\n'))}"><td>${esc(r.label)}</td><td class="n muted">${mmss(r.dur)}</td><td class="n">${r.inact ? '<span class="muted">nie angreifbar</span>' : r.first != null ? fmt(r.first) : '<span class="bad">nie</span>'}</td>` +
         `<td class="n ${r.inact ? 'muted' : fc(r.five, r.lim)}">${r.inact ? '—' : r.five != null ? fmt(r.five) : 'nie'}</td><td class="n muted" data-tip="${esc('15 s bei einem Warrior, je weiterem Warrior 1,5 s weniger, mindestens 9 s')}">${fmt(r.lim)}</td><td class="n ${r.full == null ? 'muted' : r.full < 50 ? 'bad' : r.full < 80 ? 'warn' : 'ok'}">${r.full != null ? r.full + ' %' : '—'}</td>` +
         `<td>${r.main ? `<span style="color:${clsOf(r.main) || 'inherit'}">${esc(r.main)}</span> <span class="muted">${Math.round(100 * r.by[0][1] / tot)} %</span>` : ''}</td></tr>`; }).join('') + '</tbody>';
-  $('t_debuffboss').innerHTML = '<thead><tr><th>Debuff</th>' + bosses.map(b => `<th class="n${b.boss === sel ? ' selc' : ''}" title="${esc(b.boss + ': ' + b.ids.length + ' Pulls, ' + b.kill + ' Kill, Kampfzeit ' + mmss(b.dur))}">${esc(b.boss)}<br><span class="muted small">${mmss(b.dur)}${b.act === 'grp' ? ' Boss-Zeit' : b.act ? ' angreifbar' : ''} · ${b.ids.length} Pull${b.ids.length > 1 ? 's' : ''}</span></th>`).join('') + '</tr></thead><tbody>' +
-    names.map(n => `<tr><td>${dbLink(n)}</td>${bosses.map(b => cell(n, b)).join('')}</tr>`).join('') + '</tbody>';
+  $('t_debuffboss').innerHTML = '<thead><tr><th>Debuff</th>' + cols.map(b => `<th class="n${b.boss === sel ? ' selc' : ''}${b.dim ? ' dim' : ''}" title="${esc((b.part ? b.part + ' (' + b.boss + '), ' + b.share + ' % des Schadens auf den Council' + (b.dim ? ', kaum angegriffen und deshalb ausgegraut' : '') : b.boss) + ': ' + b.ids.length + ' Pulls, ' + b.kill + ' Kill, Kampfzeit ' + mmss(b.dur))}">${esc(b.part || b.boss)}<br>${b.part ? `<span class="muted small">${esc(b.boss)} · ${b.share} % Schaden</span><br>` : ''}<span class="muted small">${mmss(b.dur)}${b.act === 'grp' ? ' Boss-Zeit' : b.act ? ' angreifbar' : ''} · ${b.ids.length} Pull${b.ids.length > 1 ? 's' : ''}</span></th>`).join('') + '</tr></thead><tbody>' +
+    names.map(n => `<tr><td>${dbLink(n)}</td>${cols.map(b => cell(n, b)).join('')}</tr>`).join('') + '</tbody>';
   // buffs: whole night, main buffer, per boss
   const B = S.D.buffs || [], bn = [...new Set(B.map(r => r.buff))];
   const bcell = (n, b) => { const l = B.filter(r => r.buff === n && b.ids.includes(r.pull)); if (!l.length) return '<td class="n muted">—</td>';
@@ -728,7 +732,7 @@ DRAW.debuffs = () => {
   const rows = sorted('db', S.D.debuffs.filter(r => inPull(r) && !HIDE_DEBUFF.has(r.debuff)).map(r => ({ ...r, main: (r.by && r.by[0]) ? r.by[0][0] : '' })), (x, y) => y.up - x.up);
   $('t_debuffs').innerHTML = head('db', [['Debuff', 'debuff'], ['Uptime', 'up', 1], ['5 Stacks', 'full', 1], ['Erstes Mal (s)', 'first', 1], ['Haupt-Debuffer', 'main'], ['Weitere', null]]) + '<tbody>' +
     rows.map(r => { const by = r.by || [], tot = by.reduce((s, x) => s + x[1], 0) || 1, tip = by.map(([p, c]) => `${p}: ${c}× (${Math.round(100 * c / tot)} %)`).join('\n');
-      return `<tr title="${esc(tip ? 'Aufgetragen von:\n' + tip : '')}"><td>${dbLink(r.debuff)}</td><td class="n ${r.up < 50 ? 'bad' : r.up < 80 ? 'warn' : 'ok'}">${r.up} %</td><td class="n">${r.full != null ? r.full + ' %' : ''}</td><td class="n">${r.first != null ? fmt(r.first) : ''}</td>` +
+      return `<tr title="${esc(tip ? 'Aufgetragen von:\n' + tip : '')}"><td>${dbLink(r.debuff)}</td><td class="n ${r.up < 50 ? 'bad' : r.up < 80 ? 'warn' : 'ok'}">${r.up} %${r.on ? `<br><span class="muted small">${esc(r.on)}</span>` : ''}</td><td class="n">${r.full != null ? r.full + ' %' : ''}</td><td class="n">${r.first != null ? fmt(r.first) : ''}</td>` +
         `<td>${by[0] ? `<span style="color:${clsOf(by[0][0]) || 'inherit'}">${esc(by[0][0])}</span> <span class="muted">${Math.round(100 * by[0][1] / tot)} %</span>` : '<span class="muted">—</span>'}</td>` +
         `<td class="muted">${by.slice(1).filter(([, c]) => 100 * c / tot >= 1).slice(0, 3).map(([p, c]) => `<span style="color:${clsOf(p) || 'inherit'}">${esc(p)}</span> ${Math.round(100 * c / tot)} %`).join(', ')}</td></tr>`; }).join('') + '</tbody>';
 };
@@ -1227,7 +1231,7 @@ async function submitRaid() {
   finally { b.disabled = false; b.textContent = 'Für die Gilde einreichen'; }
 }
 $('submitbtn').onclick = submitRaid;
-function offiBar() { $('offibar').hidden = !O.data; const b = $('offiview'); if (b) { b.textContent = S.offiOff ? 'Offi-Ansicht: aus' : 'Offi-Ansicht: an'; b.classList.toggle('off', !!S.offiOff); } }
+function offiBar() { $('offibar').hidden = !O.data; $('loginbtn').hidden = !!O.data; const b = $('offiview'); if (b) { b.textContent = S.offiOff ? 'Offi-Ansicht: aus' : 'Offi-Ansicht: an'; b.classList.toggle('off', !!S.offiOff); } }
 function hideMarks() {
   document.body.classList.toggle('offi', isOffi()); offiBar(); if (isOffi()) return;
   for (const m of document.querySelectorAll('#app .flag, #app .ex')) {
@@ -1237,27 +1241,15 @@ function hideMarks() {
     host.dataset.tip = cur && cur.includes(t) ? cur : cur ? cur + '\n' + t : t; }
 }
 new MutationObserver(() => { if (!isOffi() && document.querySelector('#app .flag, #app .ex')) hideMarks(); }).observe(document.body, { childList: true, subtree: true });
-async function offiOpen(pw) {
-  await offiDecrypt(pw);
-  $('start').hidden = true; $('app').hidden = true; $('offi').hidden = false; offiDraw();
-}
-async function offiDecrypt(pw) {
-  const f = await fetchJson('offi/trends.enc.json?x=' + Date.now());
-  const u = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0)), sub = crypto.subtle;
-  const base = await sub.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
-  const key = await sub.deriveKey({ name: 'PBKDF2', salt: u(f.salt), iterations: f.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
-  const plain = await sub.decrypt({ name: 'AES-GCM', iv: u(f.iv) }, key, u(f.data));
-  O.data = JSON.parse(new TextDecoder().decode(plain));
-  try { sessionStorage.setItem('rb-offi', pw); } catch (e) {}
-  hideMarks();
-}
 $('offigo').onclick = () => { $('start').hidden = true; $('app').hidden = true; $('offi').hidden = false; offiDraw(); };
 $('offiout').onclick = () => { $('offilock').click(); };
 $('offiview').onclick = () => { S.offiOff = !S.offiOff; try { sessionStorage.setItem('rb-offioff', S.offiOff ? '1' : ''); } catch (e) {} offiBar(); if (S.D && !$('app').hidden) draw(); };
 try { S.offiOff = sessionStorage.getItem('rb-offioff') === '1'; } catch (e) {}
-// officers who unlocked the Offi-Ecke in this browser tab also see the remarks columns
-(() => { let pw = null; try { pw = sessionStorage.getItem('rb-offi'); } catch (e) {}
-  if (pw) offiDecrypt(pw).then(() => { if (S.D && !$('app').hidden) draw(); }).catch(() => { try { sessionStorage.removeItem('rb-offi'); } catch (e) {} }); })();
+// login and logout (login.js): stay on the current page and show or hide the officer parts
+rbLogin.onChange((d) => { const inOffi = !$('offi').hidden; O.data = d; if (!d) { O.extra = null; if (inOffi) { $('offi').hidden = true; $('start').hidden = false; } }
+  hideMarks(); if (S.D && !$('app').hidden) draw(); });
+$('loginbtn').onclick = () => rbLogin.open();
+rbLogin.resume().then(() => { if (location.hash === '#offi') { history.replaceState(null, '', location.pathname); if (O.data) $('offigo').click(); else rbLogin.open(); } });
 async function offiExtra() {
   if (O.extra || O.busy) return; O.busy = true; $('offirep').innerHTML = '<p class="muted">Wird ausgewertet …</p>'; $('offiboss').innerHTML = '';
   const keep = { D: S.D, gear: S.gear, elixFl: S.elixFl, playFl: S.playFl, pull: S.pull };
@@ -1323,10 +1315,8 @@ function offiDraw() {
     rows.map(r => `<tr><td style="color:${CLS[r.p.cls] || 'inherit'}">${esc(r.n)}</td><td class="muted">${esc(r.p.spec || '')}</td>` + r.vs.map(v => `<td class="n ${cls(v)}">${f(v)}</td>`).join('') +
       `<td class="n"><b class="${cls(r.avg)}">${f(r.avg)}</b></td><td class="n ${r.tr == null || r.tr === 0 ? 'muted' : (r.tr * dir > 0 ? 'ok' : 'bad')}">${r.tr == null ? '—' : (r.tr > 0 ? '▲ +' : '▼ ') + fmt(r.tr) + (unit ? ' ' + unit : '')}</td></tr>`).join('') + '</tbody>';
 }
-$('offiform').onsubmit = (e) => { e.preventDefault(); $('offierr').textContent = '';
-  offiOpen($('offipw').value).catch((err) => { $('offierr').textContent = err && err.name === 'OperationError' ? 'Falsches Passwort.' : 'Die Offi-Daten gibt es noch nicht oder sie konnten nicht geladen werden.'; }); };
 $('offiback').onclick = () => { $('offi').hidden = true; $('start').hidden = false; };
-$('offilock').onclick = () => { try { sessionStorage.removeItem('rb-offi'); } catch (e) {} const wasApp = !$('app').hidden; O.data = null; $('offipw').value = ''; $('offi').hidden = true; if (!wasApp) $('start').hidden = false; $('offibar').hidden = true; document.body.classList.remove('offi'); if (S.D && wasApp) draw(); };
+$('offilock').onclick = () => rbLogin.logout();
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-om],[data-os]'); if (!b || !O.data) return;
   if (b.dataset.om) { O.m = b.dataset.om; O.sort = null; O.dir = null; }
   else { const k = b.dataset.os; O.dir = O.sort === k ? (O.dir === 'asc' ? 'desc' : 'asc') : (k === 'n' ? 'asc' : 'desc'); O.sort = k; }

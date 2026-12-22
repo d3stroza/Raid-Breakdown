@@ -397,6 +397,24 @@ const TAUNTS = { 'Taunt': 8, 'Growl': 8, 'Judgement': 10, 'Swift Judgement': 60 
 const BOSS_ACTIVE = { 'Elder Minderel': 'Thorns Aura' };
 // Time-Lost Battalion: Vaelorian, Basaltus and Astraea each come twice; debuffs count only while the boss is there
 const BOSS_GROUP = { 'Time-Lost Battalion': ['Vaelorian', 'Basaltus', 'Astraea'], 'Sylvestris and Stormwraith': ['Sylvestris Dusksong', 'Stormwraith'] };
+// councils: several bosses that share one health pool and are all there for the whole fight. Each one gets its own debuff uptimes (pull.parts).
+// focus = took at least 10 % of the damage done to the council; the others are shown greyed out and don't count anywhere
+const COUNCIL = { 'Council of Thorns': ['Elder Sendariel', 'Mave Whisperwind', 'Baelin Ashleaf', 'Lady Starsong'] };
+const COUNCIL_FOCUS = 0.1;
+function councilParts(s) {
+  const l = COUNCIL[s.name].map(n => { const ids = [...s.npcNames].filter(([, x]) => x === n).map(([g]) => g); if (!ids.length) return null;
+    return { boss: n, dmg: ids.reduce((a, g) => a + (s.npcTaken.get(g) || 0), 0), debuffs: uptimeW(s.debuffs, new Map(ids.slice(0, 1).map(g => [g, [[s.start, s.end]]])), s.start) }; }).filter(Boolean);
+  const tot = l.reduce((a, x) => a + x.dmg, 0) || 1; for (const x of l) { x.share = Math.round(100 * x.dmg / tot); x.focus = x.dmg / tot >= COUNCIL_FOCUS; }
+  return l.sort((a, b) => b.dmg - a.dmg);
+}
+// one value per debuff for the whole council: the focused boss where it was up the longest (Hunter's Mark, judgements and curses can't be on all of them at once),
+// credit goes to everyone who put it on a focused boss
+function councilBest(parts) {
+  const res = {}; for (const x of parts) if (x.focus) for (const [n, v] of Object.entries(x.debuffs)) {
+    const o = res[n], by = { ...(o ? o.by : {}) }; for (const [g, c] of Object.entries(v.by)) by[g] = (by[g] || 0) + c;
+    res[n] = { ...(!o || v.up > o.up ? v : o), by, on: !o || v.up > o.up ? x.boss : o.on }; }
+  return res;
+}
 function presence(times, end) {
   const w = []; for (const x of times) { const l = w[w.length - 1]; if (l && x - l[1] <= 8) l[1] = x; else w.push([x, x]); }
   return w.filter(([a, b]) => b - a >= 3).map(([a, b]) => [a, Math.min(b + 1, end)]);
@@ -502,6 +520,7 @@ function build(A) {
         const act = [...wins.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0);
         const sum = (m) => [...m.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0); const tw = new Map(); for (const [g, ts] of s.tankSw) { const w = presence(ts, s.end).map(([a, b]) => [Math.max(a - 2, s.start), b]); if (w.length) tw.set(g, w); }
         return { tankTime: sum(tw), debuffs: wins.size ? uptimeW(s.debuffs, wins, s.start, tw) : {}, actDur: Math.round(act * 10) / 10, boss: s.name }; })() : {}),
+      ...(COUNCIL[s.name] ? (() => { const parts = councilParts(s); return parts.length ? { parts, debuffs: councilBest(parts), boss: s.name } : {}; })() : {}),
       deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), kicks: s.kicks, kickCasts: s.kickCasts, mana: s.mana, active: s.active, manaEv: s.manaEv, npcHp: s.npcHp, gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, avHits: s.avHits, tal: s.tal, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
   }
   // specs
@@ -521,11 +540,14 @@ function rowsOut(A, pulls) {
   const out = { buffs: [], pulls: [], perf: [], deaths: [], deathhits: [], taken: [], avhits: [], tank: [], debuffs: [], events: [], cc: [], flags: [] };
   const NIGHT = 'night';
   // lowest boss HP of a wipe: the encounter's boss(es) by name (several bosses: average), else the enemy with the most HP
-  const bossLow = (p) => { if (p.kind !== 'boss' || p.kill || !p.npcHp || !p.npcHp.size) return null; const enc = p.label.replace(/ #\d+.*$/, ''), names = BOSS_GROUP[enc] || [enc];
+  const bossLow = (p) => { if (p.kind !== 'boss' || p.kill || !p.npcHp || !p.npcHp.size) return null; const enc = p.label.replace(/ #\d+.*$/, ''), names = BOSS_GROUP[enc] || COUNCIL[enc] || [enc];
     const ok = [...p.npcHp.values()].filter(o => o.max < 2147483647); if (!ok.length) return null; let l = ok.filter(o => names.includes(o.n)); if (!l.length) l = [ok.sort((a, b) => b.max - a.max)[0]];
     const by = new Map(); for (const o of l) by.set(o.n, Math.min(by.get(o.n) ?? 1, o.min)); const v = [...by.values()], r = 100 * v.reduce((a, x) => a + x, 0) / v.length; return r < 10 ? Math.round(r * 10) / 10 : Math.round(r); };
+  const dbRow = (n, v) => ({ debuff: n, up: v.up, full: v.full ?? null, first: v.first, five: v.five ?? null, ...(v.on ? { on: v.on } : {}),
+    by: Object.entries(v.by || {}).filter(([g]) => P.has(g)).map(([g, c]) => [nm(g), c]).sort((a, b) => b[1] - a[1]) });
   for (const p of pulls) { const lo = bossLow(p); out.pulls.push({ pull: String(p.id), label: p.label + (p.kind === 'trash' ? '' : (p.kill ? ' – Kill' : ' – Wipe' + (lo != null ? ` (${String(lo).replace('.', ',')} %)` : ''))), bossHp: lo, kind: p.kind, kill: p.kill,
-    start: p.start, dur: p.dur, boss: p.boss || '', deaths: p.deaths.length, zone: p.zone, act: p.actDur ?? null, grp: !!BOSS_GROUP[p.boss], tt: p.tankTime != null ? Math.round(p.tankTime) : null, npcs: p.npcs ? [...p.npcs] : [] }); }
+    start: p.start, dur: p.dur, boss: p.boss || '', deaths: p.deaths.length, zone: p.zone, act: p.actDur ?? null, grp: !!BOSS_GROUP[p.boss], tt: p.tankTime != null ? Math.round(p.tankTime) : null, npcs: p.npcs ? [...p.npcs] : [],
+    ...(p.parts ? { parts: p.parts.map(x => ({ boss: x.boss, share: x.share, focus: x.focus, debuffs: Object.entries(x.debuffs).map(([n, v]) => dbRow(n, v)) })) } : {}) }); }
   const bossPulls = pulls.filter(p => p.kind === 'boss');
   out.pulls.unshift({ pull: NIGHT, label: 'Ganzer Abend – alle Boss-Pulls', kind: 'night', kill: null, start: pulls[0] ? pulls[0].start : '',
     dur: Math.round(bossPulls.reduce((a, p) => a + p.dur, 0) * 10) / 10, boss: '', deaths: bossPulls.reduce((a, p) => a + p.deaths.length, 0) });
@@ -578,8 +600,7 @@ function rowsOut(A, pulls) {
         dmg10: tot10, pct: Math.round(100 * d.t / p.dur), kill: p.kill, order: di + 1,
         top10: tot10 ? [...byab].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => k + ' ' + Math.round(100 * v / tot10) + '%').join(', ') : '' });
     }
-    for (const [n, v] of Object.entries(p.debuffs)) out.debuffs.push({ pull: pid, debuff: n, up: v.up, full: v.full ?? null, first: v.first, five: v.five ?? null,
-      by: Object.entries(v.by || {}).filter(([g]) => P.has(g)).map(([g, c]) => [nm(g), c]).sort((a, b) => b[1] - a[1]) });
+    for (const [n, v] of Object.entries(p.debuffs)) out.debuffs.push({ pull: pid, ...dbRow(n, v) });
     // late kicks: other interrupts on the same target after a successful one, while the interrupted cast would still have been running
     // cast time from data/casttimes.json (Wowhead Forever), else from finished casts in this log, else 1 s
     // rowsOut runs once per selection (night, kills, wipes, trash) on the same pulls: start the late list fresh each time

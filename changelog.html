@@ -17,8 +17,18 @@
 <div class="rb cl">
   <header>
     <h1>Raid Breakdown <span class="muted">· Changelog</span></h1>
-    <a class="ver" href="./">← Zur Auswertung</a>
+    <span class="hdr-r"><button class="ver" id="loginbtn" title="Login für Offis">Login</button><span id="offibar" hidden><a class="ver" href="./#offi" title="Zur Offi-Ecke">Offi-Ecke</a> <button class="ver" id="offiout" title="Abmelden">Abmelden</button></span> <a class="ver" href="./">← Zur Auswertung</a></span>
   </header>
+
+  <section class="card">
+    <h2>Update vom 22.12.</h2>
+    <div class="date">22.12.2026</div>
+    <ul>
+      <li>Debuffs: Council of Thorns zeigt jetzt alle vier Bosse einzeln (Baelin Ashleaf, Elder Sendariel, Mave Whisperwind, Lady Starsong). Wer kaum angegriffen wurde, ist ausgegraut und zählt nicht mit. Vorher war nur Baelin Ashleaf zu sehen.</li>
+      <li>Sunder Armor: beim Council of Thorns eine Zeile pro angegriffenem Boss.</li>
+      <li>Login für Offis: Knopf oben rechts auf jeder Seite. Nach dem Anmelden bleibst du auf der Seite, auf der du gerade bist.</li>
+    </ul>
+  </section>
 
   <section class="card">
     <h2>Beta 2.1</h2>
@@ -207,5 +217,11 @@
     </ul>
   </section>
 </div>
+<script src="login.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  rbLogin.onChange((d) => { $('offibar').hidden = !d; $('loginbtn').hidden = !!d; });
+  $('loginbtn').onclick = () => rbLogin.open(); $('offiout').onclick = () => rbLogin.logout(); rbLogin.resume();
+</script>
 </body>
 </html>
