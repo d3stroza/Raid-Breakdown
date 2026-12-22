@@ -581,7 +581,7 @@ DRAW.deaths = () => {
   for (const r of rows) { const k = r.pull + '|' + r.player + '|' + r.t, open = S.open.has(k) || (S.dp && rows.length <= 6);
     html += prow(r.player, 'click', `data-death="${esc(k)}" tabindex="0" aria-expanded="${open}"`) + `<td class="n">${fmt(r.t)}</td><td class="n ${r.kill ? 'bad' : r.pct < 80 ? 'warn' : 'muted'}">${r.pct} %</td><td>${esc(r.player)}</td><td>${abLink(r.killer)}${(() => { const hs = S.D.deathhits.filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t); const tot = hs.reduce((a, h) => a + h.amount, 0);
       const share = tot ? Math.round(100 * hs.filter(h => isAvoid(r.player, h.ability)).reduce((a, h) => a + h.amount, 0) / tot) : 0;
-      return isAvoid(r.player, r.killer) ? ex('bad', `Letzter Treffer war vermeidbar. ${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : share >= 50 ? ex('sub', `${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : ''; })()}</td><td class="muted">${esc(r.source)}</td><td class="n">${fmt(r.dmg10)}</td><td class="muted">${esc(r.top10)}</td><td class="muted">${esc(pullLabel(r.pull))}</td></tr>`;
+      return (isAvoid(r.player, r.killer) ? ex('bad', `Letzter Treffer war vermeidbar. ${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : share > 0 ? ex('sub', `${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : '') + (share > 0 ? `<span class="offionly muted small"> ${share} %</span>` : ''); })()}</td><td class="muted">${esc(r.source)}</td><td class="n">${fmt(r.dmg10)}</td><td class="muted">${esc(r.top10)}</td><td class="muted">${esc(pullLabel(r.pull))}</td></tr>`;
     if (open) { const hits = S.D.deathhits.filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t); const mx = Math.max(1, ...hits.map(h => h.amount));
       html += `<tr class="detail"><td colspan="8">${deathRecap(r, hits)}</td></tr>`; } }
   $('t_deaths').innerHTML = html + (rows.length ? '' : `<tr><td class="muted" colspan="8">${S.dp ? esc(S.dp) + ' ist hier nicht gestorben.' : 'Keine Tode.'}</td></tr>`) + '</tbody>';
@@ -920,7 +920,9 @@ const STATKEY = { str: 'Strength', agi: 'Agility', sta: 'Stamina', int: 'Intelle
 const STATNAME = { str: 'Strength', agi: 'Agility', sta: 'Stamina', int: 'Intellect', spi: 'Spirit', def: 'Defense', armor: 'Armor', heal: 'Healing', spell: 'Spell Damage', crit: '% Crit', scrit: '% Spell Crit', haste: '% Haste',
   dodge: '% Dodge', block: '% Block', dmg: 'Weapon Damage', fire: 'Fire Damage', frost: 'Frost Damage', shadow: 'Shadow Damage', nature: 'Nature Damage', arcane: 'Arcane Damage', holy: 'Holy Damage', mp5: 'MP5', threat: '% Threat' };
 const SPIKES = { 1704: 'Thorium Shield Spike', 43: 'Iron Shield Spike', 463: 'Mithril Shield Spike' };
-const KITS = { 8719: 'Armor Kit (neu, ID 8719)', 8737: 'Armor Kit (neu, ID 8737)', 8491: 'vermutlich Armor Kit (ID 8491)', 8492: 'vermutlich Armor Kit (ID 8492)' };
+const KITS = { 8719: 'Armor Kit (neu, ID 8719)', 8737: 'Armor Kit (neu, ID 8737)', 8491: 'vermutlich Armor Kit (ID 8491)', 8492: 'Mystic Rugged Armor Kit' };
+// armor kits that count as an enchant: only used where a spec's list below names them
+const KIT_ENCH = { kit8492: { enchant: 8492, class: 4, inv: 1 << 5 | 1 << 20 | 1 << 7 | 1 << 8 | 1 << 10, sub: 0, stats: { spell: 6, armor: 40 }, special: 'kit', name: 'Mystic Rugged Armor Kit', item: 252487 } };
 const ARCANA = { 2543: 'Arcanum of Rapidity (+1% Haste)', 2544: 'Arcanum of Focus (+8 Spell Damage/Healing)', 2545: 'Arcanum of Protection (+1% Dodge)', 1503: 'Lesser Arcanum of Constitution (+150 HP)',
   1504: 'Lesser Arcanum of Tenacity (+125 Armor)', 1505: 'Lesser Arcanum of Resilience (+20 Fire Resistance)', 1506: 'Lesser Arcanum of Voracity (+8 Strength)', 1507: 'Lesser Arcanum of Voracity (+8 Stamina)',
   1508: 'Lesser Arcanum of Voracity (+8 Agility)', 1509: 'Lesser Arcanum of Voracity (+8 Intellect)', 1510: 'Lesser Arcanum of Voracity (+8 Spirit)', 1483: 'Lesser Arcanum of Rumination (+150 Mana)' };
@@ -930,8 +932,13 @@ const HEAD = { Tank: ['Arcanum of Protection', 18334, '+1% Dodge', [[1, 'Pristin
 const CASTER_SPECS = new Set(['PALADIN Holy Shock', 'SHAMAN Elemental', 'SHAMAN Restoration', 'DRUID Balance', 'DRUID Restoration', 'PALADIN Holy']);
 const FORCE = { '14 PALADIN Protection': 1219587, '14 WARRIOR Protection': 1219587, '16 PALADIN Protection': 1219581, '16 WARRIOR Protection': 1219581, '16': 1220623 };
 // enchants per spec where the stat weights alone pick the wrong one: tiers from best to worst (names as in the recipe), same tier = equally good.
-// Sources: Wowhead Forever enchant guides (Retribution incl. Shockadin, Feral DPS), guild feedback for Feral weapons.
+// Sources: Wowhead Forever enchant guides (Retribution incl. Shockadin, Feral DPS, Balance, Enhancement), guild feedback for Feral weapons.
 const ENCH_PREF = {
+  'DRUID Balance': { 15: [['Enchant 2H Weapon - Spellblasting', 'Enchant Weapon - Revelation'], ['Enchant 2H Weapon - Mighty Spell Power', 'Enchant Weapon - Spell Power']],
+    1: [['Enchant Necklace - Spell Power']], 4: [['Mystic Rugged Armor Kit'], ['Enchant Chest - Major Intellect', 'Enchant Chest - Greater Stats', 'Enchant Chest - Superior Intellect']], 7: [['Mystic Rugged Armor Kit']],
+    8: [['Enchant Bracer - Greater Spellpower']], 9: [['Enchant Gloves - Arcane Power'], ['Enchant Gloves - Natural Power'], ['Mystic Rugged Armor Kit']] },
+  'SHAMAN Enhancement': { 15: [['Enchant Weapon - Crusader', 'Enchant 2H Weapon - Spellblasting']], 1: [['Enchant Necklace - Strength']], 14: [['Enchant Cloak - Agility']], 4: [['Enchant Chest - Greater Stats']],
+    7: [['Enchant Boots - Greater Agility']], 8: [['Enchant Bracer - Superior Strength', 'Enchant Bracer - Greater Spellpower']], 9: [['Enchant Gloves - Superior Strength']] },
   'DRUID Feral': { 15: [['Enchant 2H Weapon - Superior Impact', 'Enchant Weapon - Crusader'], ['Enchant 2H Weapon - Agility', 'Enchant Weapon - Agility']],
     1: [['Enchant Necklace - Agility'], ['Enchant Necklace - Strength']], 8: [['Enchant Bracer - Superior Agility'], ['Enchant Bracer - Greater Agility']], 9: [['Enchant Gloves - Greater Agility'], ['Enchant Gloves - Agility']] },
   'PALADIN Retribution': { 15: [['Enchant Weapon - Crusader', 'Enchant 2H Weapon - Spellblasting'], ['Iron Counterweight']],
@@ -995,7 +1002,8 @@ function gearStats(tt) {
   void m; return o;
 }
 async function buildGear() {
-  const E = S.data.ench, ENCH = E.ench, RN = E.recipeNames, PRICE = E.price, REAG = E.reag, pawn = S.data.pawn;
+  const E = S.data.ench, ENCH = { ...E.ench, ...KIT_ENCH }, RN = { ...E.recipeNames }, PRICE = E.price, REAG = { ...E.reag }, pawn = S.data.pawn;
+  for (const [k, e] of Object.entries(KIT_ENCH)) { RN[k] = e.name; REAG[k] = [e.item, 1]; }
   const byEnch = new Map(); for (const [sid, e] of Object.entries(ENCH)) { const l = byEnch.get(e.enchant) || []; l.push(sid); byEnch.set(e.enchant, l); }
   const night = new Map(S.D.perf.filter(r => r.pull === NIGHT).map(r => [r.player, r]));
   const players = S.D.playersRaw, nBoss = S.D.pulls.filter(r => r.kind === 'boss').length;
@@ -1015,7 +1023,7 @@ async function buildGear() {
     if (!e.inv) return cls === 4 && sub != null && !!((e.sub >> sub) & 1);
     if (e.sub && cls === 4 && sub != null && !((e.sub >> sub) & 1)) return false; return true; };
   const costOf = (sid) => { const r = REAG[sid] || []; let t = 0; for (let k = 0; k + 1 < r.length; k += 2) t += (PRICE[r[k]] || 0) * r[k + 1]; return t; };
-  const rname = (eid, idx, sid) => { for (const x of byEnch.get(eid) || []) { const n = RN[x] || ''; if ((SLOTWORD[idx] || []).some(w => n.startsWith('Enchant ' + w + ' -'))) return n; } return 'Enchant ' + ((SLOTWORD[idx] || ['Item'])[0]) + ' - ' + ((RN[sid] || 'Enchant').split(' - ').pop()); };
+  const rname = (eid, idx, sid) => { if (ENCH[sid] && ENCH[sid].special === 'kit') return RN[sid]; for (const x of byEnch.get(eid) || []) { const n = RN[x] || ''; if ((SLOTWORD[idx] || []).some(w => n.startsWith('Enchant ' + w + ' -'))) return n; } return 'Enchant ' + ((SLOTWORD[idx] || ['Item'])[0]) + ' - ' + ((RN[sid] || 'Enchant').split(' - ').pop()); };
   const gp = (i) => (PRICE[i] || 0) / 10000;
   const headCost = (arc, lib, mats, fee) => { const parts = [[1, arc.replace(/^(Lesser )?Arcanum/, 'Libram'), lib], ...mats]; const buy = parts.filter(p => gp(p[2])), nob = parts.filter(p => !gp(p[2]));
     const tot = buy.reduce((s, p) => s + p[0] * gp(p[2]), 0) + (fee || 0);
@@ -1037,7 +1045,7 @@ async function buildGear() {
         const curtext = cur ? rname(eid, idx, all[0]) : (SPIKES[eid] || KITS[eid] || ARCANA[eid] || (eid ? `unbekanntes Enchant (ID ${eid})` : ''));
         const row = { player: pl.name, slot: SLOTNAME[idx], idx, item: it.name || 'Item ' + iid, iid, q: it.q, enchant: ARCANA[eid] || curtext, worn: n, swap: !main, missing: false, enchanter: false, best: '', beststats: '', bestgold: null, note: '', extra: '', nobuy: '' };
         if (main) { const st = it.st || {}; for (const k in tot) tot[k] += st[k] || 0;
-          if (cur && cur.stats) { const es = cur.stats; tot.sp += es.spell || 0; tot.heal += (es.heal || 0) + (es.spell || 0); tot.crit += es.crit || 0; tot.scrit += es.scrit || 0; } if (eid === 2544) { tot.sp += 8; tot.heal += 8; } }
+          if (cur && cur.stats) { const es = cur.stats; tot.sp += es.spell || 0; tot.heal += es.heal || es.spell || 0; /* healing enchants state the full amount, spell damage is not on top */ tot.crit += es.crit || 0; tot.scrit += es.scrit || 0; } if (eid === 2544) { tot.sp += 8; tot.heal += 8; } }
         if (!main || [10, 11, 12, 13, 17, 5, 6, 2].includes(idx) || (idx === 16 && ![13, 14, 22, 23].includes(it.inv))) { slots.push(row); return; }
         row.enchanter = true; row.missing = !eid;
         if (idx === 0) {
@@ -1047,7 +1055,7 @@ async function buildGear() {
           if (!eid) { headTxt = st + ' (Head)'; missGold += c.tot; miss.push('Head'); extra = true; }
           slots.push(row); return;
         }
-        if (idx === 7) { const c = costOf('13890');
+        if (idx === 7 && (r.role === 'Tank' || !(ENCH_PREF[r.cls + ' ' + r.spec] || {})[7])) { const c = costOf('13890');
           Object.assign(row, { best: 'Enchant Boots - Minor Speed', beststats: '+8% Laufgeschwindigkeit', bestgold: c ? Math.round(c / 1000) / 10 : null });
           if (!eid) { missGold += c / 10000; miss.push('Feet'); } slots.push(row); return; }
         if (idx === 14 && caster && !(ENCH_PREF[r.cls + ' ' + r.spec] || {})[14]) { Object.assign(row, { enchanter: false, missing: false, best: 'kein relevantes Enchant für Caster' }); slots.push(row); return; }
@@ -1055,7 +1063,7 @@ async function buildGear() {
         const forced = FORCE[`${idx} ${r.cls} ${r.spec}`] || FORCE[String(idx)];
         if (forced && ENCH[forced] && fits(ENCH[forced], it)) { best = String(forced); bv = 1e9; }
         const pref = r.role === 'Tank' && idx !== 15 ? null : (ENCH_PREF[r.cls + ' ' + r.spec] || {})[idx], tierOf = (sids) => pref ? pref.findIndex(t => sids.some(x => t.includes(RN[x]))) : -1;
-        if (pref && !bv) for (const t of pref) { const c = Object.keys(ENCH).filter(x => t.includes(RN[x]) && fits(ENCH[x], it)).sort((a, b) => t.indexOf(RN[a]) - t.indexOf(RN[b])); if (c.length) { best = c[0]; bv = 1e9; break; } }
+        if (pref && !bv) for (const t of pref) { const c = Object.keys(ENCH).filter(x => t.includes(RN[x]) && fits(ENCH[x], it)).sort((a, b) => t.indexOf(RN[a]) - t.indexOf(RN[b])); if (c.length) { best = c.find(x => all.includes(x)) || c[0]; bv = 1e9; break; } }
         if (!bv) for (const [sid, e] of Object.entries(ENCH)) { if (e.special || !Object.keys(e.stats || {}).length || !fits(e, it)) continue; const v = prof ? value(prof, e.stats, two) : Object.values(e.stats).reduce((a, b) => a + b, 0); if (v > bv) { best = sid; bv = v; } }
         if (best) { const e = ENCH[best], c = costOf(best);
           Object.assign(row, { best: rname(e.enchant, idx, best), beststats: stext(e.stats), bestgold: c ? Math.round(c / 1000) / 10 : null });
@@ -1064,7 +1072,7 @@ async function buildGear() {
             if (ct !== bt && !UTIL.test(curtext)) { row.note = `${SLOTNAME[idx]}: ${curtext} statt ${row.best}` + (ct > bt ? ' (schwächere Alternative)' : ''); gflags.push({ player: pl.name, area: 'gear', item: SLOTNAME[idx], sub: true, text: row.note }); } }
           else if (cur && Object.keys(cur.stats || {}).length && prof) {
             const gain = value(prof, e.stats, two) - value(prof, cur.stats, two);
-            const ok = cur.enchant === e.enchant || PROC.test(curtext) || UTIL.test(curtext) || (idx === 16 && r.spec === 'Protection' && (SPIKES[eid] || 'sta' in cur.stats)) || (r.role === 'Tank' && Object.keys(cur.stats).every(k => TANKSTAT.has(k)));
+            const ok = cur.enchant === e.enchant || cur.special === 'kit' || PROC.test(curtext) || UTIL.test(curtext) || (idx === 16 && r.spec === 'Protection' && (SPIKES[eid] || 'sta' in cur.stats)) || (r.role === 'Tank' && Object.keys(cur.stats).every(k => TANKSTAT.has(k)));
             if (!ok && gain >= 3) { row.note = `${SLOTNAME[idx]}: ${curtext} (${stext(cur.stats)}) statt ${row.best} (${row.beststats})`; gflags.push({ player: pl.name, area: 'gear', item: SLOTNAME[idx], sub: true, text: row.note }); } } }
         else if (!eid) row.missing = false;
         slots.push(row);
@@ -1151,7 +1159,8 @@ function start(st) {
   $('summary').textContent = `${zones || 'Raid'}: ${bp.length} Boss-Pulls, ${bp.filter(r => r.kill).length} Kills, ${bp.filter(r => !r.kill).length} Wipes, ${bp.reduce((a, r) => a + r.deaths, 0)} Tode. Mit Flask auf allen Boss-Pulls: ${nf.filter(r => r.flaskpct === 100).length} von ${nf.length} Spielern.`;
   $('pullsel').innerHTML = S.D.pulls.map(r => `<option value="${r.pull}" class="${r.kind === 'trash' ? 'ptrash' : r.kind === 'night' ? 'pnight' : r.kill ? 'pkill' : 'pwipe'}">${esc((r.kind === 'trash' ? 'Trash: ' : '') + r.label + (r.kind === 'night' ? '' : '  ·  ' + r.start))}</option>`).join('');
   // icons for group parts that did not happen in this log
-  S.D.nameId = S.D.nameId || {}; for (const [n, id] of [['Demoralizing Shout', '11556'], ['Demoralizing Roar', '9898'], ['Faerie Fire', '9907'], ['Curse of Recklessness', '11717']]) if (!S.D.nameId[n]) S.D.nameId[n] = id;
+  S.D.nameId = S.D.nameId || {}; for (const [n, id] of [['Demoralizing Shout', '11556'], ['Demoralizing Roar', '9898'], ['Faerie Fire', '9907'], ['Curse of Recklessness', '11717'], ['Holy Binding', '1328570']]) if (!S.D.nameId[n]) S.D.nameId[n] = id;
+  S.D.nameId.Bloom = '1328622'; // the heal itself; raids saved earlier have no id for it, or the talent's
   $('start').hidden = true; $('app').hidden = false; $('savebar').hidden = !S.own; tab = 'overview'; S.pull = S.D.pulls.some(r => r.pull === KILLS) ? KILLS : NIGHT; S.me = ''; S.gear = null; S.elixFl = null; S.playFl = null;
   if (st) { if (st.tab && DRAW[st.tab]) tab = st.tab; if (st.pull && S.D.pulls.some(r => r.pull === st.pull)) S.pull = st.pull; if (st.p) { S.hl = st.p; S.flash = true; if (tab === 'gear') S.gp = st.p; if (tab === 'healers') S.hp = st.p; if (tab === 'deaths') S.dp = st.p; } }
   $('pullsel').value = S.pull; pullCls(); $('sharebtn').hidden = S.own; S.gearP = buildGear(); draw();

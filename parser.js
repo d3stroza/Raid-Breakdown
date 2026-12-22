@@ -313,6 +313,7 @@ function analyse(text, progress, CONS) {
     } else if (ev === 'SPELL_HEAL' || ev === 'SPELL_PERIODIC_HEAL') {
       const who = isP(src) ? src : owner.get(src);
       if (isP(dst)) { const rh = listOf(s.recentHeal, dst); rh.push([Math.round((t - s.start) * 10) / 10, p[10], (+p[31]) - (+p[33]), who ? (players.get(who) || {}).name || '' : '', +p[33]]); if (rh.length > 60) rh.shift(); }
+      if (!nameId.has(p[10])) nameId.set(p[10], p[9]); // spells that only heal (Bloom) have no cast or damage event
       if (who) { inc(s.heal, who, (+p[31]) - (+p[33]));
         let m = s.healAb.get(who); if (!m) { m = new Map(); s.healAb.set(who, m); } const v = m.get(p[10]) || [0, 0, 0, 0]; v[0] += (+p[31]) - (+p[33]); v[1] += +p[33]; v[3]++; m.set(p[10], v); }
     } else if (ev === 'SPELL_ABSORBED') {
