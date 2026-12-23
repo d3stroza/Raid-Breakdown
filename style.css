@@ -255,3 +255,5 @@ td.talc{white-space:nowrap}.talbtn{background:none;border:1px solid var(--line);
 
 .tipi{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;background:#2b3a55;color:#9cc3ff;font-size:10.5px;font-weight:700;cursor:help;margin-left:3px;vertical-align:1px;flex:none}.tipi:hover,.tipi:focus{background:#3d5684;color:#fff}.abwrap{display:inline-flex;align-items:center;gap:2px}
 #rbtip .tipl{margin:4px 0 2px;padding-left:16px;white-space:normal}#rbtip .tipl li{margin:2px 0}#rbtip .tipx{color:var(--muted);white-space:normal;margin-top:3px}
+
+#rbtip .rgrid{display:grid;grid-template-columns:repeat(4,minmax(6.5rem,auto));gap:3px 14px;margin-top:6px;white-space:nowrap}#rbtip .rgrid img{width:13px;height:13px;vertical-align:-2px;margin-right:4px}

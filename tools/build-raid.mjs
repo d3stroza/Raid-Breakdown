@@ -50,4 +50,7 @@ const name = process.argv[3] || `raid-${date}-${zone}.json`;
 fs.writeFileSync(path.join(ROOT, 'raids', name), JSON.stringify(out));
 const idxF = path.join(ROOT, 'raids/index.json'), idx = JSON.parse(fs.readFileSync(idxF, 'utf8'));
 if (!idx.includes(name)) { idx.push(name); idx.sort(); fs.writeFileSync(idxF, JSON.stringify(idx)); }
+// roster per raid for the hover on the raid list (small file, so the start page does not load every raid)
+const rosF = path.join(ROOT, 'raids/roster.json'); let ros = {}; try { ros = JSON.parse(fs.readFileSync(rosF, 'utf8')); } catch (e) { /* first raid */ }
+ros[name] = out.perf.filter(r => r.pull === 'night').map(r => [r.player, r.cls, r.role]); fs.writeFileSync(rosF, JSON.stringify(ros));
 console.log(JSON.stringify({ name, zone, date, bosses: [...bosses], pulls: out.pulls.filter(p => p.kind === 'boss').length }));

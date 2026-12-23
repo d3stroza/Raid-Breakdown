@@ -51,7 +51,12 @@ async function listRaids() {
     try { const l = await fetchJson(`https://api.github.com/repos/${REPO}/contents/raids`); if (!Array.isArray(l)) throw 0; raids = l.map(f => f.name); }
     catch (e) { raids = await fetchJson('raids/index.json'); }
     raids = raids.filter(n => /^raid-.*\.json$/.test(n)).sort().reverse();
-    $('raidlist').innerHTML = raids.length ? raids.map(n => `<li><button class="link" data-raid="${esc(n)}">${esc(label(n))}</button></li>`).join('') : '<li class="muted">Noch keine Raids gespeichert.</li>';
+    let ros = {}; try { ros = await fetchJson('raids/roster.json'); } catch (e) { /* no roster: plain list */ }
+    // hover: who was there, by role, in class colours
+    const rosTip = (n) => { const l = ros[n]; if (!l || !l.length) return '';
+      const ord = { Tank: 0, Healer: 1, DPS: 2 }, ps = [...l].sort((a, b) => (ord[a[2]] ?? 3) - (ord[b[2]] ?? 3) || a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]));
+      return `<span class="tip"><b>${esc(label(n))}</b> <span class="muted">· ${ps.length} Spieler</span><span class="rgrid">${ps.map(([pl, c, ro]) => `<span style="color:${CLS[c] || 'inherit'}">${ROLE_IMG[ro] ? `<img src="${ROLE_IMG[ro]}" alt="">` : ''}${esc(pl)}</span>`).join('')}</span></span>`; };
+    $('raidlist').innerHTML = raids.length ? raids.map(n => { const tp = rosTip(n); return `<li><button class="link${tp ? ' hastip' : ''}" data-raid="${esc(n)}">${esc(label(n))}${tp}</button></li>`; }).join('') : '<li class="muted">Noch keine Raids gespeichert.</li>';
   } catch (e) { $('raidlist').innerHTML = '<li class="muted">Die Raid-Liste konnte gerade nicht geladen werden.</li>'; }
 }
 async function openRaid(name, st) {
