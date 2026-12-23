@@ -248,7 +248,7 @@ td.talc{white-space:nowrap}.talbtn{background:none;border:1px solid var(--line);
 .wtl[data-wo]{cursor:pointer}.wtl[data-wo]:hover,.wtl[aria-expanded=true]{background:#ffffff0a}.wtrack{position:relative;height:18px;margin:0 6px}
 .wfill{position:absolute;left:0;top:6px;height:6px;border-radius:3px;background:#59606d}.wtl.kill .wfill{background:var(--ok)}.wtick{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
 .wax{color:var(--muted);font-size:11px;padding-bottom:0}.wax .wtrack span{position:absolute;transform:translateX(-50%)}.wend{text-align:right;white-space:nowrap}
-.wdot{position:absolute;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;background:var(--panel);border:2px solid var(--fg)}.wdot.av{background:var(--bad);border-color:var(--panel);width:13px;height:13px;margin:-6.5px 0 0 -6.5px}.wdot.late{opacity:.35}
+.wdot{position:absolute;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;background:var(--fg);border:2px solid var(--panel)}.wdot.av{border:3px solid var(--bad);width:15px;height:15px;margin:-7.5px 0 0 -7.5px}.wdot.late{opacity:.35}
 .wleg .wdot{position:static;display:inline-block;margin:0 2px;vertical-align:-1px}.wdet{margin:4px 0 12px;padding:4px 10px 8px;border-left:2px solid var(--line)}.wdet .btn{margin-top:8px}
 @media(max-width:700px){.wtl{grid-template-columns:3.6rem minmax(0,1fr) 5.6rem;gap:6px}.wend{white-space:normal}}
 #wipes .it{margin-right:0}
