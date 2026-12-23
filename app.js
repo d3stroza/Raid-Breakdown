@@ -140,6 +140,11 @@ const ELIX_ITEM = { 'Dragonbreath Chili': 12217, 'Holy Power': 21546, 'Luffa': 1
 const ICON_ITEM = { 'Mana Potion': 13444, 'Healing Potion': 13446, 'Thistle Tea': 7676, 'Major Healthstone': 9421, 'Whipper Root Tuber': 11951, "Night Dragon's Breath": 11952 };
 // consumables and other items: item icon and item page (the spell would show the buff icon)
 const itemIdOf = (name) => ICON_ITEM[name] || ELIX_ITEM[name] || (S.data.items || {})[name] || (S.D && S.D.trinketItems || {})[name] || null;
+// school elixir column: the icons of every school the players in this table need, side by side
+function schoolHead(ps) { const ks = []; for (const o of ps) { const r = S.D.perf.find(x => x.pull === NIGHT && x.player === o.player); for (const k of [...((r && specSchools(r)) || []), ...((r && SPEC_SCHOOLS_OPT[r.cls + ' ' + r.spec]) || [])]) if (!ks.includes(k)) ks.push(k); }
+  const order = ['shadow', 'fire', 'frost', 'nature']; ks.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  if (!ks.length) return iconHead(ELIX.school.best, ELIX.school.name);
+  return `<span class="hlink"><span class="hmulti">${ks.map(k => iconHead(SCHOOL_ELIX[k].ok[SCHOOL_ELIX[k].ok.length - 1]).replace(/<span class="hname">.*?<\/span>/, '')).join('')}</span><span class="hname">${esc(ELIX.school.name)}</span></span>`; }
 function iconHead(name, label) {
   const iid = itemIdOf(name), id = iid || idOf(name) || consId(name), kind = iid ? 'item' : 'spell', key = id ? kind + id : null;
   if (key && !ICONS.has(key)) { ICONS.set(key, null);
@@ -497,7 +502,7 @@ DRAW.consumables = () => {
   for (const role of ROLES) {
     const ps = [...st.values()].filter(o => o.group === role.key); if (!ps.length) continue;
     const name = 'el_' + role.key, rows2 = sorted(name, ps.map(o => { const x = { player: o.player, total: o.total }; for (const c of role.cols) x[c] = o.rel.includes(c) || o.opt.includes(c) ? o.cols[c].pct : -1; return x; }), (a, b) => a.total - b.total || a.player.localeCompare(b.player));
-    html += `<h3>${role.name}</h3><div class="wrap"><table class="elix">` + head(name, [['Spieler', 'player'], ...role.cols.map(c => [iconHead(ELIX[c].best, ELIX[c].name + (OPT.has(c) ? ' (optional)' : ''), 'item'), c, 1]), ['Gesamt', 'total', 1]]) + '<tbody>' +
+    html += `<h3>${role.name}</h3><div class="wrap"><table class="elix">` + head(name, [['Spieler', 'player'], ...role.cols.map(c => [c === 'school' ? schoolHead(ps) : iconHead(ELIX[c].best, ELIX[c].name + (OPT.has(c) ? ' (optional)' : ''), 'item'), c, 1]), ['Gesamt', 'total', 1]]) + '<tbody>' +
       rows2.map(x => { const o = st.get(x.player);
         return prow(x.player) + `<td>${esc(x.player)}</td>` + role.cols.map(c => { const op = o.opt.includes(c); if (!o.rel.includes(c) && !op) return '<td class="n muted">—</td>'; const v = o.cols[c];
           const weak = weakOk(o, c) ? [] : v.used.filter(([n]) => ELIX[c].low.includes(n)).map(([n]) => n);

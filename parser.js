@@ -49,8 +49,8 @@ const WORLD_RE = /Juju|Winterfall Firewater|Rallying Cry|Songflower|Spirit of Za
 const ALC_RE = /Rumsey Rum|Kreeg|Gordok Green Grog|Rum$|Brew|Ale$|Stout/;
 const DRINK_RE = /Dragonbreath|Chili/;
 // what each Forever Well Fed buff raises (SpellEffect table on wago.tools; the amount is not in the game data or the log)
-const WELL_FED = { 1248406: 'Stamina', 1248420: 'Agility', 1248421: 'Intellect', 1248422: 'Strength', 1249520: 'Spell Damage', 1249926: 'Spirit', 1249927: 'Healing' };
-const EXTRA_NAMES = { 1248406: 'Well Fed', 1248420: 'Well Fed', 1248421: 'Well Fed', 1248422: 'Well Fed', 1249520: 'Well Fed', 1249926: 'Well Fed', 1249927: 'Well Fed',
+const WELL_FED = { 1248406: 'Stamina', 1248420: 'Agility', 1248421: 'Intellect', 1248422: 'Strength', 1249520: 'Spell Damage', 1249926: 'Spirit', 1249927: 'Healing', 1249523: 'Critical Strike' };
+const EXTRA_NAMES = { 1249523: 'Well Fed', 1248406: 'Well Fed', 1248420: 'Well Fed', 1248421: 'Well Fed', 1248422: 'Well Fed', 1249520: 'Well Fed', 1249926: 'Well Fed', 1249927: 'Well Fed',
   16323: 'Juju Power', 16329: 'Juju Might', 16322: 'Juju Flurry', 16321: 'Juju Escape', 16326: 'Juju Ember', 16325: 'Juju Chill', 16327: 'Juju Guile' };
 const TEMP_ENCH = { 2506: 'Elemental Sharpening Stone', 2627: 'Wizard Oil', 2625: 'Lesser Mana Oil', 2628: 'Brilliant Wizard Oil', 2629: 'Brilliant Mana Oil',
   25: 'Shadow Oil', 1643: 'Dense Sharpening Stone', 1703: 'Dense Weightstone', 2623: 'Minor Wizard Oil', 2624: 'Minor Mana Oil' };
@@ -510,8 +510,10 @@ function build(A) {
       for (const a of ids) { const [c, n] = catAura(names, a); if (c) { (cons[c] = cons[c] || []); if (!cons[c].includes(n)) cons[c].push(n); } }
       const buffs = [...new Set(ids.map(a => JUJU_BUFFS[a] || (A.CONS.cons[a] ? A.CONS.cons[a][0][0] : null)).filter(Boolean))]; if (s.chili && s.chili.has(g)) buffs.push('Dragonbreath Chili');
       // uptime while alive: on at the pull start (or when applied in the fight) until it ends, the player dies or the pull ends
+      // a battle res brings the player back without his buffs: uptime stops at the first death
+      const fd = (s.deaths.find(d => d.p === g) || {}).t, upEnd = fd != null ? Math.min(s.start + fd, aliveEnd) : aliveEnd, upAlive = Math.max(upEnd - s.start, 1);
       const bup = {}, cup = {}, evs = (s.auraEv && s.auraEv.get(g)) || [], start0 = new Set(ids.map(String));
-      const span = (id) => { let on = start0.has(String(id)) ? s.start : null, tot = 0; for (const [t, a, ap] of evs) { if (String(a) !== String(id) || t > aliveEnd) continue; if (ap) { if (on == null) on = Math.max(t, s.start); } else if (on != null) { tot += Math.max(0, t - on); on = null; } } if (on != null) tot += Math.max(0, aliveEnd - on); return Math.min(1, tot / alive); };
+      const span = (id) => { let on = start0.has(String(id)) ? s.start : null, tot = 0; for (const [t, a, ap] of evs) { if (String(a) !== String(id) || t > upEnd) continue; if (ap) { if (on == null) on = Math.max(t, s.start); } else if (on != null) { tot += Math.max(0, t - on); on = null; } } if (on != null) tot += Math.max(0, upEnd - on); return Math.min(1, tot / upAlive); };
       const seen = new Set([...start0, ...evs.map(e => String(e[1]))]);
       for (const a of seen) { const [c, n] = catAura(names, a), bn = JUJU_BUFFS[a] || (A.CONS.cons[a] ? A.CONS.cons[a][0][0] : null); if (!c && !bn) continue; const u = span(a);
         if (bn) bup[bn] = Math.max(bup[bn] || 0, u); if (c) cup[c] = Math.max(cup[c] || 0, u);
@@ -529,7 +531,7 @@ function build(A) {
         act: Math.round(100 * Math.min(activity(s.active.get(g) || [], s.start, aliveEnd) / alive, 1)), alive: Math.round(alive * 10) / 10,
         cons, wb, pots, engi, cds, int: s.interrupts.get(g) || 0, disp: s.dispels.get(g) || 0,
         ab: abTop, prim: Object.fromEntries(abTop.map(([k]) => [k, Math.round((s.takenPrim.get(g) || new Map()).get(k) || 0)])), absrc: Object.fromEntries(abTop.map(([k]) => [k, s.abSrc.get(k) || ''])), melee: s.swing.get(g) || {},
-        mtaken: s.meleeTaken.get(g) || 0, blocked: s.blocked.get(g) || 0, buffs, bup, cup, aliveS: alive, healAb: s.healAb.get(g) || new Map() });
+        mtaken: s.meleeTaken.get(g) || 0, blocked: s.blocked.get(g) || 0, buffs, bup, cup, aliveS: upAlive, healAb: s.healAb.get(g) || new Map() });
     }
     let label = s.name;
     if (s.kind === 'boss') { bossSeen.set(s.name, (bossSeen.get(s.name) || 0) + 1); label = s.name + ' #' + bossSeen.get(s.name); }
