@@ -445,6 +445,8 @@ const SPEC_SCHOOLS = { 'WARLOCK Affliction': ['shadow'], 'WARLOCK Demonology': [
   'PRIEST Shadow': ['shadow'], 'SHAMAN Elemental': ['nature', 'fire'], 'DRUID Balance': ['nature'] };
 // Arcane mages (Wowhead Forever): the Arcane Fire builds (e.g. 32/16/3, deep 35/13/3) do a large part of their damage with Fire Blast, Pyroblast and Ignite,
 // so their school follows the second tree in the talents; without talent data Fire
+// optional: shown in the tooltip, not part of the column (Affliction/Demonology: only Hellfire, 5–8 % of their boss damage)
+const SPEC_SCHOOLS_OPT = { 'WARLOCK Affliction': ['fire'], 'WARLOCK Demonology': ['fire'] };
 function specSchools(r) {
   if (r.cls === 'MAGE' && r.spec === 'Arcane' && r.tal) { const [, f, fr] = r.tal.split('/').map(Number); return fr > f && fr >= 10 ? ['frost'] : f >= 10 ? ['fire'] : null; }
   return SPEC_SCHOOLS[r.cls + ' ' + r.spec] || null;
@@ -467,7 +469,7 @@ function elixirStats() {
       // school elixirs: one per school, they all stack; each school the spec deals damage in counts, the column is their average
       const sch = c === 'school' && specSchools(r);
       if (sch) { const parts = sch.map(k => { const S0 = SCHOOL_ELIX[k]; return { k, p: upPct(rows, x => upOf(x, [...S0.ok, ...S0.low])), weak: rows.some(x => S0.low.some(n => (x.bup ? x.bup[n] : 0) > 0) && !S0.ok.some(n => (x.bup ? x.bup[n] : 0) > 0)) ? S0.low[0] : null }; });
-        o.cols[c] = { pct: Math.round(parts.reduce((a, x) => a + x.p, 0) / parts.length), low: parts.filter(x => x.weak).length, used: parts.filter(x => x.weak).map(x => [x.weak, 1]), tip: parts.map(x => `${SCHOOL_ELIX[x.k].label}: ${x.p} %${x.weak ? ` (teils nur ${x.weak})` : ''}`).join('\n') }; } }
+        o.cols[c] = { pct: Math.round(parts.reduce((a, x) => a + x.p, 0) / parts.length), low: parts.filter(x => x.weak).length, used: parts.filter(x => x.weak).map(x => [x.weak, 1]), tip: [...parts.map(x => `${SCHOOL_ELIX[x.k].label}: ${x.p} %${x.weak ? ` (teils nur ${x.weak})` : ''}`), ...(SPEC_SCHOOLS_OPT[r.cls + ' ' + r.spec] || []).map(k => `${SCHOOL_ELIX[k].label} (optional): ${upPct(rows, x => upOf(x, [...SCHOOL_ELIX[k].ok, ...SCHOOL_ELIX[k].low]))} %`)].join('\n') }; } }
     o.total = rel.length ? Math.round(rel.reduce((a, c) => a + o.cols[c].pct, 0) / rel.length) : 0;
     out.set(r.player, o);
   }
