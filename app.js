@@ -409,7 +409,7 @@ const ELIX = {
   heal: { name: 'Healing', best: "Greater Cleric's Elixir", ok: ["Greater Cleric's Elixir"], low: ["Cleric's Elixir", "Lesser Cleric's Elixir", "Minor Cleric's Elixir"] },
 };
 const ROLES = [
-  { key: 'tank', name: 'Tanks', cols: ['hp', 'armor', 'agi', 'str', 'ap', 'regen', 'arthas', 'chili'] },
+  { key: 'tank', name: 'Tanks', cols: ['hp', 'armor', 'agi', 'str', 'ap', 'sp', 'regen', 'arthas', 'chili'] },
   { key: 'phys', name: 'Physical DPS', cols: ['hp', 'agi', 'str', 'ap', 'sp', 'mana', 'fire', 'chili'] },
   { key: 'caster', name: 'Caster DPS', cols: ['hp', 'sp', 'school', 'mana', 'crit'] },
   { key: 'healer', name: 'Heiler', cols: ['hp', 'heal', 'mana', 'crit'] },
@@ -421,7 +421,7 @@ const OPT = new Set(['fire', 'chili']);
 // since the Dec 22 hotfix Dragonbreath Chili (like Shadow and Frost Oil) no longer scales with spell power: spell power and Fire Power elixirs do nothing for tanks and pure melee
 function optCols(r, g) { if (g !== 'tank' && g !== 'phys') return []; return r.cls === 'HUNTER' ? ['fire'] : ['chili']; }
 function relevantCols(r, g) {
-  if (g === 'tank') return ROLES.find(x => x.key === g).cols.filter(c => !OPT.has(c));
+  if (g === 'tank') return ROLES.find(x => x.key === g).cols.filter(c => !OPT.has(c) && (c !== 'sp' || r.cls === 'PALADIN')); // spell power: only paladin tanks (their own spells), warriors and druids got it only through chili and oils
   if (g !== 'phys') return ROLES.find(x => x.key === g).cols;
   if (['PALADIN Retribution', 'PALADIN Holy Shock', 'SHAMAN Enhancement'].includes(r.cls + ' ' + r.spec)) return ['hp', 'agi', 'str', 'ap', 'sp', 'mana'];
   if (r.cls === 'HUNTER') return ['hp', 'agi', 'ap'];
