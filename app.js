@@ -422,9 +422,9 @@ const ROLES = [
 const CASTER_DPS = new Set(['MAGE', 'WARLOCK', 'PRIEST Shadow', 'SHAMAN Elemental', 'DRUID Balance']);
 function roleGroup(r) { if (r.role === 'Tank') return 'tank'; if (r.role === 'Healer') return 'healer'; return CASTER_DPS.has(r.cls) || CASTER_DPS.has(r.cls + ' ' + r.spec) ? 'caster' : 'phys'; }
 // optional columns: shown, but no warning and not part of the total
-const OPT = new Set(['fire', 'chili']);
+const OPT = new Set(['fire', 'chili', 'regen']);
 // since the Dec 22 hotfix Dragonbreath Chili (like Shadow and Frost Oil) no longer scales with spell power: spell power and Fire Power elixirs do nothing for tanks and pure melee
-function optCols(r, g) { if (g !== 'tank' && g !== 'phys') return []; return r.cls === 'HUNTER' ? ['fire'] : ['chili']; }
+function optCols(r, g) { if (g !== 'tank' && g !== 'phys') return []; return r.cls === 'HUNTER' ? ['fire'] : g === 'tank' ? ['regen', 'chili'] : ['chili']; }
 function relevantCols(r, g) {
   if (g === 'tank') return ROLES.find(x => x.key === g).cols.filter(c => !OPT.has(c) && (c !== 'sp' || r.cls === 'PALADIN')); // spell power: only paladin tanks (their own spells), warriors and druids got it only through chili and oils
   if (g !== 'phys') return ROLES.find(x => x.key === g).cols;
@@ -432,6 +432,9 @@ function relevantCols(r, g) {
   if (r.cls === 'HUNTER') return ['hp', 'agi', 'ap'];
   return ['hp', 'agi', 'str', 'ap'];
 }
+// uptime over the selected boss pulls, weighted by how long the player was alive in each (from the per-pull rows); older raid files: present at the pull = 100 %
+function upRows(player) { const pulls = allSel() ? [...selBoss()] : [S.pull]; return S.D.perf.filter(x => x.player === player && pulls.includes(x.pull)); }
+function upPct(rows, fn) { let w = 0, on = 0; for (const x of rows) { const a = x.alive || 1; w += a; on += a * Math.min(1, fn(x)); } return w ? Math.round(100 * on / w) : 0; }
 function elixirStats() {
   // per player: for each column the share of boss pulls with an ok / weaker elixir of that column
   const boss = bossIds(), pulls = allSel() ? [...selBoss()] : [S.pull];
@@ -442,9 +445,11 @@ function elixirStats() {
     for (const c of ROLES.find(x => x.key === g).cols) { const e = ELIX[c]; let ok = 0, low = 0; const used = new Map();
       // Winterfall/Distilled Firewater only raise melee attack power: hunters need Juju Might
       const okL = c === 'ap' && r.cls === 'HUNTER' ? ['Juju Might'] : e.ok;
+      const upOf = (x, list) => x.bup ? Math.max(0, ...list.map(n => x.bup[n] || 0)) : ((x.buffs || '').split('|').some(n => list.includes(n)) ? 1 : 0);
       for (const x of rows) { const b = (x.buffs || '').split('|'); const hit = b.find(n => okL.includes(n)), weak = b.find(n => e.low.includes(n));
         if (hit) { ok++; used.set(hit, (used.get(hit) || 0) + 1); } else if (weak) { low++; used.set(weak, (used.get(weak) || 0) + 1); } }
-      o.cols[c] = { pct: rows.length ? Math.round(100 * (ok + low) / rows.length) : 0, low, used: [...used].sort((a, b) => b[1] - a[1]) }; }
+      const pct = c === 'chili' ? (rows.length ? Math.round(100 * (ok + low) / rows.length) : 0) : upPct(rows, x => upOf(x, [...okL, ...e.low]));
+      o.cols[c] = { pct, low, used: [...used].sort((a, b) => b[1] - a[1]) }; }
     o.total = rel.length ? Math.round(rel.reduce((a, c) => a + o.cols[c].pct, 0) / rel.length) : 0;
     out.set(r.player, o);
   }
@@ -455,12 +460,13 @@ const weakOk = (o, c) => (c === 'sp' || c === 'fire') && (o.group === 'tank' || 
 function elixirFlags() {
   const keep = S.pull; S.pull = NIGHT; const st = elixirStats(); S.pull = keep; const fl = [];
   for (const o of st.values()) for (const c of o.rel) { const x = o.cols[c];
-    if (x.pct < 95) fl.push({ player: o.player, area: 'elix', item: ELIX[c].name, text: `${ELIX[c].name}${ELIX[c].name.endsWith('Elixier') ? '' : '-Elixier'} nur auf ${x.pct} % der Boss-Pulls` });
+    if (x.pct < 95) fl.push({ player: o.player, area: 'elix', item: ELIX[c].name, text: `${ELIX[c].name}${ELIX[c].name.endsWith('Elixier') ? '' : '-Elixier'}: nur ${x.pct} % Uptime in den Boss-Kämpfen` });
     if (x.low && !weakOk(o, c)) fl.push({ player: o.player, area: 'elix', item: ELIX[c].name, sub: true, text: `${ELIX[c].name}: schwächere Version (${x.used.filter(([n]) => ELIX[c].low.includes(n)).map(([n]) => n).join(', ')}) auf ${x.low} Boss-Pulls` }); }
   return fl;
 }
 DRAW.consumables = () => {
-  const rows = sorted('cons', S.D.perf.filter(inPull).map(r => ({ ...r, cost: cost(r.player, 'cons').gold })), (a, b) => a.flaskpct - b.flaskpct || a.player.localeCompare(b.player));
+  const upCat = (r, c, fb) => { const rs = upRows(r.player).filter(x => x.cup); return rs.length ? upPct(rs, x => x.cup[c] || 0) : r[fb]; };
+  const rows = sorted('cons', S.D.perf.filter(inPull).map(r => ({ ...r, flaskpct: upCat(r, 'flask', 'flaskpct'), foodpct: upCat(r, 'food', 'foodpct'), alcpct: upCat(r, 'alcohol', 'alcpct'), cost: cost(r.player, 'cons').gold })), (a, b) => a.flaskpct - b.flaskpct || a.player.localeCompare(b.player));
   const cell = (text, pct, none, noneCls) => `<td><span class="pct ${pct < 95 ? (pct < 50 ? 'bad' : 'warn') : 'ok'}">${pct ?? 0} %</span>${text ? links(String(text).replace(/ \(\d+\)/g, '')) : `<span class="${noneCls}">${none}</span>`}</td>`; // pull counts left out, the % next to it says enough
   $('t_cons').innerHTML = head('cons', [['Spieler', 'player'], ['Flask', 'flaskpct', 1], ['Food', 'foodpct', 1], ['Alkohol', 'alcpct', 1], ['Weapon Buff', 'wbpct', 1], ['Scrolls', 'scroll'], ...(isOffi() ? [['<span class="coin"></span>Kosten', 'cost', 1]] : []), ...(isOffi() ? [['Auffällig (ganzer Abend)', null]] : [])]) + '<tbody>' +
     rows.map(r => { const fl = flags(r.player, 'cons'); return prow(r.player) + `<td>${esc(r.player)}${flagMark(fl)}</td>` + cell(r.flask, r.flaskpct, 'keine', 'bad') +

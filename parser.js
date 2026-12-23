@@ -105,7 +105,7 @@ const clock = (t) => { const d = new Date(t * 1000); return d.toISOString().slic
 function newSeg(kind, name, start) {
   return { kind, name, start, end: start, lastev: start, kill: null, dmg: new Map(), heal: new Map(), taken: new Map(), takenAb: new Map(), takenPrim: new Map(), abSrc: new Map(),
     npcTaken: new Map(), npcNames: new Map(), deaths: [], casts: new Map(), active: new Map(), swing: new Map(), blocked: new Map(), meleeTaken: new Map(),
-    interrupts: new Map(), dispels: new Map(), cc: [], kicks: [], kickCasts: [], avHits: new Map(), tal: new Map(), mana: new Map(), auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), recentHeal: new Map(), manaEv: [], npcHp: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [], npcs: new Set() };
+    interrupts: new Map(), dispels: new Map(), cc: [], kicks: [], kickCasts: [], avHits: new Map(), tal: new Map(), auraEv: new Map(), mana: new Map(), auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), recentHeal: new Map(), manaEv: [], npcHp: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [], npcs: new Set() };
 }
 const inc = (m, k, v = 1) => m.set(k, (m.get(k) || 0) + v);
 const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } return l; };
@@ -207,6 +207,7 @@ function analyse(text, progress, CONS) {
       if (!names.has(p[9])) names.set(p[9], p[10]);
       let b = buffs.get(dst); if (!b) { b = new Set(); buffs.set(dst, b); }
       if (ev === 'SPELL_AURA_REMOVED') b.delete(p[9]); else b.add(p[9]);
+      if (cur && ev !== 'SPELL_AURA_REFRESH') listOf(cur.auraEv, dst).push([t, p[9], ev === 'SPELL_AURA_APPLIED']); // consumable uptime within the pull
     }
     if (ev === 'SPELL_CAST_SUCCESS' && isP(src)) {
       const sp = p[10]; if (!names.has(p[9])) names.set(p[9], sp); if (!nameId.has(sp)) nameId.set(sp, p[9]);
@@ -474,6 +475,7 @@ function uptimeW(debuffs, wins, ref, tankWins = null) {
   return res;
 }
 function uptime(debuffs, boss, start, end) { return uptimeW(debuffs, new Map([[boss, [[start, end]]]]), start); }
+const rnd2 = (o) => { const x = {}; for (const [k, v] of Object.entries(o || {})) x[k] = Math.round(v * 1000) / 1000; return x; };
 function catAura(names, id) {
   const n = names.get(String(id)); if (!n) return [null, null];
   if (FLASK_RE.test(n)) return ['flask', n];
@@ -507,6 +509,13 @@ function build(A) {
       const ids = [...(s.auras.get(g) || []), ...((s.tracked && s.tracked.get(g)) || [])];
       for (const a of ids) { const [c, n] = catAura(names, a); if (c) { (cons[c] = cons[c] || []); if (!cons[c].includes(n)) cons[c].push(n); } }
       const buffs = [...new Set(ids.map(a => JUJU_BUFFS[a] || (A.CONS.cons[a] ? A.CONS.cons[a][0][0] : null)).filter(Boolean))]; if (s.chili && s.chili.has(g)) buffs.push('Dragonbreath Chili');
+      // uptime while alive: on at the pull start (or when applied in the fight) until it ends, the player dies or the pull ends
+      const bup = {}, cup = {}, evs = (s.auraEv && s.auraEv.get(g)) || [], start0 = new Set(ids.map(String));
+      const span = (id) => { let on = start0.has(String(id)) ? s.start : null, tot = 0; for (const [t, a, ap] of evs) { if (String(a) !== String(id) || t > aliveEnd) continue; if (ap) { if (on == null) on = Math.max(t, s.start); } else if (on != null) { tot += Math.max(0, t - on); on = null; } } if (on != null) tot += Math.max(0, aliveEnd - on); return Math.min(1, tot / alive); };
+      const seen = new Set([...start0, ...evs.map(e => String(e[1]))]);
+      for (const a of seen) { const [c, n] = catAura(names, a), bn = JUJU_BUFFS[a] || (A.CONS.cons[a] ? A.CONS.cons[a][0][0] : null); if (!c && !bn) continue; const u = span(a);
+        if (bn) bup[bn] = Math.max(bup[bn] || 0, u); if (c) cup[c] = Math.max(cup[c] || 0, u);
+        if (u > 0 && bn && !buffs.includes(bn)) buffs.push(bn); if (u > 0 && c) { (cons[c] = cons[c] || []); if (!cons[c].includes(n)) cons[c].push(n); } }
       let wb = null; const gear = s.gear.get(g);
       if (gear && gear.length > 15) { const e = gear[15][2].split(','); if (e.length > 1 && e[1] && e[1] !== '0') wb = TEMP_ENCH[e[1]] || 'Weapon buff #' + e[1]; }
       const casts = s.casts.get(g) || [];
@@ -520,7 +529,7 @@ function build(A) {
         act: Math.round(100 * Math.min(activity(s.active.get(g) || [], s.start, aliveEnd) / alive, 1)), alive: Math.round(alive * 10) / 10,
         cons, wb, pots, engi, cds, int: s.interrupts.get(g) || 0, disp: s.dispels.get(g) || 0,
         ab: abTop, prim: Object.fromEntries(abTop.map(([k]) => [k, Math.round((s.takenPrim.get(g) || new Map()).get(k) || 0)])), absrc: Object.fromEntries(abTop.map(([k]) => [k, s.abSrc.get(k) || ''])), melee: s.swing.get(g) || {},
-        mtaken: s.meleeTaken.get(g) || 0, blocked: s.blocked.get(g) || 0, buffs, healAb: s.healAb.get(g) || new Map() });
+        mtaken: s.meleeTaken.get(g) || 0, blocked: s.blocked.get(g) || 0, buffs, bup, cup, aliveS: alive, healAb: s.healAb.get(g) || new Map() });
     }
     let label = s.name;
     if (s.kind === 'boss') { bossSeen.set(s.name, (bossSeen.get(s.name) || 0) + 1); label = s.name + ' #' + bossSeen.get(s.name); }
@@ -533,7 +542,7 @@ function build(A) {
         const sum = (m) => [...m.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0); const tw = new Map(); for (const [g, ts] of s.tankSw) { const w = presence(ts, s.end).map(([a, b]) => [Math.max(a - 2, s.start), b]); if (w.length) tw.set(g, w); }
         return { tankTime: sum(tw), debuffs: wins.size ? uptimeW(s.debuffs, wins, s.start, tw) : {}, actDur: Math.round(act * 10) / 10, boss: s.name }; })() : {}),
       ...(COUNCIL[s.name] ? (() => { const parts = councilParts(s); return parts.length ? { parts, debuffs: councilBest(parts), boss: s.name } : {}; })() : {}),
-      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), kicks: s.kicks, kickCasts: s.kickCasts, mana: s.mana, active: s.active, manaEv: s.manaEv, npcHp: s.npcHp, gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, avHits: s.avHits, tal: s.tal, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
+      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), kicks: s.kicks, kickCasts: s.kickCasts, mana: s.mana, active: s.active, manaEv: s.manaEv, npcHp: s.npcHp, gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, avHits: s.avHits, tal: s.tal, auraEv: s.auraEv, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
   }
   // specs
   for (const [g, v] of players) {
@@ -576,7 +585,7 @@ function rowsOut(A, pulls) {
       const row = { pull: pid, player: nm(g), cls: P.get(g).cls || '?', spec: '', role: rl, dmg: r.dmg, dps: Math.round(r.dmg / dur), heal: r.heal, hps: Math.round(r.heal / dur),
         taken: r.taken, act: r.act, deaths: dead.get(g) || 0, flask: (c.flask || []).join(', '), elixirs: el.join(', '), food: (c.food || []).join(', '),
         alcohol: (c.alcohol || []).join(', '), scroll: (c.scroll || []).join(', '), world: (c.world || []).join(', '), weapon: r.wb || '',
-        pots: r.pots.length, engi: r.engi.length, cds: r.cds.length, int: r.int, disp: r.disp, cc: 0, buffs: p.kind === 'boss' ? r.buffs.join('|') : '' };
+        pots: r.pots.length, engi: r.engi.length, cds: r.cds.length, int: r.int, disp: r.disp, cc: 0, buffs: p.kind === 'boss' ? r.buffs.join('|') : '', ...(p.kind === 'boss' ? { bup: rnd2(r.bup), cup: rnd2(r.cup), alive: Math.round(r.aliveS) } : {}) };
       for (const k of ['flask', 'elixirs', 'food', 'alcohol', 'weapon']) row[{ flask: 'flaskpct', elixirs: 'elixpct', food: 'foodpct', alcohol: 'alcpct', weapon: 'wbpct' }[k]] = row[k] ? 100 : 0;
       out.perf.push(row);
       for (const [tt, sp0] of r.pots) { const sp = PRETTY[sp0] || sp0; out.events.push({ pull: pid, player: nm(g), kind: RUNE_HS.has(sp) ? 'Rune' : OTHER_POT.has(sp) ? 'Other' : 'Potion', spell: sp, t: tt }); }
@@ -834,9 +843,11 @@ function rowsOut(A, pulls) {
             if (virt[kk] > t - 120) continue; virt[kk] = t; missed++; mp.add(bp.id); } } }
       (out.mana = out.mana || []).push({ player: pl, missed, used: used.size, low });
       if (missed >= 3 && missed > used.size) out.flags.push({ player: pl, area: 'cd', item: 'Rune', sub: missed < 6, text: `Wenig Mana nicht nachgelegt: unter 50 % Mana hätten ${missed}× Rune oder Mana Potion bereitgestanden, benutzt wurden ${used.size} (auf ${mp.size} Boss-Pull${mp.size === 1 ? '' : 's'})` }); }
-    for (const [f, label] of [['flaskpct', 'Flask'], ['wbpct', 'Weapon Buff'], ['foodpct', 'Food']])
-      if (r[f] < 95) out.flags.push({ player: pl, area: 'cons', item: label, text: `${label} nur auf ${r[f]} % der Boss-Pulls` });
-    if (r.alcpct < 95) out.flags.push({ player: pl, area: 'cons', item: 'Alkohol', sub: true, text: `Alkohol nur auf ${r.alcpct} % der Boss-Pulls` });
+    // flask, food, alcohol: uptime over all boss pulls while alive; weapon buff: share of pulls (its end is not in the log)
+    const bpr = out.perf.filter(x => x.player === pl && x.cup), upc = (c) => { let w = 0, on = 0; for (const x of bpr) { const a = x.alive || 1; w += a; on += a * Math.min(1, x.cup[c] || 0); } return w ? Math.round(100 * on / w) : null; };
+    for (const [f, label, c] of [['flaskpct', 'Flask', 'flask'], ['wbpct', 'Weapon Buff', null], ['foodpct', 'Food', 'food']]) { const u = c ? upc(c) : null;
+      if (u != null ? u < 95 : r[f] < 95) out.flags.push({ player: pl, area: 'cons', item: label, text: u != null ? `${label}: nur ${u} % Uptime in den Boss-Kämpfen` : `${label} nur auf ${r[f]} % der Boss-Pulls` }); }
+    { const u = upc('alcohol'); if (u != null ? u < 95 : r.alcpct < 95) out.flags.push({ player: pl, area: 'cons', item: 'Alkohol', sub: true, text: u != null ? `Alkohol: nur ${u} % Uptime in den Boss-Kämpfen` : `Alkohol nur auf ${r.alcpct} % der Boss-Pulls` }); }
   }
   out.trinketItems = {}; if (A.trinketItem) for (const [n, set] of A.trinketItem) out.trinketItems[n] = +[...set][0];
   return out;
