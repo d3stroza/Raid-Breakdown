@@ -404,7 +404,7 @@ const ELIX = {
   regen: { name: "Troll's Blood", best: "Troll's Blood Elixir", ok: ["Major Troll's Blood Elixir", "Mighty Troll's Blood Elixir", "Troll's Blood Elixir"], low: ["Lesser Troll's Blood Elixir", "Minor Troll's Blood Elixir"] },
   arthas: { name: 'Gift of Arthas', best: 'Gift of Arthas', ok: ['Gift of Arthas'], low: [] },
   sp: { name: 'Spell Power', best: 'Greater Arcane Elixir', ok: ['Greater Arcane Elixir'], low: ['Arcane Elixir', 'Lesser Arcane Elixir'] },
-  school: { name: 'Schul-Elixier', best: 'Elixir of Shadow Power', ok: ['Elixir of Shadow Power', 'Elixir of Greater Firepower', 'Elixir of Frost Power', 'Elixir of Nature Power', 'Elixir of Holy Power'], low: ['Elixir of Fire Power'] },
+  school: { name: 'Schul-Elixier', best: 'Elixir of Shadow Power', ok: ['Elixir of Shadow Power', 'Elixir of Greater Firepower', 'Elixir of Frost Power', 'Elixir of Nature Power', 'Elixir of Holy Power', 'Elixir of Fire Power'], low: [] },
   mana: { name: 'Mana Regen', best: 'Greater Mageblood Elixir', ok: ['Greater Mageblood Elixir'], low: ['Mageblood Elixir', 'Lesser Mageblood Elixir', 'Minor Mageblood Elixir'] },
   int: { name: 'Intellect', best: 'Elixir of the Owl', ok: ['Elixir of the Owl', 'Elixir of Sages'], low: ['Elixir of the Sages', 'Elixir of Greater Intellect', 'Elixir of Intellect', 'Elixir of Lesser Intellect', 'Elixir of Cunning'] },
   spi: { name: 'Spirit', best: 'Elixir of the Whale', ok: ['Elixir of the Whale', 'Elixir of Greater Spirit'], low: ['Elixir of Spirit', 'Elixir of Lesser Spirit', 'Elixir of Minor Spirit', 'Elixir of the Sages'] },
@@ -438,6 +438,11 @@ function relevantCols(r, g) {
 // uptime over the selected boss pulls, weighted by how long the player was alive in each (from the per-pull rows); older raid files: present at the pull = 100 %
 function upRows(player) { const pulls = allSel() ? [...selBoss()] : [S.pull]; return S.D.perf.filter(x => x.player === player && pulls.includes(x.pull)); }
 function upPct(rows, fn) { let w = 0, on = 0; for (const x of rows) { const a = x.alive || 1; w += a; on += a * Math.min(1, fn(x)); } return w ? Math.round(100 * on / w) : 0; }
+const SCHOOL_ELIX = { shadow: { label: 'Shadow Power', ok: ['Elixir of Shadow Power'], low: [] }, fire: { label: 'Fire Power', ok: ['Elixir of Greater Firepower', 'Elixir of Fire Power'], low: [] }, // Greater Firepower is not in Forever's data, Fire Power is the fire elixir
+  frost: { label: 'Frost Power', ok: ['Elixir of Frost Power'], low: [] }, nature: { label: 'Nature Power', ok: ['Elixir of Nature Power'], low: [] } };
+// schools a spec deals damage in (agreed with the guild)
+const SPEC_SCHOOLS = { 'WARLOCK Affliction': ['shadow'], 'WARLOCK Demonology': ['shadow'], 'WARLOCK Destruction': ['shadow', 'fire'], 'MAGE Fire': ['fire'], 'MAGE Frost': ['frost'], 'MAGE Arcane': ['fire'],
+  'PRIEST Shadow': ['shadow'], 'SHAMAN Elemental': ['nature', 'fire'], 'DRUID Balance': ['nature'] };
 function elixirStats() {
   // per player: for each column the share of boss pulls with an ok / weaker elixir of that column
   const boss = bossIds(), pulls = allSel() ? [...selBoss()] : [S.pull];
@@ -452,7 +457,11 @@ function elixirStats() {
       for (const x of rows) { const b = (x.buffs || '').split('|'); const hit = b.find(n => okL.includes(n)), weak = b.find(n => e.low.includes(n));
         if (hit) { ok++; used.set(hit, (used.get(hit) || 0) + 1); } else if (weak) { low++; used.set(weak, (used.get(weak) || 0) + 1); } }
       const pct = c === 'chili' ? (rows.length ? Math.round(100 * (ok + low) / rows.length) : 0) : upPct(rows, x => upOf(x, [...okL, ...e.low]));
-      o.cols[c] = { pct, low, used: [...used].sort((a, b) => b[1] - a[1]) }; }
+      o.cols[c] = { pct, low, used: [...used].sort((a, b) => b[1] - a[1]) };
+      // school elixirs: one per school, they all stack; each school the spec deals damage in counts, the column is their average
+      const sch = c === 'school' && SPEC_SCHOOLS[r.cls + ' ' + r.spec];
+      if (sch) { const parts = sch.map(k => { const S0 = SCHOOL_ELIX[k]; return { k, p: upPct(rows, x => upOf(x, [...S0.ok, ...S0.low])), weak: rows.some(x => S0.low.some(n => (x.bup ? x.bup[n] : 0) > 0) && !S0.ok.some(n => (x.bup ? x.bup[n] : 0) > 0)) ? S0.low[0] : null }; });
+        o.cols[c] = { pct: Math.round(parts.reduce((a, x) => a + x.p, 0) / parts.length), low: parts.filter(x => x.weak).length, used: parts.filter(x => x.weak).map(x => [x.weak, 1]), tip: parts.map(x => `${SCHOOL_ELIX[x.k].label}: ${x.p} %${x.weak ? ` (teils nur ${x.weak})` : ''}`).join('\n') }; } }
     o.total = rel.length ? Math.round(rel.reduce((a, c) => a + o.cols[c].pct, 0) / rel.length) : 0;
     out.set(r.player, o);
   }
@@ -484,7 +493,7 @@ DRAW.consumables = () => {
       rows2.map(x => { const o = st.get(x.player);
         return prow(x.player) + `<td>${esc(x.player)}</td>` + role.cols.map(c => { const op = o.opt.includes(c); if (!o.rel.includes(c) && !op) return '<td class="n muted">—</td>'; const v = o.cols[c];
           const weak = weakOk(o, c) ? [] : v.used.filter(([n]) => ELIX[c].low.includes(n)).map(([n]) => n);
-          return `<td class="n" title="${esc(v.used.map(([n, k]) => `${n}: ${k}×`).join('\n') || 'nicht benutzt')}"><span class="${op ? (v.pct >= 95 ? 'ok' : 'muted') : v.pct < 50 ? 'bad' : v.pct < 95 ? 'warn' : 'ok'}">${v.pct} %</span>${weak.length ? ex('sub', 'Schwächere Version: ' + weak.join(', ')) : ''}</td>`; }).join('') +
+          return `<td class="n" title="${esc(v.tip || v.used.map(([n, k]) => `${n}: ${k}×`).join('\n') || 'nicht benutzt')}"><span class="${op ? (v.pct >= 95 ? 'ok' : 'muted') : v.pct < 50 ? 'bad' : v.pct < 95 ? 'warn' : 'ok'}">${v.pct} %</span>${weak.length ? ex('sub', 'Schwächere Version: ' + weak.join(', ')) : ''}</td>`; }).join('') +
           `<td class="n"><b class="${o.total < 50 ? 'bad' : o.total < 95 ? 'warn' : 'ok'}">${o.total} %</b></td></tr>`; }).join('') + '</tbody></table></div>';
   }
   $('elixirs').innerHTML = html;
