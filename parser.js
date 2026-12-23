@@ -48,6 +48,8 @@ const SCROLL_NAMES = new Set(['Agility','Strength','Stamina','Spirit','Armor','I
 const WORLD_RE = /Juju|Winterfall Firewater|Rallying Cry|Songflower|Spirit of Zandalar|Fengus|Mol'dar|Slip'kik|Warchief|Dragonslayer|Mojo|Gordok|Sayge|Darkmoon|Boon/;
 const ALC_RE = /Rumsey Rum|Kreeg|Gordok Green Grog|Rum$|Brew|Ale$|Stout/;
 const DRINK_RE = /Dragonbreath|Chili/;
+// what each Forever Well Fed buff raises (SpellEffect table on wago.tools; the amount is not in the game data or the log)
+const WELL_FED = { 1248406: 'Stamina', 1248420: 'Agility', 1248421: 'Intellect', 1248422: 'Strength', 1249520: 'Spell Damage', 1249926: 'Spirit', 1249927: 'Healing' };
 const EXTRA_NAMES = { 1248406: 'Well Fed', 1248420: 'Well Fed', 1248421: 'Well Fed', 1248422: 'Well Fed', 1249520: 'Well Fed', 1249926: 'Well Fed', 1249927: 'Well Fed',
   16323: 'Juju Power', 16329: 'Juju Might', 16322: 'Juju Flurry', 16321: 'Juju Escape', 16326: 'Juju Ember', 16325: 'Juju Chill', 16327: 'Juju Guile' };
 const TEMP_ENCH = { 2506: 'Elemental Sharpening Stone', 2627: 'Wizard Oil', 2625: 'Lesser Mana Oil', 2628: 'Brilliant Wizard Oil', 2629: 'Brilliant Mana Oil',
@@ -476,7 +478,8 @@ function catAura(names, id) {
   const n = names.get(String(id)); if (!n) return [null, null];
   if (FLASK_RE.test(n)) return ['flask', n];
   if (ALC_RE.test(n)) return ['alcohol', n];
-  if (n === 'Well Fed' || DRINK_RE.test(n)) return ['food', n];
+  if (n === 'Well Fed') return ['food', WELL_FED[id] ? `Well Fed (${WELL_FED[id]})` : n];
+  if (DRINK_RE.test(n)) return ['food', n];
   if (WORLD_RE.test(n)) return ['world', n];
   if (SCROLL_NAMES.has(n)) return ['scroll', n];
   if (ELIXIR_RE.test(n)) return ['elixir', n];
