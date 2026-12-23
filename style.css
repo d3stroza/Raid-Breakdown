@@ -257,3 +257,5 @@ td.talc{white-space:nowrap}.talbtn{background:none;border:1px solid var(--line);
 #rbtip .tipl{margin:4px 0 2px;padding-left:16px;white-space:normal}#rbtip .tipl li{margin:2px 0}#rbtip .tipx{color:var(--muted);white-space:normal;margin-top:3px}
 
 #rbtip .rgrid{display:grid;grid-template-columns:repeat(4,minmax(6.5rem,auto));gap:3px 14px;margin-top:6px;white-space:nowrap}#rbtip .rgrid img{width:13px;height:13px;vertical-align:-2px;margin-right:4px}
+#t_cons td+td,#t_cons th+th,table.elix td+td,table.elix th+th{border-left:1px solid rgba(255,255,255,.09)}
+#t_cons td,#t_cons th{padding-left:9px;padding-right:9px}
