@@ -408,14 +408,15 @@ const ELIX = {
   mana: { name: 'Mana Regen', best: 'Greater Mageblood Elixir', ok: ['Greater Mageblood Elixir'], low: ['Mageblood Elixir', 'Lesser Mageblood Elixir', 'Minor Mageblood Elixir'] },
   int: { name: 'Intellect', best: 'Elixir of the Owl', ok: ['Elixir of the Owl', 'Elixir of Sages'], low: ['Elixir of the Sages', 'Elixir of Greater Intellect', 'Elixir of Intellect', 'Elixir of Lesser Intellect', 'Elixir of Cunning'] },
   spi: { name: 'Spirit', best: 'Elixir of the Whale', ok: ['Elixir of the Whale', 'Elixir of Greater Spirit'], low: ['Elixir of Spirit', 'Elixir of Lesser Spirit', 'Elixir of Minor Spirit', 'Elixir of the Sages'] },
+  holy: { name: 'Holy Power', best: 'Elixir of Holy Power', ok: ['Elixir of Holy Power'], low: [] },
   fire: { name: 'Fire Power', best: 'Elixir of Fire Power', ok: ['Elixir of Greater Firepower', 'Elixir of Fire Power'], low: [] },
   crit: { name: 'Crit', best: 'Elixir of the Owl', ok: ['Elixir of the Owl', 'Elixir of Sages', 'Elixir of the Whale', 'Elixir of the Mongoose'], low: [] },
   chili: { name: 'Dragonbreath Chili', best: 'Dragonbreath Chili', item: 12217, ok: ['Dragonbreath Chili'], low: [] },
   heal: { name: 'Healing', best: "Greater Cleric's Elixir", ok: ["Greater Cleric's Elixir"], low: ["Cleric's Elixir", "Lesser Cleric's Elixir", "Minor Cleric's Elixir"] },
 };
 const ROLES = [
-  { key: 'tank', name: 'Tanks', cols: ['hp', 'armor', 'agi', 'str', 'ap', 'sp', 'regen', 'arthas', 'chili'] },
-  { key: 'phys', name: 'Physical DPS', cols: ['hp', 'agi', 'str', 'ap', 'sp', 'mana', 'fire', 'chili'] },
+  { key: 'tank', name: 'Tanks', cols: ['hp', 'armor', 'agi', 'str', 'ap', 'sp', 'holy', 'regen', 'arthas', 'chili'] },
+  { key: 'phys', name: 'Physical DPS', cols: ['hp', 'agi', 'str', 'ap', 'sp', 'holy', 'mana', 'fire', 'chili'] },
   { key: 'caster', name: 'Caster DPS', cols: ['hp', 'sp', 'school', 'mana', 'crit'] },
   { key: 'healer', name: 'Heiler', cols: ['hp', 'heal', 'mana', 'crit'] },
 ];
@@ -426,9 +427,11 @@ const OPT = new Set(['fire', 'chili', 'regen']);
 // since the Dec 22 hotfix Dragonbreath Chili (like Shadow and Frost Oil) no longer scales with spell power: spell power and Fire Power elixirs do nothing for tanks and pure melee
 function optCols(r, g) { if (g !== 'tank' && g !== 'phys') return []; return r.cls === 'HUNTER' ? ['fire'] : g === 'tank' ? ['regen', 'chili'] : ['chili']; }
 function relevantCols(r, g) {
-  if (g === 'tank') return ROLES.find(x => x.key === g).cols.filter(c => !OPT.has(c) && (c !== 'sp' || r.cls === 'PALADIN')); // spell power: only paladin tanks (their own spells), warriors and druids got it only through chili and oils
+  if (g === 'tank') return ROLES.find(x => x.key === g).cols.filter(c => !OPT.has(c) && ((c !== 'sp' && c !== 'holy') || r.cls === 'PALADIN')); // spell power: only paladin tanks (their own spells), warriors and druids got it only through chili and oils
   if (g !== 'phys') return ROLES.find(x => x.key === g).cols;
-  if (['PALADIN Retribution', 'PALADIN Holy Shock', 'SHAMAN Enhancement'].includes(r.cls + ' ' + r.spec)) return ['hp', 'agi', 'str', 'ap', 'sp', 'mana'];
+  // Elixir of Holy Power is a school elixir and stacks with Greater Arcane Elixir: its own column for paladins
+  if (['PALADIN Retribution', 'PALADIN Holy Shock'].includes(r.cls + ' ' + r.spec)) return ['hp', 'agi', 'str', 'ap', 'sp', 'holy', 'mana'];
+  if (r.cls + ' ' + r.spec === 'SHAMAN Enhancement') return ['hp', 'agi', 'str', 'ap', 'sp', 'mana'];
   if (r.cls === 'HUNTER') return ['hp', 'agi', 'ap'];
   return ['hp', 'agi', 'str', 'ap'];
 }
