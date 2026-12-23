@@ -12,8 +12,8 @@ const fetchJson = (u) => fetch(u).then(r => r.json());
 
 // ---------- loading ----------
 async function loadData() {
-  const [ench, pawn, cons, avoid, items, cast, talents] = await Promise.all(['data/enchants.json', 'data/pawn.json', 'data/consumables.json', 'data/avoidable.json', 'data/itemids.json', 'data/casttimes.json', 'data/talents.json'].map(fetchJson));
-  S.data = { ench, pawn, cons, avoid, items, cast, talents };
+  const [ench, pawn, cons, avoid, items, cast, talents, tips] = await Promise.all(['data/enchants.json', 'data/pawn.json', 'data/consumables.json', 'data/avoidable.json', 'data/itemids.json', 'data/casttimes.json', 'data/talents.json', 'data/tips.json'].map(fetchJson));
+  S.data = { ench, pawn, cons, avoid, items, cast, talents, tips };
 }
 const tipCache = new Map();
 async function wh(kind, id) {
@@ -569,7 +569,7 @@ function drawWipes() {
   const top = [...c].sort((a, b) => b[1].pulls.size - a[1].pulls.size || b[1].n - a[1].n || b[1].first - a[1].first);
   const shown = top.slice(0, S.wall ? 99 : 5);
   $('t_wcause').innerHTML = '<thead><tr><th class="nosort">Ursache</th><th class="n nosort">In Wipes</th><th class="n nosort">Frühe Tode</th><th class="n nosort" title="Wie oft war es der erste Tod des Wipes">Erster Tod</th><th class="nosort">Wann</th><th class="nosort">Wen es traf</th></tr></thead><tbody>' +
-    shown.map(([k, o]) => `<tr><td>${abLink(k)}${k.startsWith('Melee (') ? ` <span class="muted">${esc(k.slice(7, -1))}</span>` : ''}${o.av ? ex('bad pub', o.av === o.n ? 'Vermeidbar' : `Bei ${o.av} von ${o.n} Toden vermeidbar`) : ''}</td>` +
+    shown.map(([k, o]) => `<tr><td>${abLink0(k)}${k.startsWith('Melee (') ? ` <span class="muted">${esc(k.slice(7, -1))}</span>` : ''}${tipIcon(k)}${o.av ? ex('bad pub', o.av === o.n ? 'Vermeidbar' : `Bei ${o.av} von ${o.n} Toden vermeidbar`) : ''}</td>` +
       `<td class="n"><b>${o.pulls.size}</b> <span class="muted">von ${wp.length}</span><div class="wbar"><i style="width:${100 * o.pulls.size / wp.length}%"></i></div></td><td class="n">${o.n} <span class="muted">von ${early.length}</span></td><td class="n${o.first ? '' : ' muted'}">${o.first ? o.first + '×' : '—'}</td><td>${timeSpots(o.ts)}</td>` +
       `<td class="wwho">${[...o.who].sort((a, b) => b[1] - a[1]).map(([n, x]) => pspan(n) + (x > 1 ? ` <span class="muted">${x}×</span>` : '')).join(', ')}</td></tr>`).join('') +
     (top.length > 5 ? `<tr><td colspan="6"><button class="btn small" data-wall>${S.wall ? 'Weniger zeigen' : `${top.length - 5} weitere zeigen`}</button></td></tr>` : '') + '</tbody>';
@@ -685,14 +685,14 @@ function avTimes(per2) {
   const order = S.D.pulls.map(p => p.pull).filter(id => by.has(id));
   if (!order.length) { el.innerHTML = `<p class="muted small avt-hint">Für ${esc(o.player)} gibt es zu dieser Auswahl keine Zeitpunkte (nur für Fähigkeiten auf der Gildenliste gespeichert).</p>`; return; }
   el.innerHTML = `<h3 class="avt-h">Zeitpunkte: ${esc(o.player)}</h3>` + order.map(id => { const l = by.get(id).sort((x, y) => x[0] - y[0]);
-    return `<div class="avt-row"><div class="avt-pull">${esc(pullLabel(id))}</div><div class="avt-hits">${l.map(([t, ab, a]) => `<span class="avt"><b>${mmss(t)}</b> ${abLink(ab)}${ab.startsWith('Melee (') ? ' <span class="muted">' + esc(ab.slice(6)) + '</span>' : ''} <span class="muted">${fmt(a)}</span></span>`).join('')}</div></div>`; }).join('');
+    return `<div class="avt-row"><div class="avt-pull">${esc(pullLabel(id))}</div><div class="avt-hits">${l.map(([t, ab, a]) => `<span class="avt"><b>${mmss(t)}</b> ${abLink0(ab)}${ab.startsWith('Melee (') ? ' <span class="muted">' + esc(ab.slice(6)) + '</span>' : ''} <span class="muted">${fmt(a)}</span></span>`).join('')}</div></div>`; }).join('');
 }
 DRAW.damage2 = () => {
   const av = avList(), rows = S.D.taken.filter(inPull);
   const by = new Map(); for (const r of rows) { const o = by.get(r.ability) || { ability: r.ability, source: r.source, boss: r.boss, amount: 0, players: new Set() }; o.amount += r.amount; o.players.add(r.player); by.set(r.ability, o); }
   const ab = sorted('ab', [...by.values()].map(o => ({ ...o, n: o.players.size })), (a, b) => b.amount - a.amount);
   $('t_abilities').innerHTML = head('ab', [['Fähigkeit', 'ability'], ['Quelle', 'source'], ['Boss', 'boss'], ['Schaden', 'amount', 1], ['Spieler', 'n', 1], ['Vermeidbar', null]]) + '<tbody>' +
-    ab.map(o => `<tr><td>${abLink(o.ability)}${o.ability.startsWith('Melee (') ? ' <span class="muted">' + esc(o.ability.slice(6)) + '</span>' : ''}</td><td class="muted">${esc(o.source)}</td><td class="muted">${esc(o.boss)}</td><td class="n">${fmt(o.amount)}</td><td class="n">${o.n}</td><td><select class="small" data-av="${esc(o.ability)}"><option value="">—</option><option value="all" ${av[o.ability] === 'all' ? 'selected' : ''}>Alle</option><option value="nontank" ${av[o.ability] === 'nontank' ? 'selected' : ''}>Nicht für Tanks</option><option value="nonprimary" ${av[o.ability] === 'nonprimary' ? 'selected' : ''}>Nicht für das primäre Ziel</option></select></td></tr>`).join('') + '</tbody>';
+    ab.map(o => `<tr><td>${abLink0(o.ability)}${o.ability.startsWith('Melee (') ? ' <span class="muted">' + esc(o.ability.slice(6)) + '</span>' : ''}${tipIcon(o.ability)}</td><td class="muted">${esc(o.source)}</td><td class="muted">${esc(o.boss)}</td><td class="n">${fmt(o.amount)}</td><td class="n">${o.n}</td><td><select class="small" data-av="${esc(o.ability)}"><option value="">—</option><option value="all" ${av[o.ability] === 'all' ? 'selected' : ''}>Alle</option><option value="nontank" ${av[o.ability] === 'nontank' ? 'selected' : ''}>Nicht für Tanks</option><option value="nonprimary" ${av[o.ability] === 'nonprimary' ? 'selected' : ''}>Nicht für das primäre Ziel</option></select></td></tr>`).join('') + '</tbody>';
   const role = new Map(S.D.perf.filter(r => r.pull === NIGHT).map(r => [r.player, r.role]));
   const per = new Map();
   for (const r of rows) { const v = avAmount(r, av[r.ability], role.get(r.player)); if (!v) continue; const o = per.get(r.player) || { player: r.player, amount: 0, top: new Map() }; o.amount += v; o.top.set(r.ability, (o.top.get(r.ability) || 0) + v); per.set(r.player, o); }
@@ -701,12 +701,12 @@ DRAW.damage2 = () => {
   const abt = new Map(); for (const o of per.values()) for (const [k, v] of o.top) abt.set(k, (abt.get(k) || 0) + v);
   const abl = [...abt].sort((x, y) => y[1] - x[1]);
   for (const k of [...S.avSel]) if (!abt.has(k)) S.avSel.delete(k);
-  $('avsel').innerHTML = abl.length ? abl.map(([k, v]) => abBtn(k, v)).join('') + (S.avSel.size ? '<button class="abtn clr" data-avclr="1">Alle zeigen</button>' : '') : '';
+  $('avsel').innerHTML = abl.length ? abl.map(([k, v]) => `<span class="abwrap">${abBtn(k, v)}${tipIcon(k)}</span>`).join('') + (S.avSel.size ? '<button class="abtn clr" data-avclr="1">Alle zeigen</button>' : '') : '';
   const sel = S.avSel.size ? S.avSel : null;
   const per2 = [...per.values()].map(o => { const top = new Map([...o.top].filter(([k]) => !sel || sel.has(k))); return { ...o, top, amount: [...top.values()].reduce((s, v) => s + v, 0) }; }).filter(o => o.amount > 0);
   const abMax = new Map(); for (const o of per2) for (const [k, v] of o.top) abMax.set(k, Math.max(abMax.get(k) || 0, v));
   $('t_avoid').innerHTML = '<thead><tr><th class="nosort">Spieler</th><th class="n nosort">' + (sel ? 'Schaden der Auswahl' : 'Vermeidbarer Schaden') + '</th><th class="nosort">Davon am meisten <span class="muted small">(Balken: voll = wer davon am meisten abbekommen hat)</span></th></tr></thead><tbody>' +
-    per2.sort((a, b) => b.amount - a.amount).map(o => prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}</td><td><div class="topab">${[...o.top].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `<div class="ta"><span class="tn">${abLink(k)}</span><span class="tv">${fmt(v)}</span><span class="tb" data-tip="${esc(`${Math.round(100 * v / (abMax.get(k) || v))} % vom höchsten Wert bei ${k.replace(/^Melee \((.*)\)$/, 'Melee Attack ($1)')} (${fmt(abMax.get(k) || v)})`)}"><i style="width:${Math.round(100 * v / (abMax.get(k) || v))}%"></i></span></div>`).join('')}</div></td></tr>`).join('') + '</tbody>';
+    per2.sort((a, b) => b.amount - a.amount).map(o => prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}</td><td><div class="topab">${[...o.top].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `<div class="ta"><span class="tn">${abLink(k, o.player)}</span><span class="tv">${fmt(v)}</span><span class="tb" data-tip="${esc(`${Math.round(100 * v / (abMax.get(k) || v))} % vom höchsten Wert bei ${k.replace(/^Melee \((.*)\)$/, 'Melee Attack ($1)')} (${fmt(abMax.get(k) || v)})`)}"><i style="width:${Math.round(100 * v / (abMax.get(k) || v))}%"></i></span></div>`).join('')}</div></td></tr>`).join('') + '</tbody>';
   avTimes(per2);
 };
 // ---- ability buttons with icon, name, Wowhead tooltip and a colour taken from the icon ----
@@ -736,14 +736,27 @@ const fmtK = (v) => v >= 1e6 ? (v / 1e6).toFixed(1).replace('.', ',') + ' Mio' :
 // ability with icon and tooltip; "Melee (Boss)" and "X (Splash)" link the base spell and keep the suffix as text
 const MELEE_ICON = 'inv_sword_04';
 const meleeLink = (src) => `<span class="melee" data-tip="${esc('Melee Attack (' + src + ')')}"><img src="https://wow.zamimg.com/images/wow/icons/small/${MELEE_ICON}.jpg" alt="">Melee</span>`;
-function abLink(k) { const mm = k.match(/^Melee \((.*)\)$/); if (mm) return meleeLink(mm[1]); const m = k.match(/^(.*?) \(([^()]*)\)$/); if (m && (m[1] === 'Melee' || !idOf(k))) return `${link(m[1])} <span class="muted">(${esc(m[2])})</span>`; return link(k); }
+function abLink(k, pl) { return abLink0(k) + tipIcon(k, pl); }
+function abLink0(k) { const mm = k.match(/^Melee \((.*)\)$/); if (mm) return meleeLink(mm[1]); const m = k.match(/^(.*?) \(([^()]*)\)$/); if (m && (m[1] === 'Melee' || !idOf(k))) return `${link(m[1])} <span class="muted">(${esc(m[2])})</span>`; return link(k); }
+// how to avoid it (data/tips.json, written with the guild): a small icon after the name, the tooltip lists the tips one per line
+const KICKS = { WARRIOR: 'Pummel oder Shield Bash', ROGUE: 'Kick', SHAMAN: 'Earth Shock', MAGE: 'Counterspell' };
+const FF_TIP = new Set(["Heaven's Wrath", 'Arcane Bloom', 'Out With a Bang', 'Fractured Soul', 'Detonate']);
+function tipIcon(k, pl) {
+  const t = ((S.data && S.data.tips) || {})[k]; if (!t) return '';
+  const mode = (avList() || {})[k], r = pl && S.D && S.D.perf.find(x => x.player === pl), kick = t.kick && r && KICKS[r.cls];
+  const lines = t.tips.map(x => `<li>${esc(x)}</li>`).join('');
+  const extra = [t.note || (mode === 'nontank' ? 'Für Tanks nicht vermeidbar.' : mode === 'nonprimary' ? 'Für das primäre Ziel nicht vermeidbar.' : ''),
+    FF_TIP.has(k) ? 'Zählt als Friendly Fire für den Spieler, der den Schaden auslöst.' : '',
+    t.kick ? (kick ? `Du hast selbst einen Kick: ${KICKS[r.cls]}.` : 'Kicks haben Warrior (Pummel, Shield Bash), Rogue (Kick), Shaman (Earth Shock) und Mage (Counterspell).') : ''].filter(Boolean);
+  return ` <span class="hastip tipi" tabindex="0" aria-label="So vermeidest du ${esc(k)}">?<span class="tip"><b>So vermeidest du ${esc(k)}</b><ul class="tipl">${lines}</ul>${extra.map(x => `<div class="tipx">${esc(x)}</div>`).join('')}</span></span>`;
+}
 S.ffSel = new Set();
 DRAW.ff = () => {
   const all = (S.D.ff || []).filter(inPull);
   const tot = new Map(); for (const r of all) tot.set(r.spell, (tot.get(r.spell) || 0) + r.amount);
   for (const k of [...S.ffSel]) if (!tot.has(k)) S.ffSel.delete(k);
   const sel = S.ffSel.size ? S.ffSel : null;
-  $('ffsel').innerHTML = tot.size > 1 || sel ? [...tot].sort((x, y) => y[1] - x[1]).map(([k, v]) => abBtn(k, v, 'ffb', S.ffSel)).join('') + (sel ? '<button class="abtn clr" data-ffclr="1">Alle zeigen</button>' : '') : '';
+  $('ffsel').innerHTML = tot.size > 1 || sel ? [...tot].sort((x, y) => y[1] - x[1]).map(([k, v]) => `<span class="abwrap">${abBtn(k, v, 'ffb', S.ffSel)}${tipIcon(k)}</span>`).join('') + (sel ? '<button class="abtn clr" data-ffclr="1">Alle zeigen</button>' : '') : '';
   const rows = all.filter(r => !sel || sel.has(r.spell));
   const by = new Map();
   for (const r of rows) { const o = by.get(r.culprit) || { player: r.culprit, amount: 0, hits: 0, victims: new Map(), spells: new Map() };

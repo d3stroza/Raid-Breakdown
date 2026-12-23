@@ -1,0 +1,346 @@
+{
+ "Shriek": {
+  "tips": [
+   "Unbedingt kicken: Wird Shriek unterbrochen, entsteht kein Schaden."
+  ],
+  "kick": true
+ },
+ "Melee (Kathris)": {
+  "tips": [
+   "Am Anfang kurz auf den Threat achten, damit der Boss beim Tank bleibt.",
+   "Nicht vor dem Boss stehen: Kathris trifft mit seinem Melee auch Spieler neben dem Tank (Cleave)."
+  ]
+ },
+ "Reeking Miasma": {
+  "tips": [
+   "Den Debuff so schnell wie möglich im Wasser loswerden: Kontakt mit Wasser entfernt ihn.",
+   "Wenn möglich schon vorher in der Nähe des Wassers stehen."
+  ]
+ },
+ "Rotting Spit": {
+  "tips": [
+   "Auf den Boden achten und aus den lila Pools herausgehen."
+  ]
+ },
+ "Melee (Gharalis the Abyssal)": {
+  "tips": [
+   "Am Anfang kurz auf den Threat achten, damit der Boss beim Tank bleibt.",
+   "Nicht vor dem Boss stehen: Gharalis trifft mit seinem Melee auch Spieler neben dem Tank (Cleave)."
+  ]
+ },
+ "Spore Explosion": {
+  "tips": [
+   "Die Explosionen kommen leicht verzögert unter den Spielern. In kleinen Schritten zur neuen Position gehen.",
+   "Nicht zu schnell und nicht zu langsam laufen, sonst landen die Explosionen bei anderen Spielern."
+  ]
+ },
+ "Rotting Breath": {
+  "tips": [
+   "Als DD und Heiler immer hinter dem Boss stehen: Der Breath ist ein Kegel nach vorne."
+  ]
+ },
+ "Mycosis": {
+  "tips": [
+   "Schnell herauslaufen und dispellen lassen.",
+   "Kannst du selbst dispellen, lauf heraus und dispell dich selbst."
+  ]
+ },
+ "Melee (Ancient of Decay)": {
+  "tips": [
+   "Am Anfang kurz auf den Threat achten, damit der Boss beim Tank bleibt.",
+   "Nicht vor dem Boss stehen: Er trifft mit seinem Melee auch Spieler neben dem Tank (Cleave)."
+  ]
+ },
+ "Boulder Toss": {
+  "tips": [
+   "Basaltus schaut vor dem Wurf lange in die Richtung, in die er wirft. Einfach aus der Wurfrichtung herauslaufen."
+  ]
+ },
+ "Chaotic Attack (Splash)": {
+  "tips": [
+   "Splash-Schaden im Umkreis von 8 Metern um das Ziel.",
+   "Etwas mehr Abstand zu anderen Spielern lassen."
+  ]
+ },
+ "Fel Fire": {
+  "tips": [
+   "Unter dem Spieler mit Chaos Brand (meist der Tank) entsteht grünes Feuer am Boden.",
+   "Der Tank zieht den Boss heraus, damit er nicht selbst darin steht.",
+   "Beim Folgen nicht selbst ins grüne Feuer laufen.",
+   "Für Tanks nicht ganz vermeidbar: Ein Teil des Schadens kommt direkt."
+  ]
+ },
+ "Wild Slash": {
+  "tips": [
+   "Kegel-Angriff nach vorne: immer hinter dem Boss stehen.",
+   "Auch Offtanks sollten nicht getroffen werden."
+  ]
+ },
+ "Melee (Bandalar, Summit Guardian)": {
+  "tips": [
+   "Am Anfang auf den Threat achten: Nur der Tank sollte diesen Schaden nehmen."
+  ]
+ },
+ "Melee (Foglurker)": {
+  "tips": [
+   "Am Anfang auf den Threat achten: Nur der Tank sollte diesen Schaden nehmen."
+  ]
+ },
+ "Melee (Old Gloomlurker)": {
+  "tips": [
+   "Am Anfang auf den Threat achten: Nur der Tank sollte diesen Schaden nehmen."
+  ]
+ },
+ "Multi-Shot": {
+  "tips": [
+   "Der Boss schaut in die Richtung, in die er schießt. Steht man in Blickrichtung, ein Stück zur Seite gehen.",
+   "Direkt danach kommt meistens ein Splash-Angriff (Burning Blade): beim Ausweichen nicht auf den Tank laufen."
+  ]
+ },
+ "Burning Blade": {
+  "tips": [
+   "Splash-Angriff, der vom Tank ausgeht: nicht auf dem Tank stehen.",
+   "Nach Multi-Shot kommt immer direkt Burning Blade: am Ende des Multi-Shots nicht auf dem Tank stehen."
+  ]
+ },
+ "Chilling Blade": {
+  "tips": [
+   "Trifft immer das Ziel mit der meisten Aggro, normalerweise den Tank: nicht overthreaten."
+  ]
+ },
+ "Freezing Trap (Trigger)": {
+  "tips": [
+   "Die Fallen werden 3 Sekunden nach Freezing Arrow scharf.",
+   "Sobald Fallen erscheinen, auf den Boden achten und nicht hineinlaufen.",
+   "Notfalls zieht der Tank den Boss aus den Fallen heraus."
+  ]
+ },
+ "Rain of Arrows": {
+  "tips": [
+   "Aus dem Rain of Arrows herauslaufen: Der Pfeilhagel hält eine Weile an."
+  ]
+ },
+ "Charged Shot": {
+  "tips": [
+   "Niemals zwischen Boss und Tank stehen: Charged Shot trifft normalerweise nur den Tank."
+  ]
+ },
+ "Melee (Stormwraith)": {
+  "tips": [
+   "Auf den Threat achten: Stormwraith hat sehr häufig Threat-Resets.",
+   "Notfalls dem Tank entgegenlaufen."
+  ]
+ },
+ "Starfall": {
+  "tips": [
+   "Sobald der Cast durch ist, einen Schritt zur Seite machen: Etwas verzögert schlägt ein Stern dort ein, wo man am Ende des Casts stand.",
+   "Nicht auf die Position von Mitspielern laufen.",
+   "Nicht zu früh laufen, sonst trifft der Stern Mitspieler."
+  ]
+ },
+ "Collapsing Star": {
+  "tips": [
+   "Den Debuff weit außen ablegen (durch Dispel) und danach schnell aus der Fläche herauslaufen.",
+   "Auf Mitspieler achten: Legt jemand die Fläche zu nah ab, sofort heraus."
+  ]
+ },
+ "Hurricane": {
+  "tips": [
+   "Aus dem Hurricane herauslaufen: Die große Fläche macht dauerhaft Schaden."
+  ]
+ },
+ "Breath of Decay": {
+  "tips": [
+   "Niemals vor dem Boss stehen: Der Breath geht immer in Richtung des aktuellen Tanks."
+  ]
+ },
+ "Detonate": {
+  "tips": [
+   "Die Geister explodieren, sobald sie nah am fixierten Spieler sind: Sie müssen vorher getötet werden.",
+   "Als fixierter Spieler nie zu nah an den Geist kommen. Die Reichweite ist größer, als man denkt."
+  ]
+ },
+ "Melee (Wild Spirit)": {
+  "tips": [
+   "Wie bei Detonate: den Geist nie zu nah herankommen lassen."
+  ]
+ },
+ "Assimilation": {
+  "tips": [
+   "Die grün blubbernde Fläche am Rand der Arena: nicht darin stehen bleiben.",
+   "Sie heilt außerdem den Boss."
+  ]
+ },
+ "Chain Lightning": {
+  "tips": [
+   "Weit genug weg vom primären Ziel stehen, damit der Blitz nicht auf dich überspringt."
+  ]
+ },
+ "Melee (Amethrax)": {
+  "tips": [
+   "Amethrax fixiert einen Spieler, der Boss muss gekitet werden.",
+   "Nicht zu nah am Rand der Arena kiten, dort wird man zusätzlich verlangsamt.",
+   "Den Boss immer von einem Mitspieler slowen lassen.",
+   "Wenn der Fixate ein neues Ziel sucht, in diesem Moment nicht nah am Boss stehen."
+  ]
+ },
+ "Crystal Breaker": {
+  "tips": [
+   "Trifft nur den Tank und setzt dessen Threat zurück: danach auf den Threat achten."
+  ]
+ },
+ "Melee (Chillhowl)": {
+  "tips": [
+   "Der Boss greift nur den Tank an: auf den Threat achten."
+  ]
+ },
+ "Rime Slam": {
+  "tips": [
+   "Der Boss greift nur den Tank an: auf den Threat achten."
+  ]
+ },
+ "Snowlder Toss": {
+  "tips": [
+   "Auf das Ziel und den schwarzen Schatten unter ihm achten: Die Stelle wird am Anfang des Casts festgelegt.",
+   "Aus der Fläche herausgehen, dann trifft der Wurf niemanden."
+  ]
+ },
+ "Melee (Elder Tangleclaw)": {
+  "tips": [
+   "Der Boss greift nur den Tank an: auf den Threat achten."
+  ]
+ },
+ "Melee (Broodweaver Arrax)": {
+  "tips": [
+   "Der Boss greift nur den Tank an: auf den Threat achten."
+  ]
+ },
+ "Melee (Del'lynar Songwood)": {
+  "tips": [
+   "Der Boss greift nur den Tank an: auf den Threat achten."
+  ]
+ },
+ "Arcane Cascade": {
+  "tips": [
+   "Die Arcane-Explosionen entstehen immer an den Illusionen: nie in ihrer Nähe stehen."
+  ]
+ },
+ "Overflowing Mana": {
+  "tips": [
+   "Die Fläche bleibt kurz auf dem Boden liegen: nach der Phase kurz warten, bevor man wieder an den Boss geht."
+  ]
+ },
+ "Inexorable Advance": {
+  "tips": [
+   "Schnell auf die gegenüberliegende Seite laufen, dann treffen einen die Explosionen nicht.",
+   "Der Boss beginnt auf einer Seite und endet kurz vor der gegenüberliegenden Raumseite."
+  ]
+ },
+ "Shadow Barrage": {
+  "tips": [
+   "Sonya teleportiert sich zu einem zufälligen Spieler und beginnt dann zu casten. Während des Casts ist genug Zeit, Abstand aufzubauen.",
+   "Nicht schon vor dem Teleport loslaufen und wenn möglich vorher gestackt stehen, damit niemand Mitspieler mit hineinzieht.",
+   "Siehst du die Nameplate des Bosses nicht mehr, ist der Abstand sicher groß genug."
+  ]
+ },
+ "Mark of the Raven": {
+  "tips": [
+   "Die Statuen fixieren einen Spieler. Der Laserstrahl beginnt immer dort, wo der Spieler beim Start des Fixates stand, egal ob er vorher losläuft.",
+   "Notfalls ansagen, wenn der Strahl in der Nähe von Mitspielern startet."
+  ]
+ },
+ "Shadow Pool": {
+  "tips": [
+   "Nach Shadow Barrage bleiben lila Pfützen auf dem Boden liegen: nicht hineinlaufen und sich nicht hineinknocken lassen."
+  ]
+ },
+ "Melee (Ravus)": {
+  "tips": [
+   "Der Boss greift nur den Tank an: auf den Threat achten."
+  ]
+ },
+ "Melee (Darlissa)": {
+  "tips": [
+   "Der Boss greift nur den Tank an: auf den Threat achten."
+  ]
+ },
+ "Ravish": {
+  "tips": [
+   "Der Boss greift nur den Tank an: auf den Threat achten."
+  ]
+ },
+ "Wicked Discharge": {
+  "tips": [
+   "Nach der Bombe bleibt eine Fläche auf dem Boden liegen: die Flächen außen dicht beieinander ablegen.",
+   "Danach nicht hineinlaufen."
+  ]
+ },
+ "Out With a Bang": {
+  "tips": [
+   "Die Bombe geht nach 6 Sekunden hoch: außen ablegen, damit sie keine Mitspieler trifft.",
+   "Danach bleibt eine Fläche liegen, die dauerhaft Schaden macht."
+  ]
+ },
+ "Melee (Well of Sorrow)": {
+  "tips": [
+   "Der Boss greift nur den Tank an: auf den Threat achten.",
+   "Verlässt der Tank den Boss, greift er automatisch den nächsten Spieler an."
+  ]
+ },
+ "Heaven's Wrath": {
+  "tips": [
+   "Die Bombe muss außen abgelegt werden: früh herauslaufen und eine freie Stelle suchen.",
+   "Auf die Debuffs achten, um zu sehen, ob du eine Bombe hast."
+  ]
+ },
+ "Fractured Soul": {
+  "tips": [
+   "Läuft der Debuff aus, nimmst du selbst Schaden und alle Mitspieler um dich herum auch.",
+   "Gedebuffte Spieler nicht alle auf einer Stelle stacken: nah beieinander, damit man die Geister danach gut töten kann, aber nicht zu nah, sonst gibt es zu viel AoE-Schaden."
+  ]
+ },
+ "Fan of Knives": {
+  "tips": [
+   "Am besten nur 2 Ranged-DDs oder Heiler außen stehen lassen und niemanden in ihre Nähe.",
+   "Sonya springt dann immer auf einen dieser beiden. Steht niemand daneben, trifft Fan of Knives nur das Ziel."
+  ],
+  "note": "Für das Ziel, auf das Sonya springt, nicht vermeidbar, auch nicht der Bleed danach."
+ },
+ "Arcane Bloom": {
+  "tips": [
+   "Die Bombe muss herausgetragen werden: eine freie Stelle ohne Mitspieler suchen.",
+   "Vorher heilen lassen, damit du den Schaden selbst überlebst."
+  ]
+ },
+ "Soul Rip": {
+  "tips": [
+   "Den Debuff nicht dispellen: Er ist eine Dispel-Falle."
+  ]
+ },
+ "Putrefaction": {
+  "tips": [
+   "Mit diesem Cast lässt der Boss explodierende Pilze unter den Spielern wachsen: aus den Flächen mit Pilzen herausgehen."
+  ]
+ },
+ "Gravity Well": {
+  "tips": [
+   "Die Fläche erscheint unter Spielern, deren Umbral Mark dispellt wurde: die Fläche außen ablegen.",
+   "Darauf achten, wenn Flächen zu nah beieinander liegen."
+  ]
+ },
+ "Cyclone": {
+  "tips": [
+   "Der Boss schaut in die Richtung, in die er Cyclone castet: aus seiner Blickrichtung herausgehen."
+  ]
+ },
+ "Savage Slam": {
+  "tips": [
+   "Savage Slam geht auf ein Ziel: mit einem Schritt zur Seite ausweichen."
+  ]
+ },
+ "Convoke the Spirits": {
+  "tips": [
+   "Lässt alle 8 Sekunden Wisps erscheinen. Für sie gilt dasselbe wie bei Detonate: töten und nie zu nah an den fixierten Spieler kommen lassen."
+  ]
+ }
+}

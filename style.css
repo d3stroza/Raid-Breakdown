@@ -252,3 +252,6 @@ td.talc{white-space:nowrap}.talbtn{background:none;border:1px solid var(--line);
 .wleg .wdot{position:static;display:inline-block;margin:0 2px;vertical-align:-1px}.wdet{margin:4px 0 12px;padding:4px 10px 8px;border-left:2px solid var(--line)}.wdet .btn{margin-top:8px}
 @media(max-width:700px){.wtl{grid-template-columns:3.6rem minmax(0,1fr) 5.6rem;gap:6px}.wend{white-space:normal}}
 #wipes .it{margin-right:0}
+
+.tipi{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;background:#2b3a55;color:#9cc3ff;font-size:10.5px;font-weight:700;cursor:help;margin-left:3px;vertical-align:1px;flex:none}.tipi:hover,.tipi:focus{background:#3d5684;color:#fff}.abwrap{display:inline-flex;align-items:center;gap:2px}
+#rbtip .tipl{margin:4px 0 2px;padding-left:16px;white-space:normal}#rbtip .tipl li{margin:2px 0}#rbtip .tipx{color:var(--muted);white-space:normal;margin-top:3px}

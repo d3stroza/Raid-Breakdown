@@ -74,6 +74,7 @@ const FF_CARRY = { "Heaven's Wrath": ["Heaven's Wrath"], 'Arcane Bloom': ['Arcan
 const FF_DMG = {}; for (const [d, l] of Object.entries(FF_CARRY)) for (const x of l) FF_DMG[x] = d;
 const FF_DIRECT = new Set(['Fractured Soul']);
 const FF_FIXATE = new Set(['Detonate']);
+const SPLIT_NAMES = { 1271414: ['Collapsing Star', 'Collapsing Star (Debuff)'] }; // the debuff ticking on its carrier; the star left behind keeps the name
 const NEAR_PRIM = new Set(['Fan of Knives']);
 const COST_POT = /^(?!Create ).*(?:Potion|^Restore Mana$|Stoneshield|Mighty Rage|Great Rage|^Rage$|Invulnerability|Free Action|Living Action|Healthstone|Demonic Rune|Dark Rune|Restore Energy|Purging|Nightmare|Shadow Protection|Beast Slaying|Spellblasting|Frenzy|Healing Potion|Thistle Tea)|Sapper|Dynamite|Grenade|Bomb|Target Dummy|Explosive Sheep|Repair Bot|Oil of Immolation|Fire Shield/;
 
@@ -176,6 +177,8 @@ function analyse(text, progress, CONS) {
       continue;
     }
     const p = split(body);
+    // same name, different spells: keep them apart where only one of them is avoidable
+    if (SPLIT_NAMES[p[9]] && p[10] === SPLIT_NAMES[p[9]][0]) p[10] = SPLIT_NAMES[p[9]][1];
     if (ev === 'ZONE_CHANGE') { zone = p[2]; continue; }
     if (ev === 'ENCOUNTER_START') {
       if (trash) { trash.end = trash.lastev; segs.push(trash); trash = null; }
