@@ -261,3 +261,10 @@ td.talc{white-space:nowrap}.talbtn{background:none;border:1px solid var(--line);
 #t_cons td,#t_cons th{padding-left:9px;padding-right:9px}
 
 .hmulti{display:inline-flex;gap:3px;justify-content:center}.hmulti .hlink{display:inline}
+
+.ddtg{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0 10px}#ddtgq{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 8px;min-width:240px}
+.ddbar{display:flex;height:12px;border-radius:3px;overflow:hidden;background:rgba(255,255,255,.04);min-width:120px}.ddbar span{display:block;height:100%}.ddbar.big{height:16px}td.ddbc{min-width:220px}
+.ddleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;margin:6px 0 10px}.ddleg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.ddsch{display:inline-flex;align-items:center;gap:5px;font-size:12.5px}.ddsch::before{content:"";width:9px;height:9px;border-radius:2px;background:var(--c)}
+.ddgrid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}@media(max-width:900px){.ddgrid{grid-template-columns:1fr}}
+.ddtgr{cursor:pointer}.ddtgr.on td{color:#e0b84a}.ddtlr{margin:4px 0 10px}.ddsvg{width:100%;height:90px;background:rgba(255,255,255,.03);border-radius:6px}

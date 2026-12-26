@@ -105,7 +105,7 @@ const clock = (t) => { const d = new Date(t * 1000); return d.toISOString().slic
 function newSeg(kind, name, start) {
   return { kind, name, start, end: start, lastev: start, kill: null, dmg: new Map(), heal: new Map(), taken: new Map(), takenAb: new Map(), takenPrim: new Map(), abSrc: new Map(),
     npcTaken: new Map(), npcNames: new Map(), deaths: [], casts: new Map(), active: new Map(), swing: new Map(), blocked: new Map(), meleeTaken: new Map(),
-    interrupts: new Map(), dispels: new Map(), cc: [], kicks: [], kickCasts: [], avHits: new Map(), tal: new Map(), auraEv: new Map(), mana: new Map(), auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), recentHeal: new Map(), manaEv: [], npcHp: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [], npcs: new Set() };
+    interrupts: new Map(), dispels: new Map(), cc: [], kicks: [], kickCasts: [], avHits: new Map(), tal: new Map(), auraEv: new Map(), dd: new Map(), ddT: new Map(), ddTl: new Map(), mt: new Map(), mana: new Map(), auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), recentHeal: new Map(), manaEv: [], npcHp: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [], npcs: new Set() };
 }
 const inc = (m, k, v = 1) => m.set(k, (m.get(k) || 0) + v);
 const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } return l; };
@@ -271,6 +271,13 @@ function analyse(text, progress, CONS) {
       const who = isP(src) ? src : owner.get(src);
       if (who && hostile(dflags) && !isP(dst)) {
         inc(s.dmg, who, amt);
+        // damage done breakdown: per ability (pets and totems under their own name), target, 5 s buckets, own melee hit table
+        { const sw = ev === 'SWING_DAMAGE', key = who === src ? ab : `${ab} [${sname}]`, crit = sw ? (p[35] && p[35] !== 'nil') : (p[38] && p[38] !== 'nil'), sch = sw ? 1 : (parseInt(p[11], 16) || 1);
+          let m = s.dd.get(who); if (!m) { m = new Map(); s.dd.set(who, m); } let v = m.get(key); if (!v) { v = [0, 0, 0, 0, sch, ev === 'SPELL_PERIODIC_DAMAGE' ? 1 : 0]; m.set(key, v); }
+          v[0] += amt; v[1]++; if (crit) v[2]++; if (amt > v[3]) v[3] = amt;
+          let tg = s.ddT.get(who); if (!tg) { tg = new Map(); s.ddT.set(who, tg); } inc(tg, dname, amt);
+          if (s.kind === 'boss') { let tl = s.ddTl.get(who); if (!tl) { tl = []; s.ddTl.set(who, tl); } const b = Math.max(0, Math.floor((t - s.start) / 5)); tl[b] = (tl[b] || 0) + amt; }
+          if (sw && who === src) { let mt = s.mt.get(who); if (!mt) { mt = {}; s.mt.set(who, mt); } const k = crit ? 'crit' : (p[36] && p[36] !== 'nil') ? 'glancing' : (p[33] && p[33] !== '0' && p[33] !== 'nil') ? 'block' : 'hit'; mt[k] = (mt[k] || 0) + 1; } }
         // own auto attacks keep you busy until the next swing (slow two-handers up to ~3.8 s); pet swings count 1.5 s
         if (ev === 'SWING_DAMAGE' || ev === 'RANGE_DAMAGE') listOf(s.active, who).push(who === src ? [t, 3.8] : t);
         inc(s.npcTaken, dst, amt); s.npcNames.set(dst, dname); npcLast.set(dst, t);
@@ -320,7 +327,8 @@ function analyse(text, progress, CONS) {
       }
     } else if (ev === 'SWING_MISSED') {
       if (isP(dst) && hostile(sflags)) { let sw = s.swing.get(dst); if (!sw) { sw = {}; s.swing.set(dst, sw); } const k = p[9].toLowerCase(); sw[k] = (sw[k] || 0) + 1; }
-      else { const who = isP(src) ? src : owner.get(src); if (who) listOf(s.active, who).push(who === src ? [t, 3.8] : t); }
+      else { const who = isP(src) ? src : owner.get(src); if (who) listOf(s.active, who).push(who === src ? [t, 3.8] : t);
+        if (who && who === src && hostile(dflags)) { let mt = s.mt.get(who); if (!mt) { mt = {}; s.mt.set(who, mt); } const k = (p[9] || '').toLowerCase(); mt[k] = (mt[k] || 0) + 1; } }
     } else if (ev === 'SPELL_HEAL' || ev === 'SPELL_PERIODIC_HEAL') {
       const who = isP(src) ? src : owner.get(src);
       if (isP(dst)) { const rh = listOf(s.recentHeal, dst); rh.push([Math.round((t - s.start) * 10) / 10, p[10], (+p[31]) - (+p[33]), who ? (players.get(who) || {}).name || '' : '', +p[33]]); if (rh.length > 60) rh.shift(); }
@@ -544,7 +552,7 @@ function build(A) {
         const sum = (m) => [...m.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0); const tw = new Map(); for (const [g, ts] of s.tankSw) { const w = presence(ts, s.end).map(([a, b]) => [Math.max(a - 2, s.start), b]); if (w.length) tw.set(g, w); }
         return { tankTime: sum(tw), debuffs: wins.size ? uptimeW(s.debuffs, wins, s.start, tw) : {}, actDur: Math.round(act * 10) / 10, boss: s.name }; })() : {}),
       ...(COUNCIL[s.name] ? (() => { const parts = councilParts(s); return parts.length ? { parts, debuffs: councilBest(parts), boss: s.name } : {}; })() : {}),
-      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), kicks: s.kicks, kickCasts: s.kickCasts, mana: s.mana, active: s.active, manaEv: s.manaEv, npcHp: s.npcHp, gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, avHits: s.avHits, tal: s.tal, auraEv: s.auraEv, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
+      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), kicks: s.kicks, kickCasts: s.kickCasts, mana: s.mana, active: s.active, manaEv: s.manaEv, npcHp: s.npcHp, gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, avHits: s.avHits, tal: s.tal, auraEv: s.auraEv, dd: s.dd, ddT: s.ddT, ddTl: s.ddTl, mt: s.mt, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
   }
   // specs
   for (const [g, v] of players) {
@@ -560,7 +568,7 @@ function emitTk(out, pull, agg) {
 }
 function rowsOut(A, pulls) {
   const { players, castDur, castTimes } = A; const P = players; const nm = (g) => P.get(g).name;
-  const out = { buffs: [], pulls: [], perf: [], deaths: [], deathhits: [], taken: [], avhits: [], tank: [], debuffs: [], events: [], cc: [], flags: [] };
+  const out = { buffs: [], pulls: [], perf: [], deaths: [], deathhits: [], taken: [], avhits: [], dd: [], tank: [], debuffs: [], events: [], cc: [], flags: [] };
   const NIGHT = 'night';
   // lowest boss HP of a wipe: the encounter's boss(es) by name (several bosses: average), else the enemy with the most HP
   const bossLow = (p) => { if (p.kind !== 'boss' || p.kill || !p.npcHp || !p.npcHp.size) return null; const enc = p.label.replace(/ #\d+.*$/, ''), names = BOSS_GROUP[enc] || COUNCIL[enc] || [enc];
@@ -593,6 +601,8 @@ function rowsOut(A, pulls) {
       for (const [tt, sp0] of r.pots) { const sp = PRETTY[sp0] || sp0; out.events.push({ pull: pid, player: nm(g), kind: RUNE_HS.has(sp) ? 'Rune' : OTHER_POT.has(sp) ? 'Other' : 'Potion', spell: sp, t: tt }); }
       for (const [tt, sp] of r.engi) out.events.push({ pull: pid, player: nm(g), kind: 'Engineering', spell: sp, t: tt });
       for (const [tt, sp] of r.cds) { if (DROP.has(sp)) continue; out.events.push({ pull: pid, player: nm(g), kind: A.trinkets.has(sp) ? 'Trinket' : RACIALS.has(sp) ? 'Racial' : 'Cooldown', spell: sp, t: tt }); }
+      if (p.dd && p.dd.get(g)) { const tgm = p.ddT.get(g) || new Map(), tl = p.ddTl && p.ddTl.get(g);
+        out.dd.push({ pull: pid, player: nm(g), ab: [...p.dd.get(g)].map(([k, v]) => [k, ...v]), tg: [...tgm].sort((a, b) => b[1] - a[1]), ...(tl ? { tl: Array.from(tl, x => x || 0) } : {}), ...(p.mt && p.mt.get(g) ? { mt: p.mt.get(g) } : {}) }); }
       for (const [ab, l] of (p.avHits && p.avHits.get(g)) || []) out.avhits.push({ pull: pid, player: nm(g), ability: ab, hits: l });
       for (const [ab, v] of r.ab) out.taken.push({ pull: pid, player: nm(g), ability: ab, amount: v, prim: r.prim[ab] || 0, source: r.absrc[ab] || '', boss: p.kind === 'boss' ? p.name : 'Trash' });
       const m = r.melee;

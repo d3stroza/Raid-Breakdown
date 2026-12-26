@@ -64,6 +64,7 @@
     <div class="seg" id="pullseg" role="group" aria-label="Auswahl der Pulls"></div>
     <nav class="tabs" role="tablist">
       <button class="tab" data-tab="overview" aria-selected="true">Übersicht</button>
+      <button class="tab" data-tab="dd">Damage Done</button>
       <button class="tab" data-tab="consumables">Consumables</button>
       <button class="tab" data-tab="cooldowns">Potions &amp; Cooldowns</button>
       <button class="tab" data-tab="cc">Interrupts &amp; Stuns</button>
@@ -75,6 +76,21 @@
       <button class="tab" data-tab="gear">Gear &amp; Enchants</button>
       <button class="tab" data-tab="wipes">Wipe-Analyse</button>
     </nav>
+
+    <section id="dd" hidden>
+     <div class="card">
+      <h2>Schaden pro Spieler</h2>
+      <p class="note">Für die oben gewählten Pulls. Der Balken ist nach Schadensart eingefärbt. Engineering, Consumables &amp; Procs und Pets &amp; Totems sind im Gesamtschaden enthalten und zusätzlich einzeln aufgeführt. Klick auf einen Spieler zeigt seine Fähigkeiten, sein Melee-Trefferbild und seinen DPS-Verlauf.</p>
+      <div class="ddtg"><label for="ddtgq">Ziel:</label> <input id="ddtgq" list="ddtglist" placeholder="Alle Ziele, oder Ziel suchen …" autocomplete="off"><datalist id="ddtglist"></datalist> <button class="segb" id="ddtgb" data-ddtg="boss">Nur Boss</button> <button class="segb" id="ddtga" data-ddtg="adds">Nur Adds</button> <button class="segb" id="ddtgx" data-ddtg="">Alle</button></div>
+      <div id="ddschool" class="ddschool"></div>
+      <div class="wrap"><table id="t_dd"></table></div>
+     </div>
+     <div class="card" id="ddpcard" hidden>
+      <h2 id="ddptitle"></h2>
+      <div class="ddgrid"><div class="wrap"><table id="t_ddab"></table></div><div><h3>Ziele</h3><div class="wrap"><table id="t_ddtg"></table></div><h3>Melee-Trefferbild</h3><div id="ddmt"></div></div></div>
+      <h3>DPS-Verlauf</h3><div id="ddtl"></div>
+     </div>
+    </section>
 
     <section id="overview" class="card">
       <h2>Leistung pro Spieler</h2>

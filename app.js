@@ -386,6 +386,66 @@ document.addEventListener('click', (ev) => { const t = ev.target.closest && ev.t
   if (t.dataset && t.dataset.talset) { talOverlay(S.talOpen[0], +t.dataset.talset); return; }
   if (t.classList.contains('tclose') || t.id === 'taloverlay' && ev.target.id === 'taloverlay') { $('taloverlay').hidden = true; S.talOpen = null; } }, true);
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && $('taloverlay') && !$('taloverlay').hidden) { $('taloverlay').hidden = true; S.talOpen = null; } });
+// ---------- damage done ----------
+const SCHOOL = { 1: ['Physical', '#c9a26b'], 2: ['Holy', '#ffe680'], 4: ['Fire', '#ff7d1a'], 8: ['Nature', '#4dd65a'], 16: ['Frost', '#7fd8ff'], 32: ['Shadow', '#9a7dff'], 64: ['Arcane', '#ff80ff'] };
+const schoolOf = (m) => SCHOOL[m] || [Object.entries(SCHOOL).filter(([k]) => m & k).map(([, v]) => v[0]).join('/') || 'Andere', '#999'];
+// extra damage: engineering explosives, consumables and item/enchant/racial procs (oils: Shadow Bolt / Frostbolt / Fireball from a class that has no such spell), pets and totems ("Name [Pet]")
+const DD_ENGI = /Sapper|Dynamite|Grenade|Bomb|Mortar|Rocket/;
+const DD_PROC = new Set(['Dragonbreath Chili', 'Dragonfire Potion', 'Stratholme Holy Water', 'Flame Lash', 'Touch of the Grave', 'Spearing Strike', 'Lacerating Strikes', 'Fiery Weapon', 'Lightning', 'Rotcleaver', 'Wound',
+  'Bulwark of Lost Seasons', 'Cloud of Chained Essence', 'Gloves of Holy Might', "Smokey's Lighter", 'Fire Shield', 'Thorium Shield Spike', 'Thorns', 'Retribution Aura', 'Windfury Totem', 'Soulrip', 'Greater Cryoblast']);
+function ddCat(ab, cls) { if (/ \[.*\]$/.test(ab)) return 'pet'; if (DD_ENGI.test(ab)) return 'engi';
+  if (DD_PROC.has(ab) || (ab === 'Shadow Bolt' && cls !== 'WARLOCK') || (ab === 'Frostbolt' && cls !== 'MAGE') || (ab === 'Fireball' && cls !== 'MAGE')) return 'proc'; return ''; }
+const DD_CAT = { engi: 'Engineering', proc: 'Consumables & Procs', pet: 'Pets & Totems' };
+function ddPulls() { return allSel() ? selBoss() : new Set([S.pull]); }
+function ddBossNames(pid) { const p = S.D.pulls.find(x => x.pull === pid) || {}; return new Set([p.boss, ...((p.parts || []).map(x => x.boss))].filter(Boolean)); }
+// share of a row's damage that went to the chosen targets (abilities are not split by target in the data, so they are scaled)
+function ddShare(r) { const f = S.ddtg || ''; if (!f) return 1; const tot = r.tg.reduce((a, x) => a + x[1], 0) || 1, bn = ddBossNames(r.pull);
+  const on = r.tg.filter(([n]) => f === 'boss' ? bn.has(n) : f === 'adds' ? !bn.has(n) : n === f).reduce((a, x) => a + x[1], 0); return on / tot; }
+DRAW.dd = () => {
+  if (!S.D.dd) { $('t_dd').innerHTML = '<tr><td class="muted">Diese Raid-Datei ist noch ohne Damage-Done-Daten. Sie wird beim nächsten Neuauswerten ergänzt.</td></tr>'; return; }
+  const pulls = ddPulls(), rows = S.D.dd.filter(r => pulls.has(r.pull)), dur = S.D.pulls.filter(p => pulls.has(p.pull)).reduce((a, p) => a + (p.dur || 0), 0) || 1;
+  // target list for the search box
+  const tgs = new Map(); for (const r of rows) for (const [n, v] of r.tg) tgs.set(n, (tgs.get(n) || 0) + v);
+  $('ddtglist').innerHTML = [...tgs].sort((a, b) => b[1] - a[1]).map(([n]) => `<option value="${esc(n)}">`).join('');
+  for (const b of document.querySelectorAll('[data-ddtg]')) b.classList.toggle('on', (S.ddtg || '') === b.dataset.ddtg);
+  if (document.activeElement !== $('ddtgq')) $('ddtgq').value = ['boss', 'adds', ''].includes(S.ddtg || '') ? '' : S.ddtg;
+  const per = new Map();
+  for (const r of rows) { const cls = (S.D.perf.find(x => x.player === r.player) || {}).cls, k = ddShare(r); if (!k) continue;
+    const o = per.get(r.player) || { player: r.player, cls, dmg: 0, sch: {}, engi: 0, proc: 0, pet: 0 }; per.set(r.player, o);
+    for (const [ab, tot, , , , sch] of r.ab) { const v = tot * k; o.dmg += v; o.sch[sch] = (o.sch[sch] || 0) + v; const c = ddCat(ab, cls); if (c) o[c] += v; } }
+  const all = [...per.values()], raid = all.reduce((a, o) => a + o.dmg, 0) || 1, top = Math.max(1, ...all.map(o => o.dmg));
+  for (const o of all) { o.dps = Math.round(o.dmg / dur); o.share = Math.round(1000 * o.dmg / raid) / 10; o.dmg = Math.round(o.dmg); }
+  const rsch = {}; for (const o of all) for (const [k, v] of Object.entries(o.sch)) rsch[k] = (rsch[k] || 0) + v;
+  const bar = (sch, tot, w) => Object.entries(sch).sort((a, b) => b[1] - a[1]).map(([k, v]) => { const [n, c] = schoolOf(+k); return `<span style="width:${100 * v / tot * w}%;background:${c}" title="${esc(n)}: ${fmt(Math.round(v))} (${Math.round(100 * v / tot)} %)"></span>`; }).join('');
+  $('ddschool').innerHTML = `<div class="ddbar big">${bar(rsch, raid, 1)}</div><div class="ddleg">${Object.entries(rsch).sort((a, b) => b[1] - a[1]).map(([k, v]) => { const [n, c] = schoolOf(+k); return `<span><i style="background:${c}"></i>${esc(n)} ${Math.round(100 * v / raid)} %</span>`; }).join('')}</div>`;
+  const list = sorted('dd', all, (a, b) => b.dmg - a.dmg);
+  const ex = (v) => v ? fmt(Math.round(v)) : '<span class="muted">–</span>';
+  $('t_dd').innerHTML = head('dd', [['Spieler', 'player'], ['Schaden', 'dmg', 1], ['DPS', 'dps', 1], ['Anteil', 'share', 1], ['Nach Schadensart', null], ['Engineering', 'engi', 1], ['Consumables & Procs', 'proc', 1], ['Pets & Totems', 'pet', 1]]) + '<tbody>' +
+    list.map(o => `${prow(o.player)}<td class="pname">${esc(o.player)}</td><td class="n">${fmt(o.dmg)}</td><td class="n">${fmt(o.dps)}</td><td class="n">${o.share.toLocaleString('de-DE')} %</td><td class="ddbc"><div class="ddbar">${bar(o.sch, o.dmg || 1, o.dmg / top)}</div></td><td class="n">${ex(o.engi)}</td><td class="n">${ex(o.proc)}</td><td class="n">${ex(o.pet)}</td></tr>`).join('') + '</tbody>';
+  ddPlayer(rows, dur);
+};
+function ddPlayer(rows, dur) {
+  const pl = S.hl && rows.some(r => r.player === S.hl) ? S.hl : null; $('ddpcard').hidden = !pl; if (!pl) return;
+  const mine = rows.filter(r => r.player === pl), cls = (S.D.perf.find(x => x.player === pl) || {}).cls, ab = new Map(), tg = new Map(), mt = {};
+  for (const r of mine) { const k = ddShare(r); for (const [n, tot, hits, crits, mx, sch, dot] of r.ab) { const o = ab.get(n) || { ab: n, dmg: 0, hits: 0, crits: 0, max: 0, sch, dot }; o.dmg += tot * k; o.hits += hits; o.crits += crits; o.max = Math.max(o.max, mx); ab.set(n, o); }
+    for (const [n, v] of r.tg) tg.set(n, (tg.get(n) || 0) + v); for (const [x, v] of Object.entries(r.mt || {})) mt[x] = (mt[x] || 0) + v; }
+  const tot = [...ab.values()].reduce((a, o) => a + o.dmg, 0) || 1;
+  const list = sorted('ddab', [...ab.values()].map(o => ({ ...o, dmg: Math.round(o.dmg), pct: Math.round(1000 * o.dmg / tot) / 10, critp: o.hits ? Math.round(100 * o.crits / o.hits) : 0, avg: o.hits ? Math.round(o.dmg / o.hits) : 0, cat: DD_CAT[ddCat(o.ab, cls)] || '' })), (a, b) => b.dmg - a.dmg);
+  $('ddptitle').innerHTML = `<span style="color:${clsOf(pl) || 'inherit'}">${esc(pl)}</span> <span class="muted small">· ${fmt(Math.round(tot))} Schaden, ${fmt(Math.round(tot / dur))} DPS</span>`;
+  $('t_ddab').innerHTML = head('ddab', [['Fähigkeit', 'ab'], ['Schule', null], ['Schaden', 'dmg', 1], ['Anteil', 'pct', 1], ['Treffer', 'hits', 1], ['Crit', 'critp', 1], ['Ø', 'avg', 1], ['Max', 'max', 1], ['Art', 'cat']]) + '<tbody>' +
+    list.map(o => { const m = o.ab.match(/^(.*) \[(.*)\]$/), [sn, sc] = schoolOf(o.sch); return `<tr><td>${m ? `${abLink0(m[1])} <span class="muted">(${esc(m[2])})</span>` : abLink0(o.ab)}${o.dot ? ' <span class="muted small">(DoT)</span>' : ''}</td><td><span class="ddsch" style="--c:${sc}">${esc(sn)}</span></td><td class="n">${fmt(o.dmg)}</td><td class="n">${o.pct.toLocaleString('de-DE')} %</td><td class="n">${fmt(o.hits)}</td><td class="n">${o.critp} %</td><td class="n">${fmt(o.avg)}</td><td class="n">${fmt(o.max)}</td><td class="muted small">${esc(o.cat)}</td></tr>`; }).join('') + '</tbody>';
+  const tt = [...tg.values()].reduce((a, v) => a + v, 0) || 1;
+  $('t_ddtg').innerHTML = '<tbody>' + [...tg].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([n, v]) => `<tr class="ddtgr${S.ddtg === n ? ' on' : ''}" data-ddtgname="${esc(n)}"><td>${esc(n)}</td><td class="n">${fmt(v)}</td><td class="n muted">${Math.round(100 * v / tt)} %</td></tr>`).join('') + '</tbody>';
+  const sw = Object.values(mt).reduce((a, v) => a + v, 0);
+  const MT = [['hit', 'Hit', '#6c9'], ['crit', 'Crit', '#e0b84a'], ['glancing', 'Glancing', '#8ab'], ['block', 'Block', '#a98'], ['miss', 'Miss', '#c66'], ['dodge', 'Dodge', '#d85'], ['parry', 'Parry', '#e55']];
+  $('ddmt').innerHTML = sw ? `<div class="ddbar">${MT.filter(([k]) => mt[k]).map(([k, n, c]) => `<span style="width:${100 * mt[k] / sw}%;background:${c}" title="${n}: ${mt[k]}"></span>`).join('')}</div><div class="ddleg">${MT.filter(([k]) => mt[k]).map(([k, n, c]) => `<span><i style="background:${c}"></i>${n} ${mt[k]} (${Math.round(100 * mt[k] / sw)} %)</span>`).join('')}</div>${(mt.parry || 0) >= Math.max(3, 0.03 * sw) ? '<p class="small warn">Auffällig viele Parrys: Gegner parieren nur von vorne, also vermutlich oft vor dem Gegner gestanden.</p>' : ''}` : '<p class="muted small">Keine eigenen Nahkampf-Schläge in dieser Auswahl.</p>';
+  const tls = mine.filter(r => r.tl && r.tl.length).slice(0, 12), col = clsOf(pl) || '#e0b84a';
+  $('ddtl').innerHTML = tls.length ? tls.map(r => { const W = 600, H = 90, n = r.tl.length, mx = Math.max(1, ...r.tl) / 5, pts = r.tl.map((v, i) => `${(i + 0.5) * W / n},${H - 4 - (H - 14) * (v / 5) / mx}`).join(' ');
+    return `<div class="ddtlr"><div class="muted small">${esc(pullLabel(r.pull))} · max ${fmt(Math.round(mx))} DPS</div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="ddsvg"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg></div>`; }).join('') : '<p class="muted small">Verlauf gibt es nur für Boss-Pulls.</p>';
+}
+document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-ddtg],[data-ddtgname]'); if (!b) return;
+  if (b.dataset.ddtgname != null) S.ddtg = S.ddtg === b.dataset.ddtgname ? '' : b.dataset.ddtgname; else S.ddtg = b.dataset.ddtg; DRAW.dd(); });
+document.addEventListener('change', (ev) => { if (ev.target.id === 'ddtgq') { S.ddtg = ev.target.value.trim(); DRAW.dd(); } });
 DRAW.overview = () => {
   drawMe(); drawTimeline();
   const rows = sorted('ov', S.D.perf.filter(inPull).map(r => ({ ...r, tal: r.tal || (S.D.perf.find(x => x.pull === NIGHT && x.player === r.player) || {}).tal, wcl: wclOf(r.player) ? wclOf(r.player).v : -1, ffd: ffOf(r.player), avd: Math.round(avOf(r.player)) })), (a, b) => S.wcl ? b.wcl - a.wcl || b.dps - a.dps : b.dps - a.dps);
