@@ -83,7 +83,7 @@ for (const [key, [enc, cls, spec, metric, boss]] of want) {
     if (!fight || !actor) { console.log('Top-Log', key, ': Spieler nicht gefunden'); continue; }
     const t = await gql('query($c:String,$f:[Int],$s:Int){reportData{report(code:$c){table(dataType:Casts,fightIDs:$f,sourceID:$s)}}}', { c: best.report.code, f: [best.report.fightID], s: actor.id });
     const tab = t.reportData.report.table, ents = (tab && (tab.data || tab).entries) || [], min = (fight.endTime - fight.startTime) / 60000;
-    const cpm = {}; for (const e of ents) if (e.name && e.total) cpm[e.name] = Math.round(100 * e.total / min) / 100;
+    const cpm = {}; for (const e of ents) if (e.name && e.total) { const k = e.name.replace(/ \(Rank \d+\)$/, ''); cpm[k] = Math.round(100 * ((cpm[k] || 0) + e.total / min)) / 100; } // spell names without the rank, like in our logs
     top[key] = { boss, cls, spec, name: best.name, amount: Math.round(best.amount || 0), code: best.report.code, fight: best.report.fightID, min: Math.round(min * 10) / 10, cpm, fetched: new Date().toISOString() };
     fetched++; console.log('Top-Log', key, best.name, Object.keys(cpm).length, 'Zauber');
   } catch (e) { console.log('Top-Log', key, 'Fehler:', e.message); }

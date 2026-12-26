@@ -438,11 +438,13 @@ function topCompare(player, pulls) {
   const w = S.wcl && S.wcl.players && S.wcl.players[player]; if (!w || !S.top || !S.D.casts) return [];
   const out = [];
   for (const pl of S.D.pulls.filter(p => p.kind === 'boss' && p.kill && pulls.has(p.pull))) {
-    const f = w.fights.find(x => x[0] === pl.boss), top = f && S.top[`${f[6]}|${f[7]}|${f[8]}|${f[3]}`], cr = S.D.casts.find(x => x.pull === pl.pull && x.player === player);
+    const f = w.fights.find(x => x[0] === pl.boss); let top = f && S.top[`${f[6]}|${f[7]}|${f[8]}|${f[3]}`]; const cr = S.D.casts.find(x => x.pull === pl.pull && x.player === player);
     const pr = S.D.perf.find(x => x.pull === pl.pull && x.player === player); if (!top || !cr || !pr) continue;
     const min = (pr.alive || pl.dur || 60) / 60, mine = Object.fromEntries(cr.c.map(([n, k]) => [n, Math.round(100 * k / min) / 100]));
-    const rows = [...new Set([...Object.keys(top.cpm), ...Object.keys(mine)])].filter(n => !NO_CPM.has(n) && ((top.cpm[n] || 0) >= 0.3 || (mine[n] || 0) >= 0.3))
-      .map(n => { const t = top.cpm[n] || 0, m = mine[n] || 0, adv = t >= 0.3 && m < 0.8 * t ? (m ? 'öfter benutzen' : 'nicht benutzt') : m >= 0.3 && m > 1.3 * Math.max(t, 0.2) ? (t ? 'deutlich öfter als Top' : 'nutzt Top nicht') : ''; return { n, t, m, adv, gap: t - m }; })
+    const tc = {}; for (const [n, v] of Object.entries(top.cpm)) { const k = n.replace(/ \(Rank \d+\)$/, ''); tc[k] = Math.round(100 * ((tc[k] || 0) + v)) / 100; } // WCL names carry the rank
+    top = { ...top, cpm: tc };
+    const rows = [...new Set([...Object.keys(top.cpm), ...Object.keys(mine)])].filter(n => !NO_CPM.has(n) && ((top.cpm[n] || 0) >= 1 || (mine[n] || 0) >= 1)) // rotation spells only: one-off casts (cooldowns, potions, Blink) are noise in a few minutes
+      .map(n => { const t = top.cpm[n] || 0, m = mine[n] || 0, adv = t >= 1 && m < 0.8 * t && t - m >= 0.5 ? (m ? 'öfter benutzen' : 'nicht benutzt') : m >= 1 && m > 1.3 * Math.max(t, 0.5) ? (t ? 'deutlich öfter als Top' : 'nutzt Top nicht') : ''; return { n, t, m, adv, gap: t - m }; })
       .sort((a, b) => b.t - a.t || b.m - a.m);
     out.push({ pull: pl, top, rows }); }
   return out;
