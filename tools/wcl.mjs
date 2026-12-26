@@ -65,33 +65,44 @@ for (const file of raids) {
 }
 fs.writeFileSync(CFG_F, JSON.stringify(cfg, null, 1) + '\n');
 
-// best log per boss and spec: casts per minute of the #1 parse, to compare our players with (data/wcl-top.json, refreshed after 3 days)
+// best log per boss and spec: casts per minute of the #1 parse, plus the best parse with a build like ours (talent nodes from CombatantInfo),
+// to compare our players with (data/wcl-top.json, refreshed after 3 days)
 const TOP_F = path.join(ROOT, 'data/wcl-top.json'); let top = {}; try { top = JSON.parse(fs.readFileSync(TOP_F, 'utf8')); } catch (e) { /* first run */ }
-const want = new Map();
-for (const file of raids) { let w; try { w = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/wcl', file), 'utf8')); } catch (e) { continue; }
-  for (const p of Object.values(w.players || {})) for (const f of p.fights) if (f[6] && f[7] && f[8]) want.set(`${f[6]}|${f[7]}|${f[8]}|${f[3]}`, [f[6], f[7], f[8], f[3], f[0]]); }
+const want = new Map(), builds = new Map();
+for (const file of raids) { let w, R; try { w = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/wcl', file), 'utf8')); R = JSON.parse(fs.readFileSync(path.join(ROOT, 'raids', file), 'utf8')); } catch (e) { continue; }
+  for (const [nm, p] of Object.entries(w.players || {})) for (const f of p.fights) if (f[6] && f[7] && f[8]) { const key = `${f[6]}|${f[7]}|${f[8]}|${f[3]}`; want.set(key, [f[6], f[7], f[8], f[3], f[0]]);
+    const sets = (R.talents || {})[nm] || [], pl = (R.pulls || []).find(x => x.kind === 'boss' && x.kill && x.boss === f[0]), set = (pl && sets.find(x => x.pulls.includes(pl.pull))) || sets[0];
+    if (set) { const l = builds.get(key) || []; if (!l.some(b => JSON.stringify(b) === JSON.stringify(set.nodes))) l.push(set.nodes); builds.set(key, l); } } }
+const sim = (a, b) => { const m = new Map(a.map(([id, r]) => [String(id), r])); let s = 0, ta = 0, tb = 0; for (const [, r] of a) ta += r; for (const [id, r] of b) { tb += r; s += Math.min(r, m.get(String(id)) || 0); } return s / Math.max(ta, tb, 1); };
+const actorsOf = new Map();
+async function entryOf(best) {
+  if (!actorsOf.has(best.report.code)) { const r = await gql('query($c:String){reportData{report(code:$c){masterData{actors(type:"Player"){id name}}}}}', { c: best.report.code }); actorsOf.set(best.report.code, r.reportData.report.masterData.actors); }
+  const actor = actorsOf.get(best.report.code).find(a => a.name === best.name); if (!actor) return null;
+  const r = await gql('query($c:String,$f:[Int],$s:Int){reportData{report(code:$c){fights(fightIDs:$f){id startTime endTime} events(dataType:CombatantInfo,fightIDs:$f,sourceID:$s){data}}}}', { c: best.report.code, f: [best.report.fightID], s: actor.id });
+  const rep0 = r.reportData.report, fight = rep0.fights[0], ci = (rep0.events.data || [])[0] || {};
+  return { name: best.name, amount: Math.round(best.amount || 0), code: best.report.code, fight: best.report.fightID, actor: actor.id, min: fight ? Math.round((fight.endTime - fight.startTime) / 6000) / 10 : 0, nodes: (ci.talentTree || []).map(t => [t.nodeID, t.rank]) };
+}
+async function cpmOf(e) {
+  const t = await gql('query($c:String,$f:[Int],$s:Int){reportData{report(code:$c){table(dataType:Casts,fightIDs:$f,sourceID:$s)}}}', { c: e.code, f: [e.fight], s: e.actor });
+  const tab = t.reportData.report.table, ents = (tab && (tab.data || tab).entries) || [], cpm = {};
+  for (const x of ents) if (x.name && x.total) { const k = x.name.replace(/ \(Rank \d+\)$/, ''); cpm[k] = Math.round(100 * ((cpm[k] || 0) + x.total / (e.min || 1))) / 100; } // spell names without the rank, like in our logs
+  e.cpm = cpm; return e;
+}
 let fetched = 0;
-// one-off probe: what a ranking entry and a CombatantInfo event look like (talents), printed into the workflow log
-if (!cfg.probedTalents2) { try { const [k0, v0] = [...want][0]; const d = await gql('query($e:Int,$c:String,$s:String,$m:CharacterRankingMetricType){worldData{encounter(id:$e){characterRankings(className:$c,specName:$s,metric:$m,page:1)}}}', { e: v0[0], c: v0[1], s: v0[2], m: v0[3] });
-  const b = d.worldData.encounter.characterRankings.rankings[0]; console.log('PROBE ranking keys', Object.keys(b).join(','), JSON.stringify(b).slice(0, 1500));
-  const r = await gql('query($c:String){reportData{report(code:$c){masterData{actors(type:"Player"){id name}}}}}', { c: b.report.code }); const a = r.reportData.report.masterData.actors.find(x => x.name === b.name);
-  const ev = await gql('query($c:String,$f:[Int],$s:Int){reportData{report(code:$c){events(dataType:CombatantInfo,fightIDs:$f,sourceID:$s){data}}}}', { c: b.report.code, f: [b.report.fightID], s: a.id });
-  const e0 = ev.reportData.report.events.data[0] || {}; console.log('PROBE keys', Object.keys(e0).join(',')); const rest = { ...e0 }; delete rest.gear; delete rest.auras; console.log('PROBE rest', JSON.stringify(rest).slice(0, 3000)); cfg.probedTalents2 = true; fs.writeFileSync(CFG_F, JSON.stringify(cfg, null, 1) + '\n'); } catch (e) { console.log('PROBE Fehler', e.message); } }
 for (const [key, [enc, cls, spec, metric, boss]] of want) {
-  const old = top[key]; if (old && Date.now() - Date.parse(old.fetched) < 3 * 864e5) continue;
+  const old = top[key]; if (old && old.v === 2 && Date.now() - Date.parse(old.fetched) < 3 * 864e5) continue;
   if (fetched >= 400) { console.log('Top-Logs: Limit für diesen Lauf erreicht, Rest beim nächsten Mal'); break; }
   try {
     const d = await gql('query($e:Int,$c:String,$s:String,$m:CharacterRankingMetricType){worldData{encounter(id:$e){characterRankings(className:$c,specName:$s,metric:$m,page:1)}}}', { e: enc, c: cls, s: spec, m: metric });
-    const rk = d.worldData.encounter && d.worldData.encounter.characterRankings, best = rk && rk.rankings && rk.rankings[0];
-    if (!best || !best.report) { console.log('Top-Log', key, ': keins'); continue; }
-    const r = await gql('query($c:String,$f:[Int]){reportData{report(code:$c){fights(fightIDs:$f){id startTime endTime} masterData{actors(type:"Player"){id name}}}}}', { c: best.report.code, f: [best.report.fightID] });
-    const rep0 = r.reportData.report, fight = rep0.fights[0], actor = rep0.masterData.actors.find(a => a.name === best.name);
-    if (!fight || !actor) { console.log('Top-Log', key, ': Spieler nicht gefunden'); continue; }
-    const t = await gql('query($c:String,$f:[Int],$s:Int){reportData{report(code:$c){table(dataType:Casts,fightIDs:$f,sourceID:$s)}}}', { c: best.report.code, f: [best.report.fightID], s: actor.id });
-    const tab = t.reportData.report.table, ents = (tab && (tab.data || tab).entries) || [], min = (fight.endTime - fight.startTime) / 60000;
-    const cpm = {}; for (const e of ents) if (e.name && e.total) { const k = e.name.replace(/ \(Rank \d+\)$/, ''); cpm[k] = Math.round(100 * ((cpm[k] || 0) + e.total / min)) / 100; } // spell names without the rank, like in our logs
-    top[key] = { boss, cls, spec, name: best.name, amount: Math.round(best.amount || 0), code: best.report.code, fight: best.report.fightID, min: Math.round(min * 10) / 10, cpm, fetched: new Date().toISOString() };
-    fetched++; console.log('Top-Log', key, best.name, Object.keys(cpm).length, 'Zauber');
+    const rk = ((d.worldData.encounter && d.worldData.encounter.characterRankings && d.worldData.encounter.characterRankings.rankings) || []).filter(x => x.report);
+    if (!rk.length) { console.log('Top-Log', key, ': keins'); continue; }
+    const first = await entryOf(rk[0]); if (!first) { console.log('Top-Log', key, ': Spieler nicht gefunden'); continue; }
+    first.pos = 1; await cpmOf(first); const alts = [];
+    // a build like ours: at least 85 % of the talent points the same, among the top 10
+    for (const b of builds.get(key) || []) { if (sim(first.nodes, b) >= 0.85 || alts.some(a => sim(a.nodes, b) >= 0.85)) continue;
+      for (let i = 1; i < Math.min(rk.length, 10); i++) { const e = await entryOf(rk[i]); if (e && sim(e.nodes, b) >= 0.85) { e.pos = i + 1; await cpmOf(e); alts.push(e); break; } } }
+    top[key] = { v: 2, boss, cls, spec, best: first, alts, fetched: new Date().toISOString() };
+    fetched++; console.log('Top-Log', key, first.name, alts.length ? `+ ${alts.length} ähnliche Builds` : '');
   } catch (e) { console.log('Top-Log', key, 'Fehler:', e.message); }
 }
 fs.writeFileSync(TOP_F, JSON.stringify(top));

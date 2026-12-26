@@ -434,17 +434,25 @@ DRAW.dd = () => {
 };
 // casts per minute against the #1 log of the same spec on the same boss (Warcraft Logs, data/wcl-top.json)
 const NO_CPM = new Set(['Melee', 'Auto Shot', 'Shoot', 'Shoot Bow', 'Shoot Crossbow', 'Throw', 'Wand']);
+const talSim = (a, b) => { const m = new Map((a || []).map(([id, r]) => [String(id), r])); let s0 = 0, ta = 0, tb = 0; for (const [, r] of a || []) ta += r; for (const [id, r] of b) { tb += r; s0 += Math.min(r, m.get(String(id)) || 0); } return s0 / Math.max(ta, tb, 1); };
+// talents that differ between the top log and the player: [spell id, top rank, own rank]
+function talDiff(top, mine) { const T = (S.data.talents || {}).n || {}, a = new Map((top || []).map(([id, r]) => [String(id), r])), b = new Map((mine || []).map(([id, r]) => [String(id), r])), out = [];
+  for (const id of new Set([...a.keys(), ...b.keys()])) { const x = a.get(id) || 0, y = b.get(id) || 0; if (x !== y && T[id]) out.push([T[id][5], x, y, T[id][1]]); } return out.sort((p, q) => (q[1] - q[2]) - (p[1] - p[2])); }
 function topCompare(player, pulls) {
   const w = S.wcl && S.wcl.players && S.wcl.players[player]; if (!w || !S.top || !S.D.casts) return [];
   const out = [];
   for (const pl of S.D.pulls.filter(p => p.kind === 'boss' && p.kill && pulls.has(p.pull))) {
     const f = w.fights.find(x => x[0] === pl.boss); let top = f && S.top[`${f[6]}|${f[7]}|${f[8]}|${f[3]}`]; const cr = S.D.casts.find(x => x.pull === pl.pull && x.player === player);
+    // the build the player had on this pull; compare with the best log that has a similar build (>= 85 % of the talent points the same), else the best log
+    const sets = (S.D.talents || {})[player] || [], myb = ((sets.find(x => x.pulls.includes(pl.pull)) || sets[0]) || {}).nodes || [];
+    if (top && top.v === 2) { const cands = [top.best, ...(top.alts || [])].sort((a, b) => a.pos - b.pos), hit = myb.length ? cands.find(c => talSim(c.nodes, myb) >= 0.85) : null;
+      top = { ...(hit || top.best), cls: top.cls, spec: top.spec, similar: !!hit, simPct: myb.length ? Math.round(100 * talSim((hit || top.best).nodes, myb)) : null, myb }; }
     const pr = S.D.perf.find(x => x.pull === pl.pull && x.player === player); if (!top || !cr || !pr) continue;
     const min = (pr.alive || pl.dur || 60) / 60, mine = Object.fromEntries(cr.c.map(([n, k]) => [n, Math.round(100 * k / min) / 100]));
     const tc = {}; for (const [n, v] of Object.entries(top.cpm)) { const k = n.replace(/ \(Rank \d+\)$/, ''); tc[k] = Math.round(100 * ((tc[k] || 0) + v)) / 100; } // WCL names carry the rank
     top = { ...top, cpm: tc };
     const rows = [...new Set([...Object.keys(top.cpm), ...Object.keys(mine)])].filter(n => !NO_CPM.has(n) && ((top.cpm[n] || 0) >= 1 || (mine[n] || 0) >= 1)) // rotation spells only: one-off casts (cooldowns, potions, Blink) are noise in a few minutes
-      .map(n => { const t = top.cpm[n] || 0, m = mine[n] || 0, adv = t >= 1 && m < 0.8 * t && t - m >= 0.5 ? (m ? 'öfter benutzen' : 'nicht benutzt') : m >= 1 && m > 1.3 * Math.max(t, 0.5) ? (t ? 'deutlich öfter als Top' : 'nutzt Top nicht') : ''; return { n, t, m, adv, gap: t - m }; })
+      .map(n => { const t = top.cpm[n] || 0, m = mine[n] || 0, d = t ? Math.round(100 * (m - t) / t) : null, adv = t >= 1 && d <= -15 && t - m >= 0.5 ? (m ? 'öfter benutzen' : 'nicht benutzt') : m >= 1 && (d == null || d >= 30) ? (t ? 'deutlich öfter als Top' : 'nutzt Top nicht') : ''; return { n, t, m, d, adv, gap: t - m }; })
       .sort((a, b) => b.t - a.t || b.m - a.m);
     out.push({ pull: pl, top, rows }); }
   return out;
@@ -453,8 +461,10 @@ const cpmF = (v) => v.toLocaleString('de-DE', { minimumFractionDigits: 1, maximu
 function topCompareHtml(player, pulls) {
   const cmp = topCompare(player, pulls); if (!cmp.length) return '<p class="muted small">Kein Vergleich möglich: Er gibt es nur für Boss-Kills, die bei Warcraft Logs hochgeladen sind, und erst nach dem nächsten Abgleich (täglich gegen 10 Uhr).</p>';
   const host = (S.wcl && S.wcl.host) || 'https://forever.warcraftlogs.com';
-  return cmp.map(({ pull, top, rows }) => `<div class="topcmp"><div class="topcmph"><b>${esc(pull.boss)}</b> <span class="muted small">· bestes Log ${esc(top.spec)} ${esc(top.cls)}: <a href="${host}/reports/${encodeURIComponent(top.code)}#fight=${top.fight}" target="_blank" rel="noopener">${esc(top.name)}</a>, ${fmt(top.amount)} ${top.min ? `· ${cpmF(top.min)} min` : ''}</span></div>
-    <table class="topt"><thead><tr><th>Zauber</th><th class="n">Top CPM</th><th class="n">Du CPM</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td>${abLink0(r.n)}</td><td class="n">${cpmF(r.t)}</td><td class="n">${cpmF(r.m)}</td><td class="small ${r.adv === 'öfter benutzen' || r.adv === 'nicht benutzt' ? 'warn' : 'muted'}">${esc(r.adv)}</td></tr>`).join('')}</tbody></table></div>`).join('');
+  return cmp.map(({ pull, top, rows }) => { const diff = top.nodes && top.myb && top.myb.length ? talDiff(top.nodes, top.myb) : [];
+    const dl = diff.length ? `<details class="topdiff"><summary>${diff.length} Talente anders${top.simPct != null ? ` (${top.simPct} % der Punkte gleich)` : ''}</summary><ul>${diff.map(([sp, x, y]) => `<li><a href="https://www.wowhead.com/forever/spell=${sp}" target="_blank" rel="noopener">Talent ${sp}</a> <span class="muted">Top ${x} · du ${y}</span></li>`).join('')}</ul></details>` : (top.myb && top.myb.length && top.nodes ? '<div class="muted small">Gleiche Talente wie du.</div>' : '');
+    return `<div class="topcmp"><div class="topcmph"><b>${esc(pull.boss)}</b> <span class="muted small">· ${top.similar && top.pos > 1 ? `bestes Log mit ähnlichem Build (Platz ${top.pos})` : 'bestes Log'} ${esc(top.spec)} ${esc(top.cls)}: <a href="${host}/reports/${encodeURIComponent(top.code)}#fight=${top.fight}" target="_blank" rel="noopener">${esc(top.name)}</a>, ${fmt(top.amount)} ${top.min ? `· ${cpmF(top.min)} min` : ''}${top.v === undefined && top.similar === false && top.simPct != null ? ` · <span class="warn">anderer Build (${top.simPct} % gleich), kein ähnlicher in den Top 10</span>` : ''}</span></div>${dl}
+    <table class="topt"><thead><tr><th>Zauber</th><th class="n">Top CPM</th><th class="n">Du CPM</th><th class="n">Abweichung</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td>${abLink0(r.n)}</td><td class="n">${cpmF(r.t)}</td><td class="n">${cpmF(r.m)}</td><td class="n ${r.d != null && r.d <= -15 ? 'warn' : 'muted'}">${r.d == null ? '–' : (r.d > 0 ? '+' : '') + r.d + ' %'}</td><td class="small ${r.adv === 'öfter benutzen' || r.adv === 'nicht benutzt' ? 'warn' : 'muted'}">${esc(r.adv)}</td></tr>`).join('')}</tbody></table></div>`; }).join('');
 }
 function ddPlayer(rows, dur) {
   const pl = S.hl && rows.some(r => r.player === S.hl) ? S.hl : null; $('ddpcard').hidden = !pl; if (!pl) return;
