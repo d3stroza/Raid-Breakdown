@@ -73,7 +73,7 @@ for (const file of raids) { let w; try { w = JSON.parse(fs.readFileSync(path.joi
 let fetched = 0;
 for (const [key, [enc, cls, spec, metric, boss]] of want) {
   const old = top[key]; if (old && Date.now() - Date.parse(old.fetched) < 3 * 864e5) continue;
-  if (fetched >= 120) { console.log('Top-Logs: Limit für diesen Lauf erreicht, Rest beim nächsten Mal'); break; }
+  if (fetched >= 400) { console.log('Top-Logs: Limit für diesen Lauf erreicht, Rest beim nächsten Mal'); break; }
   try {
     const d = await gql('query($e:Int,$c:String,$s:String,$m:CharacterRankingMetricType){worldData{encounter(id:$e){characterRankings(className:$c,specName:$s,metric:$m,page:1)}}}', { e: enc, c: cls, s: spec, m: metric });
     const rk = d.worldData.encounter && d.worldData.encounter.characterRankings, best = rk && rk.rankings && rk.rankings[0];
