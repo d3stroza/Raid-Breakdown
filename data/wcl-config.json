@@ -11,5 +11,6 @@
  },
  "guildId": 833974,
  "server": "normal",
- "region": "EU"
+ "region": "EU",
+ "probedTalents": true
 }
