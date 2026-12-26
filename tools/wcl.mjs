@@ -71,6 +71,12 @@ const want = new Map();
 for (const file of raids) { let w; try { w = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/wcl', file), 'utf8')); } catch (e) { continue; }
   for (const p of Object.values(w.players || {})) for (const f of p.fights) if (f[6] && f[7] && f[8]) want.set(`${f[6]}|${f[7]}|${f[8]}|${f[3]}`, [f[6], f[7], f[8], f[3], f[0]]); }
 let fetched = 0;
+// one-off probe: what a ranking entry and a CombatantInfo event look like (talents), printed into the workflow log
+if (!cfg.probedTalents) { try { const [k0, v0] = [...want][0]; const d = await gql('query($e:Int,$c:String,$s:String,$m:CharacterRankingMetricType){worldData{encounter(id:$e){characterRankings(className:$c,specName:$s,metric:$m,page:1)}}}', { e: v0[0], c: v0[1], s: v0[2], m: v0[3] });
+  const b = d.worldData.encounter.characterRankings.rankings[0]; console.log('PROBE ranking keys', Object.keys(b).join(','), JSON.stringify(b).slice(0, 1500));
+  const r = await gql('query($c:String,$f:[Int]){reportData{report(code:$c){masterData{actors(type:"Player"){id name}}}}}', { c: b.report.code, f: [b.report.fightID] }); const a = r.reportData.report.masterData.actors.find(x => x.name === b.name);
+  const ev = await gql('query($c:String,$f:[Int],$s:Int){reportData{report(code:$c){events(dataType:CombatantInfo,fightIDs:$f,sourceID:$s){data}}}}', { c: b.report.code, f: [b.report.fightID], s: a.id });
+  console.log('PROBE combatantinfo', JSON.stringify(ev.reportData.report.events.data[0] || {}).slice(0, 2500)); cfg.probedTalents = true; fs.writeFileSync(CFG_F, JSON.stringify(cfg, null, 1) + '\n'); } catch (e) { console.log('PROBE Fehler', e.message); } }
 for (const [key, [enc, cls, spec, metric, boss]] of want) {
   const old = top[key]; if (old && Date.now() - Date.parse(old.fetched) < 3 * 864e5) continue;
   if (fetched >= 400) { console.log('Top-Logs: Limit für diesen Lauf erreicht, Rest beim nächsten Mal'); break; }
