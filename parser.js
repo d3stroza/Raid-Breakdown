@@ -552,7 +552,7 @@ function build(A) {
         const sum = (m) => [...m.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0); const tw = new Map(); for (const [g, ts] of s.tankSw) { const w = presence(ts, s.end).map(([a, b]) => [Math.max(a - 2, s.start), b]); if (w.length) tw.set(g, w); }
         return { tankTime: sum(tw), debuffs: wins.size ? uptimeW(s.debuffs, wins, s.start, tw) : {}, actDur: Math.round(act * 10) / 10, boss: s.name }; })() : {}),
       ...(COUNCIL[s.name] ? (() => { const parts = councilParts(s); return parts.length ? { parts, debuffs: councilBest(parts), boss: s.name } : {}; })() : {}),
-      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), kicks: s.kicks, kickCasts: s.kickCasts, mana: s.mana, active: s.active, manaEv: s.manaEv, npcHp: s.npcHp, gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, avHits: s.avHits, tal: s.tal, auraEv: s.auraEv, dd: s.dd, ddT: s.ddT, ddTl: s.ddTl, mt: s.mt, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
+      deaths: s.deaths, rows, cc: s.cc.filter(x => players.has(x[0])), kicks: s.kicks, kickCasts: s.kickCasts, mana: s.mana, active: s.active, manaEv: s.manaEv, npcHp: s.npcHp, gear: s.gear, tk: s.tk, tkev: s.tkev, diedAt: s.diedAt, ff: s.ff, avHits: s.avHits, tal: s.tal, auraEv: s.auraEv, castsAll: s.casts, dd: s.dd, ddT: s.ddT, ddTl: s.ddTl, mt: s.mt, tsev: s.tsev, taunts: s.taunts, npcs: s.npcs });
   }
   // specs
   for (const [g, v] of players) {
@@ -568,7 +568,7 @@ function emitTk(out, pull, agg) {
 }
 function rowsOut(A, pulls) {
   const { players, castDur, castTimes } = A; const P = players; const nm = (g) => P.get(g).name;
-  const out = { buffs: [], pulls: [], perf: [], deaths: [], deathhits: [], taken: [], avhits: [], dd: [], tank: [], debuffs: [], events: [], cc: [], flags: [] };
+  const out = { buffs: [], pulls: [], perf: [], deaths: [], deathhits: [], taken: [], avhits: [], dd: [], casts: [], tank: [], debuffs: [], events: [], cc: [], flags: [] };
   const NIGHT = 'night';
   // lowest boss HP of a wipe: the encounter's boss(es) by name (several bosses: average), else the enemy with the most HP
   const bossLow = (p) => { if (p.kind !== 'boss' || p.kill || !p.npcHp || !p.npcHp.size) return null; const enc = p.label.replace(/ #\d+.*$/, ''), names = BOSS_GROUP[enc] || COUNCIL[enc] || [enc];
@@ -601,6 +601,8 @@ function rowsOut(A, pulls) {
       for (const [tt, sp0] of r.pots) { const sp = PRETTY[sp0] || sp0; out.events.push({ pull: pid, player: nm(g), kind: RUNE_HS.has(sp) ? 'Rune' : OTHER_POT.has(sp) ? 'Other' : 'Potion', spell: sp, t: tt }); }
       for (const [tt, sp] of r.engi) out.events.push({ pull: pid, player: nm(g), kind: 'Engineering', spell: sp, t: tt });
       for (const [tt, sp] of r.cds) { if (DROP.has(sp)) continue; out.events.push({ pull: pid, player: nm(g), kind: A.trinkets.has(sp) ? 'Trinket' : RACIALS.has(sp) ? 'Racial' : 'Cooldown', spell: sp, t: tt }); }
+      // casts per ability on boss pulls (casts per minute vs. the best log of the spec, from Warcraft Logs)
+      if (p.kind === 'boss' && p.castsAll && p.castsAll.get(g)) { const cm = new Map(); for (const [, sp] of p.castsAll.get(g)) cm.set(sp, (cm.get(sp) || 0) + 1); out.casts.push({ pull: pid, player: nm(g), c: [...cm] }); }
       if (p.dd && p.dd.get(g)) { const tgm = p.ddT.get(g) || new Map(), tl = p.ddTl && p.ddTl.get(g);
         out.dd.push({ pull: pid, player: nm(g), ab: [...p.dd.get(g)].map(([k, v]) => [k, ...v]), tg: [...tgm].sort((a, b) => b[1] - a[1]), ...(tl ? { tl: Array.from(tl, x => x || 0) } : {}), ...(p.mt && p.mt.get(g) ? { mt: p.mt.get(g) } : {}) }); }
       for (const [ab, l] of (p.avHits && p.avHits.get(g)) || []) out.avhits.push({ pull: pid, player: nm(g), ability: ab, hits: l });

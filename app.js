@@ -63,6 +63,7 @@ async function openRaid(name, st) {
   $('submitbtn').hidden = true; S.file = null;
   $('raidlist').classList.add('busy');
   S.wcl = null; try { S.wcl = await fetchJson('data/wcl/' + encodeURIComponent(name) + '?x=' + Date.now()); } catch (e) {}
+  if (!S.top) try { S.top = await fetchJson('data/wcl-top.json?x=' + Date.now()); } catch (e) { S.top = {}; }
   try { S.D = await fetchJson('raids/' + encodeURIComponent(name)); S.own = false; S.raid = name; start(st); }
   catch (e) { $('err').textContent = 'Der Raid konnte nicht geladen werden.'; $('err').hidden = false; }
   $('raidlist').classList.remove('busy');
@@ -319,7 +320,14 @@ function drawMe() {
   const li = (go, label, text, area, list, ll) => `<li><button class="melink" data-go="${go}" data-player="${esc(me)}" data-ccp="${area === 'cc' ? esc(me) : ''}" data-dp="${area === 'death' ? esc(me) : ''}"><b>${esc(label)}</b> ${esc(text)}</button>${list && list.length ? `<div class="mesub">${esc(ll || '')}:</div><ul class="mesub">${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</li>`;
   $('melist').innerHTML = '<div class="mecols"><div><h4 class="megood">Das lief gut</h4>' + (good.length ? '<ul class="melist">' + good.map(g => li(g.go, GL[g.area], g.text, g.area, g.list, g.ll)).join('') + '</ul>' : '<span class="muted">Diesmal nichts Herausragendes.</span>') + '</div>' +
     '<div><h4>Baustellen</h4>' + (fl.length ? '<ul class="melist">' + fl.map(f => li(AREA_GO[f.area], lab[f.area] || '', f.text, f.area, f.list, f.listLabel)).join('') + '</ul>' : '<span class="muted">Nichts gefunden. Sauber gespielt!</span>') + '</div></div>' +
-    (S.gear ? '' : '<span class="muted small">Gear wird noch ausgewertet …</span>');
+    (S.gear ? '' : '<span class="muted small">Gear wird noch ausgewertet …</span>') + meTop(me);
+}
+// Mein Abend: the biggest gaps to the best log of the spec (casts per minute), up to 4
+function meTop(me) {
+  const gaps = []; for (const { pull, rows } of topCompare(me, allSel() ? selBoss() : new Set([S.pull]))) for (const r of rows) if (r.adv === 'öfter benutzen' || r.adv === 'nicht benutzt') gaps.push({ ...r, boss: pull.boss });
+  if (!gaps.length) return '';
+  gaps.sort((a, b) => b.gap - a.gap);
+  return `<div class="metop"><h4>Im Vergleich mit dem besten Log deiner Spec</h4><ul class="melist">${gaps.slice(0, 4).map(g => `<li><button class="melink" data-go="dd" data-player="${esc(me)}"><b>${esc(g.n)}</b> ${esc(g.adv)}: Top ${cpmF(g.t)} CPM, du ${cpmF(g.m)} CPM (${esc(g.boss)})</button></li>`).join('')}</ul></div>`;
 }
 document.addEventListener('click', (e) => { const sg = e.target.closest('[data-seg]'); if (sg) { S.pull = sg.dataset.seg; $('pullsel').value = S.pull; pullCls(); S.open.clear(); draw(); } });
 document.addEventListener('click', (e) => {
@@ -424,6 +432,28 @@ DRAW.dd = () => {
     list.map(o => `${prow(o.player)}<td class="pname">${esc(o.player)}</td><td class="n">${fmt(o.dmg)}</td><td class="n">${fmt(o.dps)}</td><td class="n">${o.share.toLocaleString('de-DE')} %</td><td class="ddbc"><div class="ddbar">${bar(o.sch, o.dmg || 1, o.dmg / top)}</div></td><td class="n">${ex(o.engi)}</td><td class="n">${ex(o.proc)}</td><td class="n">${ex(o.pet)}</td></tr>`).join('') + '</tbody>';
   ddPlayer(rows, dur);
 };
+// casts per minute against the #1 log of the same spec on the same boss (Warcraft Logs, data/wcl-top.json)
+const NO_CPM = new Set(['Melee', 'Auto Shot', 'Shoot', 'Shoot Bow', 'Shoot Crossbow', 'Throw', 'Wand']);
+function topCompare(player, pulls) {
+  const w = S.wcl && S.wcl.players && S.wcl.players[player]; if (!w || !S.top || !S.D.casts) return [];
+  const out = [];
+  for (const pl of S.D.pulls.filter(p => p.kind === 'boss' && p.kill && pulls.has(p.pull))) {
+    const f = w.fights.find(x => x[0] === pl.boss), top = f && S.top[`${f[6]}|${f[7]}|${f[8]}|${f[3]}`], cr = S.D.casts.find(x => x.pull === pl.pull && x.player === player);
+    const pr = S.D.perf.find(x => x.pull === pl.pull && x.player === player); if (!top || !cr || !pr) continue;
+    const min = (pr.alive || pl.dur || 60) / 60, mine = Object.fromEntries(cr.c.map(([n, k]) => [n, Math.round(100 * k / min) / 100]));
+    const rows = [...new Set([...Object.keys(top.cpm), ...Object.keys(mine)])].filter(n => !NO_CPM.has(n) && ((top.cpm[n] || 0) >= 0.3 || (mine[n] || 0) >= 0.3))
+      .map(n => { const t = top.cpm[n] || 0, m = mine[n] || 0, adv = t >= 0.3 && m < 0.8 * t ? (m ? 'öfter benutzen' : 'nicht benutzt') : m >= 0.3 && m > 1.3 * Math.max(t, 0.2) ? (t ? 'deutlich öfter als Top' : 'nutzt Top nicht') : ''; return { n, t, m, adv, gap: t - m }; })
+      .sort((a, b) => b.t - a.t || b.m - a.m);
+    out.push({ pull: pl, top, rows }); }
+  return out;
+}
+const cpmF = (v) => v.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+function topCompareHtml(player, pulls) {
+  const cmp = topCompare(player, pulls); if (!cmp.length) return '<p class="muted small">Kein Vergleich möglich: Er gibt es nur für Boss-Kills, die bei Warcraft Logs hochgeladen sind, und erst nach dem nächsten Abgleich (täglich gegen 10 Uhr).</p>';
+  const host = (S.wcl && S.wcl.host) || 'https://forever.warcraftlogs.com';
+  return cmp.map(({ pull, top, rows }) => `<div class="topcmp"><div class="topcmph"><b>${esc(pull.boss)}</b> <span class="muted small">· bestes Log ${esc(top.spec)} ${esc(top.cls)}: <a href="${host}/reports/${encodeURIComponent(top.code)}#fight=${top.fight}" target="_blank" rel="noopener">${esc(top.name)}</a>, ${fmt(top.amount)} ${top.min ? `· ${cpmF(top.min)} min` : ''}</span></div>
+    <table class="topt"><thead><tr><th>Zauber</th><th class="n">Top CPM</th><th class="n">Du CPM</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td>${abLink0(r.n)}</td><td class="n">${cpmF(r.t)}</td><td class="n">${cpmF(r.m)}</td><td class="small ${r.adv === 'öfter benutzen' || r.adv === 'nicht benutzt' ? 'warn' : 'muted'}">${esc(r.adv)}</td></tr>`).join('')}</tbody></table></div>`).join('');
+}
 function ddPlayer(rows, dur) {
   const pl = S.hl && rows.some(r => r.player === S.hl) ? S.hl : null; $('ddpcard').hidden = !pl; if (!pl) return;
   const mine = rows.filter(r => r.player === pl), cls = (S.D.perf.find(x => x.player === pl) || {}).cls, ab = new Map(), tg = new Map(), mt = {};
@@ -439,6 +469,7 @@ function ddPlayer(rows, dur) {
   const sw = Object.values(mt).reduce((a, v) => a + v, 0);
   const MT = [['hit', 'Hit', '#6c9'], ['crit', 'Crit', '#e0b84a'], ['glancing', 'Glancing', '#8ab'], ['block', 'Block', '#a98'], ['miss', 'Miss', '#c66'], ['dodge', 'Dodge', '#d85'], ['parry', 'Parry', '#e55']];
   $('ddmt').innerHTML = sw ? `<div class="ddbar">${MT.filter(([k]) => mt[k]).map(([k, n, c]) => `<span style="width:${100 * mt[k] / sw}%;background:${c}" title="${n}: ${mt[k]}"></span>`).join('')}</div><div class="ddleg">${MT.filter(([k]) => mt[k]).map(([k, n, c]) => `<span><i style="background:${c}"></i>${n} ${mt[k]} (${Math.round(100 * mt[k] / sw)} %)</span>`).join('')}</div>${(mt.parry || 0) >= Math.max(3, 0.03 * sw) ? '<p class="small warn">Auffällig viele Parrys: Gegner parieren nur von vorne, also vermutlich oft vor dem Gegner gestanden.</p>' : ''}` : '<p class="muted small">Keine eigenen Nahkampf-Schläge in dieser Auswahl.</p>';
+  $('ddtop').innerHTML = topCompareHtml(pl, ddPulls());
   const tls = mine.filter(r => r.tl && r.tl.length).slice(0, 12), col = clsOf(pl) || '#e0b84a';
   $('ddtl').innerHTML = tls.length ? tls.map(r => { const W = 600, H = 90, n = r.tl.length, mx = Math.max(1, ...r.tl) / 5, pts = r.tl.map((v, i) => `${(i + 0.5) * W / n},${H - 4 - (H - 14) * (v / 5) / mx}`).join(' ');
     return `<div class="ddtlr"><div class="muted small">${esc(pullLabel(r.pull))} · max ${fmt(Math.round(mx))} DPS</div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="ddsvg"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg></div>`; }).join('') : '<p class="muted small">Verlauf gibt es nur für Boss-Pulls.</p>';
@@ -1371,7 +1402,7 @@ document.addEventListener('click', (e) => {
   if (t.classList.contains('tab')) { tab = t.dataset.tab; return draw(); }
   if (t.dataset.sort) { e.preventDefault(); const n = t.dataset.sort, f = t.dataset.field, cur = S.sort[n]; S.sort[n] = { field: f, dir: cur && cur.field === f ? (cur.dir === 'desc' ? 'asc' : 'desc') : (t.dataset.num === '1' ? 'desc' : 'asc') }; return draw(); }
   if (t.dataset.go === 'deaths') { S.dp = t.dataset.dp; S.open.clear(); tab = 'deaths'; return draw(); }
-  if (['consumables', 'cooldowns', 'gear'].includes(t.dataset.go)) { tab = t.dataset.go; S.hl = t.dataset.player; S.flash = true; if (tab === 'gear') S.gp = t.dataset.player; if (t.dataset.cdg) { S.cdp = t.dataset.player; S.cds = t.dataset.cdg; } return draw(); }
+  if (['consumables', 'cooldowns', 'gear', 'dd'].includes(t.dataset.go)) { tab = t.dataset.go; S.hl = t.dataset.player; S.flash = true; if (tab === 'gear') S.gp = t.dataset.player; if (t.dataset.cdg) { S.cdp = t.dataset.player; S.cds = t.dataset.cdg; } return draw(); }
   if (t.dataset.go === 'cc') { S.ccp = t.dataset.ccp; tab = 'cc'; return draw(); }
   if (t.dataset.go === 'damage') { tab = 'damage'; S.hl = t.dataset.player; S.flash = true; draw(); const to = $(t.dataset.ff ? 't_ff' : 't_avoid'); if (to) setTimeout(() => to.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50); return; }
   if (t.dataset.go && DRAW[t.dataset.go]) { tab = t.dataset.go; S.hl = t.dataset.player; S.flash = true; if (tab === 'healers' && t.dataset.player) S.hp = t.dataset.player; return draw(); }

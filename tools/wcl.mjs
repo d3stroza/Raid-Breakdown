@@ -57,10 +57,35 @@ for (const file of raids) {
     for (const role of ['tanks', 'healers', 'dps']) for (const c of ((f.roles || {})[role] || {}).characters || []) {
       if (c.rankPercent == null) continue; const nm = String(c.name).split(/[ -]/)[0]; // WCL names carry the realm ("Dy La"), the site uses the bare name
       const p = players[nm] || (players[nm] = { id: c.id, fights: [] });
-      p.fights.push([boss, Math.round(c.rankPercent), f.fightID, role === 'healers' ? 'hps' : 'dps', c0, c.id]); } }
+      p.fights.push([boss, Math.round(c.rankPercent), f.fightID, role === 'healers' ? 'hps' : 'dps', c0, c.id, (f.encounter && f.encounter.id) || 0, c.class || '', c.spec || '']); } }
   }
   for (const p of Object.values(players)) p.avg = Math.round(p.fights.reduce((a, x) => a + x[1], 0) / p.fights.length);
   fs.writeFileSync(path.join(ROOT, 'data/wcl', file), JSON.stringify({ host: cfg.host, code, players, fetched: new Date().toISOString() }));
   console.log(file, code, Object.keys(players).length, 'Spieler');
 }
 fs.writeFileSync(CFG_F, JSON.stringify(cfg, null, 1) + '\n');
+
+// best log per boss and spec: casts per minute of the #1 parse, to compare our players with (data/wcl-top.json, refreshed after 3 days)
+const TOP_F = path.join(ROOT, 'data/wcl-top.json'); let top = {}; try { top = JSON.parse(fs.readFileSync(TOP_F, 'utf8')); } catch (e) { /* first run */ }
+const want = new Map();
+for (const file of raids) { let w; try { w = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/wcl', file), 'utf8')); } catch (e) { continue; }
+  for (const p of Object.values(w.players || {})) for (const f of p.fights) if (f[6] && f[7] && f[8]) want.set(`${f[6]}|${f[7]}|${f[8]}|${f[3]}`, [f[6], f[7], f[8], f[3], f[0]]); }
+let fetched = 0;
+for (const [key, [enc, cls, spec, metric, boss]] of want) {
+  const old = top[key]; if (old && Date.now() - Date.parse(old.fetched) < 3 * 864e5) continue;
+  if (fetched >= 120) { console.log('Top-Logs: Limit für diesen Lauf erreicht, Rest beim nächsten Mal'); break; }
+  try {
+    const d = await gql('query($e:Int,$c:String,$s:String,$m:CharacterRankingMetricType){worldData{encounter(id:$e){characterRankings(className:$c,specName:$s,metric:$m,page:1)}}}', { e: enc, c: cls, s: spec, m: metric });
+    const rk = d.worldData.encounter && d.worldData.encounter.characterRankings, best = rk && rk.rankings && rk.rankings[0];
+    if (!best || !best.report) { console.log('Top-Log', key, ': keins'); continue; }
+    const r = await gql('query($c:String,$f:[Int]){reportData{report(code:$c){fights(fightIDs:$f){id startTime endTime} masterData{actors(type:"Player"){id name}}}}}', { c: best.report.code, f: [best.report.fightID] });
+    const rep0 = r.reportData.report, fight = rep0.fights[0], actor = rep0.masterData.actors.find(a => a.name === best.name);
+    if (!fight || !actor) { console.log('Top-Log', key, ': Spieler nicht gefunden'); continue; }
+    const t = await gql('query($c:String,$f:[Int],$s:Int){reportData{report(code:$c){table(dataType:Casts,fightIDs:$f,sourceID:$s)}}}', { c: best.report.code, f: [best.report.fightID], s: actor.id });
+    const tab = t.reportData.report.table, ents = (tab && (tab.data || tab).entries) || [], min = (fight.endTime - fight.startTime) / 60000;
+    const cpm = {}; for (const e of ents) if (e.name && e.total) cpm[e.name] = Math.round(100 * e.total / min) / 100;
+    top[key] = { boss, cls, spec, name: best.name, amount: Math.round(best.amount || 0), code: best.report.code, fight: best.report.fightID, min: Math.round(min * 10) / 10, cpm, fetched: new Date().toISOString() };
+    fetched++; console.log('Top-Log', key, best.name, Object.keys(cpm).length, 'Zauber');
+  } catch (e) { console.log('Top-Log', key, 'Fehler:', e.message); }
+}
+fs.writeFileSync(TOP_F, JSON.stringify(top));
