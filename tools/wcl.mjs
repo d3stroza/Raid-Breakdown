@@ -69,10 +69,19 @@ fs.writeFileSync(CFG_F, JSON.stringify(cfg, null, 1) + '\n');
 // to compare our players with (data/wcl-top.json, refreshed after 3 days)
 const TOP_F = path.join(ROOT, 'data/wcl-top.json'); let top = {}; try { top = JSON.parse(fs.readFileSync(TOP_F, 'utf8')); } catch (e) { /* first run */ }
 const want = new Map(), builds = new Map();
+// active talents (abilities you press, like Holy Shock or Mortal Strike): if one of them is used in the fight, the top log needs it too
+let TAL = {}; try { TAL = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/talents.json'), 'utf8')).n; } catch (e) { /* no talent data */ }
+const ACT = new Map(Object.entries(TAL).filter(([, v]) => v[7]).map(([id, v]) => [String(id), v[6]]));
+const coreOfCpm = (nodes, cpm) => (nodes || []).filter(([id]) => ACT.has(String(id)) && (cpm[ACT.get(String(id))] || 0) >= 0.5).map(([id]) => String(id));
+const coreOk = (cand, b) => { const cn = new Set((cand.nodes || []).map(([id]) => String(id))), bn = new Set(b.nodes.map(([id]) => String(id)));
+  return b.core.every(id => cn.has(id)) && coreOfCpm(cand.nodes, cand.cpm || {}).every(id => bn.has(id)); };
 for (const file of raids) { let w, R; try { w = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/wcl', file), 'utf8')); R = JSON.parse(fs.readFileSync(path.join(ROOT, 'raids', file), 'utf8')); } catch (e) { continue; }
   for (const [nm, p] of Object.entries(w.players || {})) for (const f of p.fights) if (f[6] && f[7] && f[8]) { const key = `${f[6]}|${f[7]}|${f[8]}|${f[3]}`; want.set(key, [f[6], f[7], f[8], f[3], f[0]]);
     const sets = (R.talents || {})[nm] || [], pl = (R.pulls || []).find(x => x.kind === 'boss' && x.kill && x.boss === f[0]), set = (pl && sets.find(x => x.pulls.includes(pl.pull))) || sets[0];
-    if (set) { const l = builds.get(key) || []; if (!l.some(b => JSON.stringify(b) === JSON.stringify(set.nodes))) l.push(set.nodes); builds.set(key, l); } } }
+    if (set) { const l = builds.get(key) || []; if (!l.some(b => JSON.stringify(b.nodes) === JSON.stringify(set.nodes))) {
+      const cr = pl && (R.casts || []).find(x => x.pull === pl.pull && x.player === nm), pr = pl && (R.perf || []).find(x => x.pull === pl.pull && x.player === nm), min = ((pr && pr.alive) || pl && pl.dur || 60) / 60, cpm = {};
+      for (const [n, k] of (cr && cr.c) || []) cpm[n] = k / min;
+      l.push({ nodes: set.nodes, core: coreOfCpm(set.nodes, cpm) }); } builds.set(key, l); } } }
 const sim = (a, b) => { const m = new Map(a.map(([id, r]) => [String(id), r])); let s = 0, ta = 0, tb = 0; for (const [, r] of a) ta += r; for (const [id, r] of b) { tb += r; s += Math.min(r, m.get(String(id)) || 0); } return s / Math.max(ta, tb, 1); };
 const actorsOf = new Map();
 async function entryOf(best) {
@@ -90,7 +99,7 @@ async function cpmOf(e) {
 }
 let fetched = 0;
 for (const [key, [enc, cls, spec, metric, boss]] of want) {
-  const old = top[key]; if (old && old.v === 2 && Date.now() - Date.parse(old.fetched) < 3 * 864e5) continue;
+  const old = top[key]; if (old && old.v === 3 && Date.now() - Date.parse(old.fetched) < 3 * 864e5) continue;
   if (fetched >= 400) { console.log('Top-Logs: Limit für diesen Lauf erreicht, Rest beim nächsten Mal'); break; }
   try {
     const d = await gql('query($e:Int,$c:String,$s:String,$m:CharacterRankingMetricType){worldData{encounter(id:$e){characterRankings(className:$c,specName:$s,metric:$m,page:1)}}}', { e: enc, c: cls, s: spec, m: metric });
@@ -98,10 +107,16 @@ for (const [key, [enc, cls, spec, metric, boss]] of want) {
     if (!rk.length) { console.log('Top-Log', key, ': keins'); continue; }
     const first = await entryOf(rk[0]); if (!first) { console.log('Top-Log', key, ': Spieler nicht gefunden'); continue; }
     first.pos = 1; await cpmOf(first); const alts = [];
-    // a build like ours: at least 85 % of the talent points the same, among the top 10
-    for (const b of builds.get(key) || []) { if (sim(first.nodes, b) >= 0.85 || alts.some(a => sim(a.nodes, b) >= 0.85)) continue;
-      for (let i = 1; i < Math.min(rk.length, 10); i++) { const e = await entryOf(rk[i]); if (e && sim(e.nodes, b) >= 0.85) { e.pos = i + 1; await cpmOf(e); alts.push(e); break; } } }
-    top[key] = { v: 2, boss, cls, spec, best: first, alts, fetched: new Date().toISOString() };
+    // per build of ours: the best log with the same core talents (active talents used in the fight), preferring >= 85 % equal points; up to rank 40
+    const ents = [first];
+    for (const b of builds.get(key) || []) { if (alts.concat([first]).some(a => coreOk(a, b) && sim(a.nodes, b.nodes) >= 0.85)) continue;
+      let pick = alts.concat([first]).find(a => coreOk(a, b)) || null;
+      for (let i = 1; i < Math.min(rk.length, 40); i++) { let e = ents[i]; if (e === undefined) { e = await entryOf(rk[i]); if (e) e.pos = i + 1; ents[i] = e; } if (!e) continue;
+        const bn = new Set(b.nodes.map(([id]) => String(id))); if (!b.core.every(id => (e.nodes || []).some(([x]) => String(x) === id))) continue;
+        if (!e.cpm) await cpmOf(e); if (!coreOk(e, b)) continue;
+        if (sim(e.nodes, b.nodes) >= 0.85) { pick = e; break; } if (!pick) pick = e; }
+      if (pick && pick !== first && !alts.includes(pick)) alts.push(pick); }
+    top[key] = { v: 3, boss, cls, spec, best: first, alts, fetched: new Date().toISOString() };
     fetched++; console.log('Top-Log', key, first.name, alts.length ? `+ ${alts.length} ähnliche Builds` : '');
   } catch (e) { console.log('Top-Log', key, 'Fehler:', e.message); }
 }
