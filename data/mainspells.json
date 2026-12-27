@@ -2,15 +2,15 @@
  "auto": {
   "Paladin|Protection": [
    {
+    "n": "Consecration",
+    "m": "up"
+   },
+   {
     "n": "Holy Strike",
     "m": "cpm"
    },
    {
     "n": "Judgement",
-    "m": "cpm"
-   },
-   {
-    "n": "Consecration",
     "m": "cpm"
    },
    {
@@ -28,19 +28,23 @@
   ],
   "Warrior|Protection": [
    {
-    "n": "Shield Slam",
-    "m": "cpm"
+    "n": "Sunder Armor",
+    "m": "up"
+   },
+   {
+    "n": "Thunder Clap",
+    "m": "up"
    },
    {
     "n": "Shield Block",
     "m": "cpm"
    },
    {
-    "n": "Revenge",
+    "n": "Shield Slam",
     "m": "cpm"
    },
    {
-    "n": "Thunder Clap",
+    "n": "Revenge",
     "m": "cpm"
    }
   ],
@@ -56,8 +60,12 @@
   ],
   "Druid|Balance": [
    {
+    "n": "Moonfire",
+    "m": "up"
+   },
+   {
     "n": "Insect Swarm",
-    "m": "cpm"
+    "m": "up"
    }
   ],
   "Paladin|Holy": [
@@ -82,11 +90,35 @@
   ],
   "Druid|Feral": [
    {
+    "n": "Rake",
+    "m": "up"
+   },
+   {
+    "n": "Rip",
+    "m": "up"
+   },
+   {
+    "n": "Faerie Fire",
+    "m": "up"
+   },
+   {
     "n": "Shifting Power",
     "m": "cpm"
    }
   ],
   "Hunter|Survival": [
+   {
+    "n": "Serpent Sting",
+    "m": "up"
+   },
+   {
+    "n": "Explosive Trap",
+    "m": "up"
+   },
+   {
+    "n": "Hunter's Mark",
+    "m": "up"
+   },
    {
     "n": "Arcane Shot",
     "m": "cpm"
@@ -96,23 +128,15 @@
     "m": "cpm"
    },
    {
-    "n": "Mongoose Bite",
-    "m": "cpm"
-   },
-   {
     "n": "Multi-Shot",
-    "m": "cpm"
-   },
-   {
-    "n": "Aimed Shot",
-    "m": "cpm"
-   },
-   {
-    "n": "Immolation Trap",
     "m": "cpm"
    }
   ],
   "Mage|Arcane": [
+   {
+    "n": "Pyroblast",
+    "m": "up"
+   },
    {
     "n": "Arcane Blast",
     "m": "cpm"
@@ -126,10 +150,6 @@
     "m": "cpm"
    },
    {
-    "n": "Pyroblast",
-    "m": "cpm"
-   },
-   {
     "n": "Arcane Power",
     "m": "cpm"
    },
@@ -140,15 +160,15 @@
   ],
   "Paladin|Retribution": [
    {
+    "n": "Consecration",
+    "m": "up"
+   },
+   {
     "n": "Seal of Command",
     "m": "cpm"
    },
    {
     "n": "Judgement",
-    "m": "cpm"
-   },
-   {
-    "n": "Consecration",
     "m": "cpm"
    },
    {
@@ -160,7 +180,7 @@
     "m": "cpm"
    },
    {
-    "n": "Exorcism",
+    "n": "Holy Shock",
     "m": "cpm"
    }
   ],
@@ -181,22 +201,26 @@
   "Rogue|Subtlety": [
    {
     "n": "Hemorrhage",
-    "m": "cpm"
+    "m": "up"
+   },
+   {
+    "n": "Death Mark",
+    "m": "up"
+   },
+   {
+    "n": "Rupture",
+    "m": "up"
+   },
+   {
+    "n": "Garrote",
+    "m": "up"
    },
    {
     "n": "Shank",
     "m": "cpm"
    },
    {
-    "n": "Death Mark",
-    "m": "cpm"
-   },
-   {
     "n": "Ghostly Strike",
-    "m": "cpm"
-   },
-   {
-    "n": "Premeditation",
     "m": "cpm"
    }
   ],
@@ -212,11 +236,11 @@
   ],
   "Shaman|Elemental": [
    {
-    "n": "Chain Lightning",
-    "m": "cpm"
+    "n": "Flame Shock",
+    "m": "up"
    },
    {
-    "n": "Flame Shock",
+    "n": "Chain Lightning",
     "m": "cpm"
    },
    {
@@ -235,7 +259,11 @@
   "Shaman|Enhancement": [
    {
     "n": "Stormstrike",
-    "m": "cpm"
+    "m": "up"
+   },
+   {
+    "n": "Flame Shock",
+    "m": "up"
    },
    {
     "n": "Fire Nova",
@@ -246,25 +274,45 @@
     "m": "cpm"
    },
    {
-    "n": "Flame Shock",
-    "m": "cpm"
-   },
-   {
     "n": "Rage of the Farseer",
     "m": "cpm"
    }
   ],
   "Warlock|Affliction": [
    {
-    "n": "Wrack",
-    "m": "cpm"
+    "n": "Corruption",
+    "m": "up"
+   },
+   {
+    "n": "Bane of Agony",
+    "m": "up"
    },
    {
     "n": "Siphon Life",
+    "m": "up"
+   },
+   {
+    "n": "Wrack",
     "m": "cpm"
    }
   ],
   "Warlock|Destruction": [
+   {
+    "n": "Immolate",
+    "m": "up"
+   },
+   {
+    "n": "Shadowburn",
+    "m": "up"
+   },
+   {
+    "n": "Bane of Doom",
+    "m": "up"
+   },
+   {
+    "n": "Curse of the Elements",
+    "m": "up"
+   },
    {
     "n": "Incinerate",
     "m": "cpm"
@@ -272,17 +320,13 @@
    {
     "n": "Conflagrate",
     "m": "cpm"
-   },
-   {
-    "n": "Shadowburn",
-    "m": "cpm"
-   },
-   {
-    "n": "Bane of Doom",
-    "m": "cpm"
    }
   ],
   "Warrior|Fury": [
+   {
+    "n": "Sunder Armor",
+    "m": "up"
+   },
    {
     "n": "Bloodthirst",
     "m": "cpm"
@@ -296,6 +340,10 @@
     "m": "cpm"
    },
    {
+    "n": "Overpower",
+    "m": "cpm"
+   },
+   {
     "n": "Death Wish",
     "m": "cpm"
    }
@@ -303,7 +351,11 @@
   "Druid|Guardian": [
    {
     "n": "Lacerate",
-    "m": "cpm"
+    "m": "up"
+   },
+   {
+    "n": "Faerie Fire",
+    "m": "up"
    },
    {
     "n": "Primal Bite",
@@ -311,6 +363,32 @@
    },
    {
     "n": "Shifting Power",
+    "m": "cpm"
+   }
+  ],
+  "Hunter|Marksmanship": [
+   {
+    "n": "Serpent Sting",
+    "m": "up"
+   },
+   {
+    "n": "Hunter's Mark",
+    "m": "up"
+   },
+   {
+    "n": "Arcane Shot",
+    "m": "cpm"
+   },
+   {
+    "n": "Aimed Shot",
+    "m": "cpm"
+   },
+   {
+    "n": "Sniper Shot",
+    "m": "cpm"
+   },
+   {
+    "n": "Multi-Shot",
     "m": "cpm"
    }
   ]
