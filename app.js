@@ -64,6 +64,7 @@ async function openRaid(name, st) {
   $('raidlist').classList.add('busy');
   S.wcl = null; try { S.wcl = await fetchJson('data/wcl/' + encodeURIComponent(name) + '?x=' + Date.now()); } catch (e) {}
   if (!S.top) try { S.top = await fetchJson('data/wcl-top.json?x=' + Date.now()); } catch (e) { S.top = {}; }
+  if (!S.main) try { S.main = await fetchJson('data/mainspells.json?x=' + Date.now()); } catch (e) { S.main = {}; }
   try { S.D = await fetchJson('raids/' + encodeURIComponent(name)); S.own = false; S.raid = name; start(st); }
   catch (e) { $('err').textContent = 'Der Raid konnte nicht geladen werden.'; $('err').hidden = false; }
   $('raidlist').classList.remove('busy');
@@ -440,36 +441,66 @@ const talSim = (a, b) => { const m = new Map((a || []).map(([id, r]) => [String(
 // talents that differ between the top log and the player: [spell id, top rank, own rank]
 function talDiff(top, mine) { const T = (S.data.talents || {}).n || {}, a = new Map((top || []).map(([id, r]) => [String(id), r])), b = new Map((mine || []).map(([id, r]) => [String(id), r])), out = [];
   for (const id of new Set([...a.keys(), ...b.keys()])) { const x = a.get(id) || 0, y = b.get(id) || 0; if (x !== y && T[id]) out.push([T[id][5], x, y, T[id][1], T[id][6] || 'Talent ' + T[id][5], id]); } return out.sort((p, q) => (q[1] - q[2]) - (p[1] - p[2])); }
+// rotation grade per boss kill: main spells of the spec (casts per minute, uptime for debuffs) against the median of the 5 best logs with the same core talents
+const GRADES = [[95, 'S', '#ff8000'], [85, 'A', '#a335ee'], [75, 'B', '#4f8cff'], [65, 'C', '#1eff00'], [50, 'D', '#e0b84a'], [0, 'F', '#e05555']];
+const gradeOf = (v) => GRADES.find(([m]) => v >= m);
+const mainSpells = (cls, spec) => { const M = S.main || {}, k = `${cls}|${spec}`; return (M.manual || {})[k] || (M.auto || {})[k] || []; };
 function topCompare(player, pulls) {
   const w = S.wcl && S.wcl.players && S.wcl.players[player]; if (!w || !S.top || !S.D.casts) return [];
-  const out = [];
+  const T = (S.data.talents || {}).n || {}, actNode = new Map(Object.entries(T).filter(([, v]) => v[7]).map(([id, v]) => [v[6], id])), out = [];
   for (const pl of S.D.pulls.filter(p => p.kind === 'boss' && p.kill && pulls.has(p.pull))) {
-    const f = w.fights.find(x => x[0] === pl.boss); let top = f && S.top[`${f[6]}|${f[7]}|${f[8]}|${f[3]}`]; const cr = S.D.casts.find(x => x.pull === pl.pull && x.player === player);
-    const pr = S.D.perf.find(x => x.pull === pl.pull && x.player === player); if (!top || !cr || !pr) continue;
-    const min = (pr.alive || pl.dur || 60) / 60, mine = Object.fromEntries(cr.c.map(([n, k]) => [n, Math.round(100 * k / min) / 100]));
-    // the build the player had on this pull. Core talents = active talents (Holy Shock, Mortal Strike, …) used at >= 0.5 CPM: the top log must have
-    // the player's and the player must have the top log's. Among those, prefer >= 85 % equal points, else the best one with the same core
-    const sets = (S.D.talents || {})[player] || [], myb = ((sets.find(x => x.pulls.includes(pl.pull)) || sets[0]) || {}).nodes || [];
-    if (top && top.v >= 2) { const cands = [top.best, ...(top.alts || [])].sort((a, b) => a.pos - b.pos), myCore = coreTal(myb, mine), ok = (c) => coreMatch(c, myb, myCore);
-      const hit = myb.length ? (cands.find(c => ok(c) && talSim(c.nodes, myb) >= 0.85) || cands.find(ok)) : null, use = hit || top.best;
-      top = { ...use, cls: top.cls, spec: top.spec, similar: !!hit, coreBad: myb.length && !hit, simPct: myb.length ? Math.round(100 * talSim(use.nodes, myb)) : null, myb, core: new Set([...myCore, ...coreTal(use.nodes, use.cpm || {})]) }; }
-    const tc = {}; for (const [n, v] of Object.entries(top.cpm)) { const k = n.replace(/ \(Rank \d+\)$/, ''); tc[k] = Math.round(100 * ((tc[k] || 0) + v)) / 100; } // WCL names carry the rank
-    top = { ...top, cpm: tc };
-    const rows = [...new Set([...Object.keys(top.cpm), ...Object.keys(mine)])].filter(n => !NO_CPM.has(n) && ((top.cpm[n] || 0) >= 1 || (mine[n] || 0) >= 1)) // rotation spells only: one-off casts (cooldowns, potions, Blink) are noise in a few minutes
-      .map(n => { const t = top.cpm[n] || 0, m = mine[n] || 0, d = t ? Math.round(100 * (m - t) / t) : null, adv = t >= 1 && d <= -15 && t - m >= 0.5 ? (m ? 'öfter benutzen' : 'nicht benutzt') : m >= 1 && (d == null || d >= 30) ? (t ? 'deutlich öfter als Top' : 'nutzt Top nicht') : ''; return { n, t, m, d, adv, gap: t - m, dc: Math.round((m - t) * min) }; })
-      .sort((a, b) => b.t - a.t || b.m - a.m);
-    out.push({ pull: pl, top, rows }); }
+    const f = w.fights.find(x => x[0] === pl.boss), top = f && S.top[`${f[6]}|${f[7]}|${f[8]}|${f[3]}`]; if (!top || top.v !== 4) continue;
+    const cr = S.D.casts.find(x => x.pull === pl.pull && x.player === player), pr = S.D.perf.find(x => x.pull === pl.pull && x.player === player); if (!cr || !pr) continue;
+    const alive = pr.alive || pl.dur || 60, min = alive / 60, mine = Object.fromEntries(cr.c.map(([n, k]) => [n, Math.round(100 * k / min) / 100]));
+    const upr = ((S.D.up || []).find(x => x.pull === pl.pull && x.player === player) || { u: [] }).u, myUp = Object.fromEntries(upr.map(([n, sec]) => [n, Math.min(100, Math.round(100 * sec / alive))]));
+    const sets = (S.D.talents || {})[player] || [], myb = ((sets.find(x => x.pulls.includes(pl.pull)) || sets[0]) || {}).nodes || [], myCore = coreTal(myb, mine), sig = [...myCore].sort().join(',');
+    const bn = new Set(myb.map(([id]) => String(id)));
+    const bench = (top.bench || []).filter(b => b.n).find(b => b.sig === sig) || (top.bench || []).filter(b => b.n).find(b => { const l = b.logs[0], ln = new Set(l.nodes.map(([id]) => String(id))); return myCore.every(id => ln.has(id)) && coreTal(l.nodes, b.cpm).every(id => bn.has(id)); });
+    if (!bench) { out.push({ pull: pl, top, none: true }); continue; }
+    // main spells: talents the player does not have are left out, as are spells the benchmark does not use
+    const spells = mainSpells(top.cls, top.spec).filter(({ n, m }) => (!actNode.has(n) || bn.has(String(actNode.get(n)))) && (m === 'up' ? (bench.up[n] || 0) >= 5 : (bench.cpm[n] || 0) >= 0.5))
+      .map(({ n, m }) => { const b = m === 'up' ? bench.up[n] : bench.cpm[n], y = m === 'up' ? (myUp[n] || 0) : (mine[n] || 0); return { n, m, b, y, r: b ? y / b : 0 }; });
+    const score = spells.length ? Math.round(100 * spells.reduce((a, x) => a + Math.min(1, x.r), 0) / spells.length) : null;
+    const tc = bench.cpm, rows = [...new Set([...Object.keys(tc), ...Object.keys(mine)])].filter(n => !NO_CPM.has(n) && ((tc[n] || 0) >= 1 || (mine[n] || 0) >= 1))
+      .map(n => { const t = tc[n] || 0, m = mine[n] || 0, d = t ? Math.round(100 * (m - t) / t) : null, low = t >= 1 && d <= -15 && t - m >= 0.5; return { n, t, m, d, low, dc: Math.round((m - t) * min) }; }).sort((a, b) => b.t - a.t || b.m - a.m);
+    out.push({ pull: pl, top, bench, spells, score, rows, myb, core: new Set([...myCore, ...bench.core]), dps: pr.dps, dur: pl.dur });
+  }
   return out;
 }
 const cpmF = (v) => v.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+// radar chart: one corner per main spell, dashed ring = benchmark (100 %), filled shape = the player (capped at 150 %)
+function radarSvg(spells) {
+  const n = spells.length, W = 340, H = 300, cx = W / 2, cy = H / 2 + 6, R = 92, ang = (i) => -Math.PI / 2 + 2 * Math.PI * i / n, pt = (i, v) => [cx + Math.cos(ang(i)) * R * v, cy + Math.sin(ang(i)) * R * v];
+  if (n < 3) return '';
+  const ring = (v, cl) => `<polygon points="${spells.map((_, i) => pt(i, v).join(',')).join(' ')}" class="${cl}"/>`;
+  const sc = (r) => Math.min(1.5, r) / 1.5 * 1.0; // 150 % = outer ring
+  const mePts = spells.map((x, i) => pt(i, sc(x.r)).join(',')).join(' ');
+  const axes = spells.map((_, i) => { const [x, y] = pt(i, 1); return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" class="rdax"/>`; }).join('');
+  const dots = spells.map((x, i) => { const [px, py] = pt(i, sc(x.r)), c = x.r >= 1 ? '#5cc46a' : x.r >= 0.85 ? '#b7c84a' : x.r >= 0.6 ? '#e0b84a' : '#e05555'; return `<circle cx="${px}" cy="${py}" r="4" fill="${c}" stroke="#111"/>`; }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="rdsvg">${ring(1, 'rdring')}${ring(0.5, 'rdring')}${axes}${ring(1 / 1.5, 'rdbench')}<polygon points="${mePts}" class="rdme"/>${dots}</svg>`;
+}
+function radarLabels(spells) {
+  const n = spells.length, W = 340, H = 300, cx = W / 2, cy = H / 2 + 6, R = 92;
+  return spells.map((x, i) => { const a = -Math.PI / 2 + 2 * Math.PI * i / n, lx = cx + Math.cos(a) * (R + 34), ly = cy + Math.sin(a) * (R + 30), ic = abInfo(x.n).ic, id = idOf(x.n);
+    const c = x.r >= 1 ? '#5cc46a' : x.r >= 0.85 ? '#b7c84a' : x.r >= 0.6 ? '#e0b84a' : '#e05555', val = x.m === 'up' ? `${x.y} / ${x.b} % Uptime` : `${cpmF(x.y)} / ${cpmF(x.b)}`;
+    return `<div class="rdl" style="left:${(100 * lx / W).toFixed(1)}%;top:${(100 * ly / H).toFixed(1)}%"${id ? ` data-wowhead="spell=${id}&domain=forever"` : ''}>${ic ? `<img src="https://wow.zamimg.com/images/wow/icons/medium/${ic}.jpg" alt="">` : ''}<div><b style="color:${c}">${Math.round(100 * x.r)} %</b> <span class="muted">${val}</span></div><small>${esc(x.n)}</small></div>`; }).join('');
+}
 function topCompareHtml(player, pulls) {
-  const cmp = topCompare(player, pulls); if (!cmp.length) return '<p class="muted small">Kein Vergleich möglich: Er gibt es nur für Boss-Kills, die bei Warcraft Logs hochgeladen sind, und erst nach dem nächsten Abgleich (täglich gegen 10 Uhr).</p>';
-  const host = (S.wcl && S.wcl.host) || 'https://forever.warcraftlogs.com';
-  return cmp.map(({ pull, top, rows }) => { if (top.coreBad) return `<div class="topcmp"><div class="topcmph"><b>${esc(pull.boss)}</b> <span class="muted small">· kein Vergleich: unter den besten 40 Logs der Spec hat keins deine Kern-Talente (aktive Talente, die du benutzt, z. B. Holy Shock).</span></div></div>`;
-    const diff = top.nodes && top.myb && top.myb.length ? talDiff(top.nodes, top.myb) : [];
-    const dl = diff.length ? `<details class="topdiff"><summary>${diff.length} Talente anders${top.simPct != null ? ` (${top.simPct} % der Punkte gleich)` : ''}</summary><ul>${diff.sort((p, q) => (top.core.has(q[5]) ? 1 : 0) - (top.core.has(p[5]) ? 1 : 0)).map(([sp, x, y, , nm, id]) => `<li${top.core.has(id) ? ' class="warn"' : ''}><a href="https://www.wowhead.com/forever/spell=${sp}" target="_blank" rel="noopener">${esc(nm)}</a> <span class="${top.core.has(id) ? '' : 'muted'}">Top ${x} · du ${y}${top.core.has(id) ? ' · Kern-Talent' : ''}</span></li>`).join('')}</ul></details>` : (top.myb && top.myb.length && top.nodes ? '<div class="muted small">Gleiche Talente wie du.</div>' : '');
-    return `<div class="topcmp"><div class="topcmph"><b>${esc(pull.boss)}</b> <span class="muted small">· ${top.similar && top.pos > 1 ? `bestes Log mit deinem Build (Platz ${top.pos})` : 'bestes Log'} ${esc(top.spec)} ${esc(top.cls)}: <a href="${host}/reports/${encodeURIComponent(top.code)}#fight=${top.fight}&type=${top.spec && /Restoration|Holy|Discipline/.test(top.spec) ? 'healing' : 'damage-done'}${top.actor ? '&source=' + top.actor : ''}" target="_blank" rel="noopener" title="Parse bei Warcraft Logs öffnen">${esc(top.name)} ↗</a>, ${fmt(top.amount)} ${top.min ? `· ${cpmF(top.min)} min` : ''}</span></div>${dl}
-    <table class="topt"><thead><tr><th>Zauber</th><th class="n">Top CPM</th><th class="n">Du CPM</th><th class="n">Abweichung</th></tr></thead><tbody>${rows.map(r => `<tr><td>${abLink0(r.n)}</td><td class="n">${cpmF(r.t)}</td><td class="n">${cpmF(r.m)}</td><td class="n ${r.adv === 'öfter benutzen' || r.adv === 'nicht benutzt' ? 'warn' : 'muted'}" title="${r.d == null ? '' : (r.d > 0 ? '+' : '') + r.d + ' %'}">${r.dc ? (r.dc > 0 ? '+' : '−') + Math.abs(r.dc) + (Math.abs(r.dc) === 1 ? ' Cast' : ' Casts') : '±0'}</td></tr>`).join('')}</tbody></table></div>`; }).join('');
+  const cmp = topCompare(player, pulls); if (!cmp.length) return '<p class="muted small">Keine Note möglich: Es gibt sie nur für Boss-Kills, die bei Warcraft Logs hochgeladen sind, und erst nach dem nächsten Abgleich.</p>';
+  const host = (S.wcl && S.wcl.host) || 'https://forever.warcraftlogs.com', mmss = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`;
+  const sc = cmp.filter(c => c.score != null), avg = sc.length ? Math.round(sc.reduce((a, c) => a + c.score, 0) / sc.length) : null;
+  const head = avg != null ? (() => { const [, L, col] = gradeOf(avg); return `<div class="rdavg"><span class="grade" style="--gc:${col}"><b>${L}</b></span><div><b>Ø ${avg}/100</b> über ${sc.length} Boss-Kill${sc.length > 1 ? 's' : ''}</div></div>`; })() : '';
+  return head + '<div class="rdgrid">' + cmp.map(c => {
+    const hd = `<div class="rdh"><div><div class="rdboss">${esc(c.pull.boss)}</div><div class="muted small">Kill · ${mmss(c.pull.dur || 0)}${c.dps ? ` · ${fmt(c.dps)} DPS` : ''}</div></div>`;
+    if (c.none) return `<div class="rdcard">${hd}</div><p class="muted small">Keine Note: Unter den besten 40 Logs der Spec hat keins deine Kern-Talente (aktive Talente, die du benutzt, z. B. Holy Shock).</p></div>`;
+    const [, L, col] = c.score != null ? gradeOf(c.score) : [0, '–', '#888'];
+    const logs = c.bench.logs.map(l => `<a href="${host}/reports/${encodeURIComponent(l.code)}#fight=${l.fight}&type=${/Restoration|Holy|Discipline/.test(c.top.spec) ? 'healing' : 'damage-done'}&source=${l.actor}" target="_blank" rel="noopener" title="${esc(l.name)} · ${fmt(l.amount)}">#${l.pos}</a>`).join(' ');
+    const diff = c.myb.length ? talDiff(c.bench.logs[0].nodes, c.myb) : [];
+    const dl = diff.length ? `<details class="topdiff"><summary>${diff.length} Talente anders als ${esc(c.bench.logs[0].name)} (#${c.bench.logs[0].pos})</summary><ul>${diff.sort((p, q) => (c.core.has(q[5]) ? 1 : 0) - (c.core.has(p[5]) ? 1 : 0)).map(([sp, x, y, , nm, id]) => `<li${c.core.has(id) ? ' class="warn"' : ''}><a href="https://www.wowhead.com/forever/spell=${sp}" target="_blank" rel="noopener">${esc(nm)}</a> <span class="${c.core.has(id) ? '' : 'muted'}">Top ${x} · du ${y}</span></li>`).join('')}</ul></details>` : '';
+    const tab = `<details class="topdiff"><summary>Alle Zauber (CPM)</summary><table class="topt"><thead><tr><th>Zauber</th><th class="n">Top CPM</th><th class="n">Du CPM</th><th class="n">Abweichung</th></tr></thead><tbody>${c.rows.map(r => `<tr><td>${abLink0(r.n)}</td><td class="n">${cpmF(r.t)}</td><td class="n">${cpmF(r.m)}</td><td class="n ${r.low ? 'warn' : 'muted'}" title="${r.d == null ? '' : (r.d > 0 ? '+' : '') + r.d + ' %'}">${r.dc ? (r.dc > 0 ? '+' : '−') + Math.abs(r.dc) + (Math.abs(r.dc) === 1 ? ' Cast' : ' Casts') : '±0'}</td></tr>`).join('')}</tbody></table></details>`;
+    return `<div class="rdcard">${hd}<div class="grade" style="--gc:${col}"><b>${L}</b><small>${c.score ?? '–'}/100</small></div></div>
+      ${c.spells.length >= 3 ? `<div class="rdwrap">${radarSvg(c.spells)}${radarLabels(c.spells)}</div><div class="rdleg"><span><i class="b"></i>Median Top ${c.bench.n}</span><span><i class="m"></i>Du</span></div>` : `<p class="muted small">Zu wenige Hauptzauber für das Diagramm.</p>`}
+      <div class="muted small">Verglichen mit dem Median von ${c.bench.n} Log${c.bench.n > 1 ? 's' : ''} mit deinen Kern-Talenten: ${logs}</div>${dl}${tab}</div>`; }).join('') + '</div>';
 }
 function ddPlayer(rows, dur) {
   const pl = S.hl && rows.some(r => r.player === S.hl) ? S.hl : null; $('ddpcard').hidden = !pl; if (!pl) return;
@@ -1086,7 +1117,8 @@ function drawTimeline() {
   const box = $('tlbox'), pl = S.tl; if (!pl) { box.hidden = true; return; } box.hidden = false;
   const ids = allSel() ? [...selBoss()] : [S.pull], rows = (S.D.timeline || []).filter(x => x.player === pl && ids.includes(x.pull));
   const lab = (id) => (S.D.pulls.find(p => p.pull === id) || {}).label || id, mx = Math.max(1, ...rows.map(r => r.dur));
-  $('tltitle').innerHTML = `Activity-Zeitleiste – <span style="color:${clsOf(pl) || 'inherit'}">${esc(pl)}</span>`;
+  const gc = topCompare(pl, new Set(ids)).filter(c => c.score != null), ga = gc.length ? Math.round(gc.reduce((a, c) => a + c.score, 0) / gc.length) : null, gg = ga != null ? gradeOf(ga) : null;
+  $('tltitle').innerHTML = `Activity-Zeitleiste – <span style="color:${clsOf(pl) || 'inherit'}">${esc(pl)}</span>` + (gg ? ` <button class="gchip" style="--gc:${gg[2]}" data-go="dd" data-player="${esc(pl)}" data-tip="Rotations-Note: Ø ${ga}/100 über ${gc.length} Boss-Kill${gc.length > 1 ? 's' : ''}. Klick: Details unter Damage Done">${gg[1]} <small>${ga}</small></button>` : '');
   $('tlbody').innerHTML = rows.length ? rows.map(r => { const idle = r.gaps.reduce((a, [x, y]) => a + y - x, 0);
     return `<div class="tlrow"><div class="tllab">${esc(lab(r.pull))}<span class="muted small"> · ${Math.round(idle)} s untätig</span></div><div class="tlbar" style="width:${100 * r.dur / mx}%">` +
       r.gaps.map(([x, y]) => `<span class="tlgap" style="left:${100 * x / r.dur}%;width:${100 * (y - x) / r.dur}%" data-tip="${esc(`Untätig ${fmt(Math.round((y - x) * 10) / 10)} s (Sekunde ${Math.round(x)} bis ${Math.round(y)})`)}"></span>`).join('') +
