@@ -84,7 +84,11 @@ for (const file of raids) { let w, R; try { w = JSON.parse(fs.readFileSync(path.
       l.push({ nodes: set.nodes, core: coreOfCpm(set.nodes, cpm) }); } builds.set(key, l); } } }
 const sim = (a, b) => { const m = new Map(a.map(([id, r]) => [String(id), r])); let s = 0, ta = 0, tb = 0; for (const [, r] of a) ta += r; for (const [id, r] of b) { tb += r; s += Math.min(r, m.get(String(id)) || 0); } return s / Math.max(ta, tb, 1); };
 const actorsOf = new Map();
+// logs never change once uploaded: talents, casts and uptimes per log are kept in data/wcl-logcache.json and never fetched twice
+const LC_F = path.join(ROOT, 'data/wcl-logcache.json'); let LC = {}; try { LC = JSON.parse(fs.readFileSync(LC_F, 'utf8')); } catch (e) { /* first run */ }
+const lcKey = (rk) => `${rk.report.code}:${rk.report.fightID}:${rk.name}`, usedLC = new Set();
 async function entryOf(rk, pos) {
+  const ck = lcKey(rk); usedLC.add(ck); if (LC[ck]) return { ...LC[ck], seen: undefined, pos, amount: Math.round(rk.amount || 0) };
   if (!actorsOf.has(rk.report.code)) { const r = await gql('query($c:String){reportData{report(code:$c){masterData{actors(type:"Player"){id name}}}}}', { c: rk.report.code }); actorsOf.set(rk.report.code, r.reportData.report.masterData.actors); }
   const actor = actorsOf.get(rk.report.code).find(a => a.name === rk.name); if (!actor) return null;
   const r = await gql('query($c:String,$f:[Int],$s:Int){reportData{report(code:$c){fights(fightIDs:$f){id startTime endTime} events(dataType:CombatantInfo,fightIDs:$f,sourceID:$s){data}}}}', { c: rk.report.code, f: [rk.report.fightID], s: actor.id });
@@ -121,20 +125,21 @@ for (const [key, t] of Object.entries(top)) { if (t.v !== 4 || t.upOk) continue;
       const un = new Set(ups.flatMap(u => Object.keys(u))); b.up = {}; for (const n of un) b.up[n] = Math.round(median(ups.map(u => u[n] || 0))); }
     t.upOk = true; fetched++; console.log('Uptime', key, t.bench.map(b => Object.keys(b.up).length + ' Debuffs').join(' / ')); } catch (e) { console.log('Uptime', key, 'Fehler:', e.message); } }
 for (const [key, [enc, cls, spec, metric, boss]] of want) {
-  if (stop) break; const old = top[key]; if (old && old.v === 4 && Date.now() - Date.parse(old.fetched) < 3 * 864e5) continue;
+  if (stop) break; const old = top[key]; if (old && old.v === 4 && old.upOk && Date.now() - Date.parse(old.fetched) < 7 * 864e5) continue;
   if (fetched % 10 === 0 && await pointsLeft() < 300) { console.log('Top-Logs: Punkte-Limit der API für diese Stunde fast erreicht, Rest beim nächsten Lauf'); stop = true; break; }
   try {
     const d = await gql('query($e:Int,$c:String,$s:String,$m:CharacterRankingMetricType){worldData{encounter(id:$e){characterRankings(className:$c,specName:$s,metric:$m,page:1)}}}', { e: enc, c: cls, s: spec, m: metric });
     const rk = ((d.worldData.encounter && d.worldData.encounter.characterRankings && d.worldData.encounter.characterRankings.rankings) || []).filter(x => x.report);
     if (!rk.length) { console.log('Top-Log', key, ': keins'); continue; }
-    const ents = []; const get = async (i) => { if (ents[i] === undefined) { const e = await entryOf(rk[i], i + 1); if (e) { await cpmOf(e); } ents[i] = e; } return ents[i]; };
+    const ents = []; const get = async (i) => { if (ents[i] === undefined) { const e = await entryOf(rk[i], i + 1); if (e && !e.cpm) await cpmOf(e); if (e) LC[lcKey(rk[i])] = strip(e); ents[i] = e; } return ents[i]; };
+    const strip = ({ pos, amount, seen, ...x }) => x;
     const first = await get(0); if (!first) { console.log('Top-Log', key, ': Spieler nicht gefunden'); continue; }
     const bench = [];
     for (const b of builds.get(key) || [{ nodes: first.nodes, core: coreOfCpm(first.nodes, first.cpm) }]) {
       const sig = [...b.core].sort().join(','); if (bench.some(x => x.sig === sig && x.nodesOf === JSON.stringify(b.nodes))) continue;
       const logs = [];
       for (let i = 0; i < Math.min(rk.length, 40) && logs.length < 5; i++) { const e = await get(i); if (e && coreOk(e, b)) logs.push(e); }
-      for (const e of logs) if (!e.up) await upOf(e);
+      for (const e of logs) if (!e.up) { await upOf(e); LC[lcKey(rk[e.pos - 1])] = strip(e); }
       const names = new Set(logs.flatMap(e => Object.keys(e.cpm))), unames = new Set(logs.flatMap(e => Object.keys(e.up || {}))), cpm = {}, up = {}, ids = {};
       for (const n of names) { cpm[n] = Math.round(100 * median(logs.map(e => e.cpm[n] || 0))) / 100; const g = logs.map(e => e.ids[n]).find(Boolean); if (g) ids[n] = g; }
       for (const n of unames) up[n] = Math.round(median(logs.map(e => (e.up || {})[n] || 0)));
@@ -145,6 +150,11 @@ for (const [key, [enc, cls, spec, metric, boss]] of want) {
   } catch (e) { console.log('Top-Log', key, 'Fehler:', e.message); }
 }
 fs.writeFileSync(TOP_F, JSON.stringify(top));
+// keep the logs of all current benchmarks (also those not looked at in this run)
+// and every log looked at in the last 30 days (also those without the right core talents, so they are not checked again)
+for (const t of Object.values(top)) for (const b of t.bench || []) for (const l of b.logs) usedLC.add(`${l.code}:${l.fight}:${l.name}`);
+const today = new Date().toISOString().slice(0, 10); for (const k of usedLC) if (LC[k]) LC[k].seen = today;
+fs.writeFileSync(LC_F, JSON.stringify(Object.fromEntries(Object.entries(LC).filter(([, v]) => v.seen && Date.now() - Date.parse(v.seen) < 30 * 864e5))));
 
 // main spells per spec, picked automatically: spells with a cooldown of 4–60 s and active talents (casts per minute),
 // debuffs the spec keeps up (uptime). Fillers without a cooldown (Heroic Strike, Lightning Bolt) and utility (Taunt, interrupts) stay out.
