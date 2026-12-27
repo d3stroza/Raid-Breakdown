@@ -84,10 +84,6 @@
    {
     "n": "Shifting Power",
     "m": "cpm"
-   },
-   {
-    "n": "Restore Energy",
-    "m": "cpm"
    }
   ],
   "Hunter|Survival": [
@@ -134,11 +130,11 @@
     "m": "cpm"
    },
    {
-    "n": "Replenish Mana",
+    "n": "Arcane Power",
     "m": "cpm"
    },
    {
-    "n": "Arcane Power",
+    "n": "Presence of Mind",
     "m": "cpm"
    }
   ],
@@ -200,10 +196,6 @@
     "m": "cpm"
    },
    {
-    "n": "Restore Energy",
-    "m": "cpm"
-   },
-   {
     "n": "Premeditation",
     "m": "cpm"
    }
@@ -255,10 +247,6 @@
    },
    {
     "n": "Flame Shock",
-    "m": "cpm"
-   },
-   {
-    "n": "Totemic Call",
     "m": "cpm"
    },
    {
