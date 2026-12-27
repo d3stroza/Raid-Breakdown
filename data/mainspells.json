@@ -46,11 +46,11 @@
   ],
   "Druid|Restoration": [
    {
-    "n": "Swiftmend",
+    "n": "Wild Growth",
     "m": "cpm"
    },
    {
-    "n": "Wild Growth",
+    "n": "Swiftmend",
     "m": "cpm"
    }
   ],
@@ -262,9 +262,55 @@
    {
     "n": "Siphon Life",
     "m": "cpm"
+   }
+  ],
+  "Warlock|Destruction": [
+   {
+    "n": "Incinerate",
+    "m": "cpm"
    },
    {
-    "n": "Amplify Curse",
+    "n": "Conflagrate",
+    "m": "cpm"
+   },
+   {
+    "n": "Shadowburn",
+    "m": "cpm"
+   },
+   {
+    "n": "Bane of Doom",
+    "m": "cpm"
+   }
+  ],
+  "Warrior|Fury": [
+   {
+    "n": "Bloodthirst",
+    "m": "cpm"
+   },
+   {
+    "n": "Whirlwind",
+    "m": "cpm"
+   },
+   {
+    "n": "Reckless Swings",
+    "m": "cpm"
+   },
+   {
+    "n": "Death Wish",
+    "m": "cpm"
+   }
+  ],
+  "Druid|Guardian": [
+   {
+    "n": "Lacerate",
+    "m": "cpm"
+   },
+   {
+    "n": "Primal Bite",
+    "m": "cpm"
+   },
+   {
+    "n": "Shifting Power",
     "m": "cpm"
    }
   ]
