@@ -1,49 +1,9 @@
 {
- "zeit": "2026-12-27T23:46:29.164Z",
- "uptimeAbfrage": "Tabelle, Gegner, Filter Name",
+ "zeit": "2026-12-27T23:48:56.542Z",
+ "uptimeAbfrage": null,
  "limitErreicht": true,
  "kombinationen": 310,
  "geholt": 246,
  "mitUptime": 101,
- "tests": [
-  {
-   "variante": "Tabelle, Gegner, Filter Name",
-   "log": "DThJj9bAYMCPz8p4#1",
-   "ok": true,
-   "debuffs": [
-    [
-     "Shadow Vulnerability",
-     10
-    ],
-    [
-     "Bane of Agony",
-     90
-    ],
-    [
-     "Subjugate Demon",
-     65
-    ],
-    [
-     "Wrack",
-     25
-    ],
-    [
-     "Corruption",
-     63
-    ],
-    [
-     "Curse of Recklessness",
-     97
-    ],
-    [
-     "Siphon Life",
-     51
-    ],
-    [
-     "Stun",
-     2
-    ]
-   ]
-  }
- ]
+ "tests": []
 }
