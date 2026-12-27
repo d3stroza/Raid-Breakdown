@@ -5,6 +5,7 @@ on:
     paths: ['raids/index.json', 'data/wcl-config.json', 'tools/wcl.mjs']
   schedule:
     - cron: '17 9 * * *'
+    - cron: '47 */3 * * *'
   workflow_dispatch:
 permissions:
   contents: write

@@ -125,6 +125,11 @@ function analyse(text, progress, CONS) {
   // Chaotic Attack (Vaelorian) hits a target and everyone around it with the same damage; the target is the hit player
   // closest to all others (smallest largest distance), and only the others count as splash
   const chaos = [], sealFury = new Set(), castStart = new Map(), npcCast = new Map(), castDur = new Map();
+  // debuffs a player keeps on enemies (Flame Shock, Sunder Armor, Corruption …): time any enemy had it, for the rotation grade
+  const pdbOn = new Map(), pdbIv = new Map(), pdbRev = new Map();
+  const pdbSet = (k, d, on, t) => { let o = pdbOn.get(k); if (!o) { o = { set: new Set(), since: 0 }; pdbOn.set(k, o); } const had = o.set.size;
+    if (on) { o.set.add(d); let r = pdbRev.get(d); if (!r) { r = new Set(); pdbRev.set(d, r); } r.add(k); } else o.set.delete(d);
+    if (!had && o.set.size) o.since = t; else if (had && !o.set.size) listOf(pdbIv, k).push([o.since, t]); };
   const dbState = new Map(); // debuffs currently on enemies (also outside fights), to seed a pull with what was applied before it
   const buffOn = new Map(), buffIv = new Map(), buffBy = new Map(), wfCasts = [], diedAt = new Map(); let t0 = null, tLast = 0;
   // abilities whose primary target is the player standing nearest to the caster (Sonya jumps onto a ranged player, then Fan of Knives)
@@ -237,6 +242,8 @@ function analyse(text, progress, CONS) {
       if (ev === 'SPELL_AURA_REMOVED') dbState.delete(k);
       else { const o = dbState.get(k) || [1, null]; if (/^\d+$/.test(p[13] || '') && ev.endsWith('_DOSE')) o[0] = +p[13]; if (ev === 'SPELL_AURA_APPLIED') o[0] = 1; const w = isP(src) ? src : (owner.get(src) || null); if (w) o[1] = w; dbState.set(k, o); } }
     if (ev === 'UNIT_DIED' && !isP(dst)) for (const k of [...dbState.keys()]) if (k.startsWith(dst + '|')) dbState.delete(k);
+    if (p[12] === 'DEBUFF' && isP(src) && !isP(dst) && (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH' || ev === 'SPELL_AURA_APPLIED_DOSE' || ev === 'SPELL_AURA_REMOVED')) pdbSet(src + '|' + p[10], dst, ev !== 'SPELL_AURA_REMOVED', t);
+    if (ev === 'UNIT_DIED' && !isP(dst) && pdbRev.has(dst)) { for (const k of pdbRev.get(dst)) pdbSet(k, dst, false, t); pdbRev.delete(dst); }
     if (isP(dst) && BUFF_GROUP[p[10]] && p[12] === 'BUFF' && ev.startsWith('SPELL_AURA_')) { const k = dst + '|' + BUFF_GROUP[p[10]];
       if (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') { if (!buffOn.has(k)) buffOn.set(k, ev === 'SPELL_AURA_REFRESH' && !(buffIv.get(k) || []).length ? t0 : t); /* a refresh without an apply: it was already on when logging started */ if (isP(src)) { const b = listOf(buffBy, BUFF_GROUP[p[10]]); b.push(src); } }
       else if (ev === 'SPELL_AURA_REMOVED') { listOf(buffIv, k).push([buffOn.has(k) ? buffOn.get(k) : t0, t]); buffOn.delete(k); } }
@@ -398,7 +405,8 @@ function analyse(text, progress, CONS) {
   flushChaos(); flushNear();
   // buffs that were already running when logging started (flask, elixirs, scrolls) never show up with a name in the log: take the name from the data file
   for (const [id, n] of Object.entries(CONS.aura || {})) if (!names.has(id)) names.set(id, n);
-  return { segs, players, names, nameId, specCount, talents, talSeen, npcLast, uses, lastGear, maxhp, CONS, castDur, buffIv: (() => { for (const [k, a] of buffOn) listOf(buffIv, k).push([a, tLast]); return buffIv; })(), buffBy, wfCasts, diedAt, castTimes: (CONS && CONS.castTimes) || {} };
+  for (const [k, o] of pdbOn) if (o.set.size) listOf(pdbIv, k).push([o.since, t]);
+  return { pdbIv, segs, players, names, nameId, specCount, talents, talSeen, npcLast, uses, lastGear, maxhp, CONS, castDur, buffIv: (() => { for (const [k, a] of buffOn) listOf(buffIv, k).push([a, tLast]); return buffIv; })(), buffBy, wfCasts, diedAt, castTimes: (CONS && CONS.castTimes) || {} };
 }
 
 function activity(times, start, end) {
@@ -602,6 +610,8 @@ function rowsOut(A, pulls) {
       for (const [tt, sp] of r.engi) out.events.push({ pull: pid, player: nm(g), kind: 'Engineering', spell: sp, t: tt });
       for (const [tt, sp] of r.cds) { if (DROP.has(sp)) continue; out.events.push({ pull: pid, player: nm(g), kind: A.trinkets.has(sp) ? 'Trinket' : RACIALS.has(sp) ? 'Racial' : 'Cooldown', spell: sp, t: tt }); }
       // casts per ability on boss pulls (casts per minute vs. the best log of the spec, from Warcraft Logs)
+      if (p.kind === 'boss' && A.pdbIv) { const u = []; for (const [k, iv] of A.pdbIv) { if (!k.startsWith(g + '|')) continue; let sum = 0; for (const [a, b] of iv) sum += Math.max(0, Math.min(b, p.endT) - Math.max(a, p.startT)); if (sum >= 1) u.push([k.slice(g.length + 1), Math.round(sum)]); }
+        if (u.length) (out.up = out.up || []).push({ pull: pid, player: nm(g), u }); }
       if (p.kind === 'boss' && p.castsAll && p.castsAll.get(g)) { const cm = new Map(); for (const [, sp] of p.castsAll.get(g)) cm.set(sp, (cm.get(sp) || 0) + 1); out.casts.push({ pull: pid, player: nm(g), c: [...cm] }); }
       if (p.dd && p.dd.get(g)) { const tgm = p.ddT.get(g) || new Map(), tl = p.ddTl && p.ddTl.get(g);
         out.dd.push({ pull: pid, player: nm(g), ab: [...p.dd.get(g)].map(([k, v]) => [k, ...v]), tg: [...tgm].sort((a, b) => b[1] - a[1]), ...(tl ? { tl: Array.from(tl, x => x || 0) } : {}), ...(p.mt && p.mt.get(g) ? { mt: p.mt.get(g) } : {}) }); }

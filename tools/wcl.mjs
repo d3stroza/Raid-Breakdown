@@ -84,40 +84,76 @@ for (const file of raids) { let w, R; try { w = JSON.parse(fs.readFileSync(path.
       l.push({ nodes: set.nodes, core: coreOfCpm(set.nodes, cpm) }); } builds.set(key, l); } } }
 const sim = (a, b) => { const m = new Map(a.map(([id, r]) => [String(id), r])); let s = 0, ta = 0, tb = 0; for (const [, r] of a) ta += r; for (const [id, r] of b) { tb += r; s += Math.min(r, m.get(String(id)) || 0); } return s / Math.max(ta, tb, 1); };
 const actorsOf = new Map();
-async function entryOf(best) {
-  if (!actorsOf.has(best.report.code)) { const r = await gql('query($c:String){reportData{report(code:$c){masterData{actors(type:"Player"){id name}}}}}', { c: best.report.code }); actorsOf.set(best.report.code, r.reportData.report.masterData.actors); }
-  const actor = actorsOf.get(best.report.code).find(a => a.name === best.name); if (!actor) return null;
-  const r = await gql('query($c:String,$f:[Int],$s:Int){reportData{report(code:$c){fights(fightIDs:$f){id startTime endTime} events(dataType:CombatantInfo,fightIDs:$f,sourceID:$s){data}}}}', { c: best.report.code, f: [best.report.fightID], s: actor.id });
-  const rep0 = r.reportData.report, fight = rep0.fights[0], ci = (rep0.events.data || [])[0] || {};
-  return { name: best.name, amount: Math.round(best.amount || 0), code: best.report.code, fight: best.report.fightID, actor: actor.id, min: fight ? Math.round((fight.endTime - fight.startTime) / 6000) / 10 : 0, nodes: (ci.talentTree || []).map(t => [t.nodeID, t.rank]) };
+async function entryOf(rk, pos) {
+  if (!actorsOf.has(rk.report.code)) { const r = await gql('query($c:String){reportData{report(code:$c){masterData{actors(type:"Player"){id name}}}}}', { c: rk.report.code }); actorsOf.set(rk.report.code, r.reportData.report.masterData.actors); }
+  const actor = actorsOf.get(rk.report.code).find(a => a.name === rk.name); if (!actor) return null;
+  const r = await gql('query($c:String,$f:[Int],$s:Int){reportData{report(code:$c){fights(fightIDs:$f){id startTime endTime} events(dataType:CombatantInfo,fightIDs:$f,sourceID:$s){data}}}}', { c: rk.report.code, f: [rk.report.fightID], s: actor.id });
+  const rep0 = r.reportData.report, fight = rep0.fights[0], ci = (rep0.events.data || [])[0] || {}, ms = fight ? fight.endTime - fight.startTime : 0;
+  return { name: rk.name, pos, amount: Math.round(rk.amount || 0), code: rk.report.code, fight: rk.report.fightID, actor: actor.id, ms, min: Math.round(ms / 6000) / 10, nodes: (ci.talentTree || []).map(t => [t.nodeID, t.rank]) };
 }
+// casts per minute (spell names without the rank, like in our logs) and the spell ids, for the cooldown lookup
 async function cpmOf(e) {
   const t = await gql('query($c:String,$f:[Int],$s:Int){reportData{report(code:$c){table(dataType:Casts,fightIDs:$f,sourceID:$s)}}}', { c: e.code, f: [e.fight], s: e.actor });
-  const tab = t.reportData.report.table, ents = (tab && (tab.data || tab).entries) || [], cpm = {};
-  for (const x of ents) if (x.name && x.total) { const k = x.name.replace(/ \(Rank \d+\)$/, ''); cpm[k] = Math.round(100 * ((cpm[k] || 0) + x.total / (e.min || 1))) / 100; } // spell names without the rank, like in our logs
-  e.cpm = cpm; return e;
+  const tab = t.reportData.report.table, ents = (tab && (tab.data || tab).entries) || [], cpm = {}, ids = {};
+  for (const x of ents) if (x.name && x.total) { const k = x.name.replace(/ \(Rank \d+\)$/, ''); cpm[k] = Math.round(100 * ((cpm[k] || 0) + x.total / (e.min || 1))) / 100; if (x.guid) ids[k] = x.guid; }
+  e.cpm = cpm; e.ids = ids; return e;
 }
-let fetched = 0;
+// debuffs the player kept on enemies: uptime in % of the fight
+async function upOf(e) {
+  const t = await gql('query($c:String,$f:[Int],$s:Int){reportData{report(code:$c){table(dataType:Debuffs,hostilityType:Enemies,fightIDs:$f,sourceID:$s)}}}', { c: e.code, f: [e.fight], s: e.actor });
+  const tab = t.reportData.report.table, d = (tab && (tab.data || tab)) || {}, auras = d.auras || [], tot = d.totalTime || e.ms || 1, up = {};
+  for (const a of auras) if (a.name && a.totalUptime) { const k = a.name.replace(/ \(Rank \d+\)$/, ''); up[k] = Math.min(100, Math.max(up[k] || 0, Math.round(100 * a.totalUptime / tot))); }
+  e.up = up; return e;
+}
+const median = (l) => { const a = [...l].sort((x, y) => x - y), m = a.length >> 1; return a.length ? (a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2) : 0; };
+// stop before the hourly point limit of the API runs out; the rest follows in the next run
+async function pointsLeft() { try { const r = await gql('query{rateLimitData{limitPerHour pointsSpentThisHour}}'); const x = r.rateLimitData; return x.limitPerHour - x.pointsSpentThisHour; } catch (e) { return 1e9; } }
+
+// rotation benchmark per boss and spec: for each of our builds, the median of the 5 best logs (up to rank 40) with the same core talents
+let fetched = 0, stop = false;
 for (const [key, [enc, cls, spec, metric, boss]] of want) {
-  const old = top[key]; if (old && old.v === 3 && Date.now() - Date.parse(old.fetched) < 3 * 864e5) continue;
-  if (fetched >= 400) { console.log('Top-Logs: Limit für diesen Lauf erreicht, Rest beim nächsten Mal'); break; }
+  const old = top[key]; if (old && old.v === 4 && Date.now() - Date.parse(old.fetched) < 3 * 864e5) continue;
+  if (fetched % 10 === 0 && await pointsLeft() < 300) { console.log('Top-Logs: Punkte-Limit der API für diese Stunde fast erreicht, Rest beim nächsten Lauf'); stop = true; break; }
   try {
     const d = await gql('query($e:Int,$c:String,$s:String,$m:CharacterRankingMetricType){worldData{encounter(id:$e){characterRankings(className:$c,specName:$s,metric:$m,page:1)}}}', { e: enc, c: cls, s: spec, m: metric });
     const rk = ((d.worldData.encounter && d.worldData.encounter.characterRankings && d.worldData.encounter.characterRankings.rankings) || []).filter(x => x.report);
     if (!rk.length) { console.log('Top-Log', key, ': keins'); continue; }
-    const first = await entryOf(rk[0]); if (!first) { console.log('Top-Log', key, ': Spieler nicht gefunden'); continue; }
-    first.pos = 1; await cpmOf(first); const alts = [];
-    // per build of ours: the best log with the same core talents (active talents used in the fight), preferring >= 85 % equal points; up to rank 40
-    const ents = [first];
-    for (const b of builds.get(key) || []) { if (alts.concat([first]).some(a => coreOk(a, b) && sim(a.nodes, b.nodes) >= 0.85)) continue;
-      let pick = alts.concat([first]).find(a => coreOk(a, b)) || null;
-      for (let i = 1; i < Math.min(rk.length, 40); i++) { let e = ents[i]; if (e === undefined) { e = await entryOf(rk[i]); if (e) e.pos = i + 1; ents[i] = e; } if (!e) continue;
-        const bn = new Set(b.nodes.map(([id]) => String(id))); if (!b.core.every(id => (e.nodes || []).some(([x]) => String(x) === id))) continue;
-        if (!e.cpm) await cpmOf(e); if (!coreOk(e, b)) continue;
-        if (sim(e.nodes, b.nodes) >= 0.85) { pick = e; break; } if (!pick) pick = e; }
-      if (pick && pick !== first && !alts.includes(pick)) alts.push(pick); }
-    top[key] = { v: 3, boss, cls, spec, best: first, alts, fetched: new Date().toISOString() };
-    fetched++; console.log('Top-Log', key, first.name, alts.length ? `+ ${alts.length} ähnliche Builds` : '');
+    const ents = []; const get = async (i) => { if (ents[i] === undefined) { const e = await entryOf(rk[i], i + 1); if (e) { await cpmOf(e); } ents[i] = e; } return ents[i]; };
+    const first = await get(0); if (!first) { console.log('Top-Log', key, ': Spieler nicht gefunden'); continue; }
+    const bench = [];
+    for (const b of builds.get(key) || [{ nodes: first.nodes, core: coreOfCpm(first.nodes, first.cpm) }]) {
+      const sig = [...b.core].sort().join(','); if (bench.some(x => x.sig === sig && x.nodesOf === JSON.stringify(b.nodes))) continue;
+      const logs = [];
+      for (let i = 0; i < Math.min(rk.length, 40) && logs.length < 5; i++) { const e = await get(i); if (e && coreOk(e, b)) logs.push(e); }
+      for (const e of logs) if (!e.up) await upOf(e);
+      const names = new Set(logs.flatMap(e => Object.keys(e.cpm))), unames = new Set(logs.flatMap(e => Object.keys(e.up || {}))), cpm = {}, up = {}, ids = {};
+      for (const n of names) { cpm[n] = Math.round(100 * median(logs.map(e => e.cpm[n] || 0))) / 100; const g = logs.map(e => e.ids[n]).find(Boolean); if (g) ids[n] = g; }
+      for (const n of unames) up[n] = Math.round(median(logs.map(e => (e.up || {})[n] || 0)));
+      bench.push({ sig, nodesOf: JSON.stringify(b.nodes), core: b.core, n: logs.length, cpm, up, ids, logs: logs.map(e => ({ name: e.name, pos: e.pos, amount: e.amount, code: e.code, fight: e.fight, actor: e.actor, min: e.min, nodes: e.nodes })) });
+    }
+    top[key] = { v: 4, boss, cls, spec, best: { name: first.name, pos: 1, amount: first.amount, code: first.code, fight: first.fight, actor: first.actor, min: first.min, nodes: first.nodes, cpm: first.cpm }, bench: bench.map(({ nodesOf, ...x }) => x), fetched: new Date().toISOString() };
+    fetched++; console.log('Top-Log', key, bench.map(x => `${x.n} Logs`).join(' / '));
   } catch (e) { console.log('Top-Log', key, 'Fehler:', e.message); }
 }
 fs.writeFileSync(TOP_F, JSON.stringify(top));
+
+// main spells per spec, picked automatically: spells with a cooldown of 4–60 s and active talents (casts per minute),
+// debuffs the spec keeps up (uptime). Fillers without a cooldown (Heroic Strike, Lightning Bolt) and utility (Taunt, interrupts) stay out.
+// data/mainspells-manual.json overrides a spec completely.
+const MAIN_F = path.join(ROOT, 'data/mainspells.json');
+const EXCL = new Set(['Taunt', 'Mocking Blow', 'Growl', 'Challenging Shout', 'Challenging Roar', 'Shield Bash', 'Pummel', 'Kick', 'Counterspell', 'Wind Shear', 'Feral Charge', 'Feral Charge (Bear)', 'Intercept', 'Charge', 'Blink', 'Feint', 'Vanish', 'Fade', 'Psychic Scream', 'Intimidating Shout',
+  'Hammer of Justice', 'Bash', 'Gouge', 'Kidney Shot', 'Silence', 'Earthbind Totem', 'Tremor Totem', 'Grounding Totem', 'Purge', 'Dispel Magic', 'Cleanse', 'Remove Curse', 'Abolish Poison', 'Cure Disease', 'Bloodrage', 'Berserker Rage', 'Disarm', 'Spell Reflection', 'Hamstring', 'Feign Death', 'Misdirection', 'Freezing Trap', 'Frost Nova', 'Cone of Cold', 'Shadow Ward', 'Death Coil']);
+let cdOf = {};
+try { const csv = await (await fetch('https://wago.tools/db2/SpellCooldowns/csv?build=1.60.2.71567')).text(); const L = csv.trim().split('\n'), H = L[0].split(','), iS = H.indexOf('SpellID'), iR = H.indexOf('RecoveryTime'), iC = H.indexOf('CategoryRecoveryTime');
+  for (const l of L.slice(1)) { const c = l.split(','); const id = +c[iS], cd = Math.max(+c[iR] || 0, +c[iC] || 0) / 1000; if (id) cdOf[id] = Math.max(cdOf[id] || 0, cd); } } catch (e) { console.log('Cooldown-Tabelle nicht geladen:', e.message); }
+const actNames = new Set(ACT.values()), main = {};
+const bySpec = new Map(); for (const t of Object.values(top)) if (t.v === 4) { const k = `${t.cls}|${t.spec}`; const l = bySpec.get(k) || []; l.push(...t.bench); bySpec.set(k, l); }
+for (const [k, l] of bySpec) {
+  const avg = (f, n) => l.reduce((a, b) => a + ((b[f] || {})[n] || 0), 0) / l.length, names = new Set(l.flatMap(b => Object.keys(b.cpm))), idOf = (n) => l.map(b => b.ids && b.ids[n]).find(Boolean), cands = [];
+  for (const n of names) { if (EXCL.has(n)) continue; const c = avg('cpm', n), u = avg('up', n), cd = cdOf[idOf(n)] || 0;
+    if (c >= 0.1 && (u >= 50 || (u >= 30 && (cd >= 4 || actNames.has(n))))) cands.push({ n, m: 'up', w: c + 50 });
+    else if (c >= 0.5 && ((cd >= 4 && cd <= 60) || actNames.has(n))) cands.push({ n, m: 'cpm', w: c }); }
+  main[k] = cands.sort((a, b) => b.w - a.w).slice(0, 6).map(({ n, m }) => ({ n, m }));
+}
+let manual = {}; try { manual = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/mainspells-manual.json'), 'utf8')); } catch (e) { /* none yet */ }
+fs.writeFileSync(MAIN_F, JSON.stringify({ auto: main, manual }, null, 1));
