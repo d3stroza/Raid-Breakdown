@@ -119,6 +119,14 @@ async function pointsLeft() { try { const r = await gql('query{rateLimitData{lim
 
 // rotation benchmark per boss and spec: for each of our builds, the median of the 5 best logs (up to rank 40) with the same core talents
 let fetched = 0, stop = false;
+// one-time probe: which query gives the debuffs a player put on enemies
+{ const t = Object.values(top).find(x => x.v === 4 && x.spec === 'Affliction' && x.bench && x.bench[0] && x.bench[0].logs.length), l = t && t.bench[0].logs[0];
+  if (l) for (const [nm, q, v] of [
+    ['enemies targetID', 'table(dataType:Debuffs,hostilityType:Enemies,fightIDs:$f,targetID:$s)', 1],
+    ['enemies viewBy source', 'table(dataType:Debuffs,hostilityType:Enemies,fightIDs:$f,sourceID:$s,viewBy:Source)', 1],
+    ['enemies no filter', 'table(dataType:Debuffs,hostilityType:Enemies,fightIDs:$f)', 0],
+    ['events', 'events(dataType:Debuffs,hostilityType:Enemies,fightIDs:$f,sourceID:$s,limit:5){data}', 1]]) {
+    try { const r = await gql(`query($c:String,$f:[Int]${v ? ',$s:Int' : ''}){reportData{report(code:$c){${q}}}}`, v ? { c: l.code, f: [l.fight], s: l.actor } : { c: l.code, f: [l.fight] }); console.log('Probe', nm, JSON.stringify(r.reportData.report).slice(0, 700)); } catch (e) { console.log('Probe', nm, 'Fehler', e.message.slice(0, 200)); } } }
 // benchmarks fetched before the debuff uptime worked: only fetch the uptimes of their logs
 for (const [key, t] of Object.entries(top)) { if (t.v !== 4 || t.upOk) continue; if (fetched % 10 === 0 && await pointsLeft() < 300) { stop = true; break; }
   try { for (const b of t.bench) { const ups = []; for (const l of b.logs) { const e = { ...l, ms: l.min * 60000 }; await upOf(e); ups.push(e.up); }
