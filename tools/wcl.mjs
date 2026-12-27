@@ -99,9 +99,13 @@ async function cpmOf(e) {
   e.cpm = cpm; e.ids = ids; return e;
 }
 // debuffs the player kept on enemies: uptime in % of the fight
+let upLogged = 0;
 async function upOf(e) {
-  const t = await gql('query($c:String,$f:[Int],$s:Int){reportData{report(code:$c){table(dataType:Debuffs,hostilityType:Enemies,fightIDs:$f,sourceID:$s)}}}', { c: e.code, f: [e.fight], s: e.actor });
-  const tab = t.reportData.report.table, d = (tab && (tab.data || tab)) || {}, auras = d.auras || [], tot = d.totalTime || e.ms || 1, up = {};
+  const q = async (args) => { const t = await gql(`query($c:String,$f:[Int],$s:Int){reportData{report(code:$c){table(dataType:Debuffs,hostilityType:Enemies,fightIDs:$f,${args})}}}`, { c: e.code, f: [e.fight], s: e.actor }); const tab = t.reportData.report.table; return (tab && (tab.data || tab)) || {}; };
+  let d = await q('sourceID:$s');
+  if (!(d.auras || []).length) { const d2 = await gql(`query($c:String,$f:[Int],$x:String){reportData{report(code:$c){table(dataType:Debuffs,hostilityType:Enemies,fightIDs:$f,filterExpression:$x)}}}`, { c: e.code, f: [e.fight], x: `source.id = ${e.actor}` }); const tb = d2.reportData.report.table; d = (tb && (tb.data || tb)) || {}; }
+  if (upLogged++ < 2) console.log('Debuff-Tabelle', e.name, JSON.stringify(d).slice(0, 400));
+  const auras = d.auras || [], tot = d.totalTime || e.ms || 1, up = {};
   for (const a of auras) if (a.name && a.totalUptime) { const k = a.name.replace(/ \(Rank \d+\)$/, ''); up[k] = Math.min(100, Math.max(up[k] || 0, Math.round(100 * a.totalUptime / tot))); }
   e.up = up; return e;
 }
@@ -111,8 +115,13 @@ async function pointsLeft() { try { const r = await gql('query{rateLimitData{lim
 
 // rotation benchmark per boss and spec: for each of our builds, the median of the 5 best logs (up to rank 40) with the same core talents
 let fetched = 0, stop = false;
+// benchmarks fetched before the debuff uptime worked: only fetch the uptimes of their logs
+for (const [key, t] of Object.entries(top)) { if (t.v !== 4 || t.upOk) continue; if (fetched % 10 === 0 && await pointsLeft() < 300) { stop = true; break; }
+  try { for (const b of t.bench) { const ups = []; for (const l of b.logs) { const e = { ...l, ms: l.min * 60000 }; await upOf(e); ups.push(e.up); }
+      const un = new Set(ups.flatMap(u => Object.keys(u))); b.up = {}; for (const n of un) b.up[n] = Math.round(median(ups.map(u => u[n] || 0))); }
+    t.upOk = true; fetched++; console.log('Uptime', key, t.bench.map(b => Object.keys(b.up).length + ' Debuffs').join(' / ')); } catch (e) { console.log('Uptime', key, 'Fehler:', e.message); } }
 for (const [key, [enc, cls, spec, metric, boss]] of want) {
-  const old = top[key]; if (old && old.v === 4 && Date.now() - Date.parse(old.fetched) < 3 * 864e5) continue;
+  if (stop) break; const old = top[key]; if (old && old.v === 4 && Date.now() - Date.parse(old.fetched) < 3 * 864e5) continue;
   if (fetched % 10 === 0 && await pointsLeft() < 300) { console.log('Top-Logs: Punkte-Limit der API für diese Stunde fast erreicht, Rest beim nächsten Lauf'); stop = true; break; }
   try {
     const d = await gql('query($e:Int,$c:String,$s:String,$m:CharacterRankingMetricType){worldData{encounter(id:$e){characterRankings(className:$c,specName:$s,metric:$m,page:1)}}}', { e: enc, c: cls, s: spec, m: metric });
@@ -131,7 +140,7 @@ for (const [key, [enc, cls, spec, metric, boss]] of want) {
       for (const n of unames) up[n] = Math.round(median(logs.map(e => (e.up || {})[n] || 0)));
       bench.push({ sig, nodesOf: JSON.stringify(b.nodes), core: b.core, n: logs.length, cpm, up, ids, logs: logs.map(e => ({ name: e.name, pos: e.pos, amount: e.amount, code: e.code, fight: e.fight, actor: e.actor, min: e.min, nodes: e.nodes })) });
     }
-    top[key] = { v: 4, boss, cls, spec, best: { name: first.name, pos: 1, amount: first.amount, code: first.code, fight: first.fight, actor: first.actor, min: first.min, nodes: first.nodes, cpm: first.cpm }, bench: bench.map(({ nodesOf, ...x }) => x), fetched: new Date().toISOString() };
+    top[key] = { v: 4, upOk: true, boss, cls, spec, best: { name: first.name, pos: 1, amount: first.amount, code: first.code, fight: first.fight, actor: first.actor, min: first.min, nodes: first.nodes, cpm: first.cpm }, bench: bench.map(({ nodesOf, ...x }) => x), fetched: new Date().toISOString() };
     fetched++; console.log('Top-Log', key, bench.map(x => `${x.n} Logs`).join(' / '));
   } catch (e) { console.log('Top-Log', key, 'Fehler:', e.message); }
 }
@@ -141,7 +150,7 @@ fs.writeFileSync(TOP_F, JSON.stringify(top));
 // debuffs the spec keeps up (uptime). Fillers without a cooldown (Heroic Strike, Lightning Bolt) and utility (Taunt, interrupts) stay out.
 // data/mainspells-manual.json overrides a spec completely.
 const MAIN_F = path.join(ROOT, 'data/mainspells.json');
-const EXCL = new Set(['Taunt', 'Mocking Blow', 'Growl', 'Challenging Shout', 'Challenging Roar', 'Shield Bash', 'Pummel', 'Kick', 'Counterspell', 'Wind Shear', 'Feral Charge', 'Feral Charge (Bear)', 'Intercept', 'Charge', 'Blink', 'Feint', 'Vanish', 'Fade', 'Psychic Scream', 'Intimidating Shout',
+const EXCL = new Set(['Restore Energy', 'Replenish Mana', 'Restore Mana', 'Totemic Call', 'Taunt', 'Mocking Blow', 'Growl', 'Challenging Shout', 'Challenging Roar', 'Shield Bash', 'Pummel', 'Kick', 'Counterspell', 'Wind Shear', 'Feral Charge', 'Feral Charge (Bear)', 'Intercept', 'Charge', 'Blink', 'Feint', 'Vanish', 'Fade', 'Psychic Scream', 'Intimidating Shout',
   'Hammer of Justice', 'Bash', 'Gouge', 'Kidney Shot', 'Silence', 'Earthbind Totem', 'Tremor Totem', 'Grounding Totem', 'Purge', 'Dispel Magic', 'Cleanse', 'Remove Curse', 'Abolish Poison', 'Cure Disease', 'Bloodrage', 'Berserker Rage', 'Disarm', 'Spell Reflection', 'Hamstring', 'Feign Death', 'Misdirection', 'Freezing Trap', 'Frost Nova', 'Cone of Cold', 'Shadow Ward', 'Death Coil']);
 let cdOf = {};
 try { const csv = await (await fetch('https://wago.tools/db2/SpellCooldowns/csv?build=1.60.2.71567')).text(); const L = csv.trim().split('\n'), H = L[0].split(','), iS = H.indexOf('SpellID'), iR = H.indexOf('RecoveryTime'), iC = H.indexOf('CategoryRecoveryTime');
