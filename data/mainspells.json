@@ -1,0 +1,285 @@
+{
+ "auto": {
+  "Paladin|Protection": [
+   {
+    "n": "Holy Strike",
+    "m": "cpm"
+   },
+   {
+    "n": "Judgement",
+    "m": "cpm"
+   },
+   {
+    "n": "Consecration",
+    "m": "cpm"
+   },
+   {
+    "n": "Holy Shield",
+    "m": "cpm"
+   },
+   {
+    "n": "Swift Judgement",
+    "m": "cpm"
+   },
+   {
+    "n": "Exorcism",
+    "m": "cpm"
+   }
+  ],
+  "Warrior|Protection": [
+   {
+    "n": "Shield Slam",
+    "m": "cpm"
+   },
+   {
+    "n": "Shield Block",
+    "m": "cpm"
+   },
+   {
+    "n": "Revenge",
+    "m": "cpm"
+   },
+   {
+    "n": "Thunder Clap",
+    "m": "cpm"
+   }
+  ],
+  "Druid|Restoration": [
+   {
+    "n": "Swiftmend",
+    "m": "cpm"
+   },
+   {
+    "n": "Wild Growth",
+    "m": "cpm"
+   }
+  ],
+  "Druid|Balance": [
+   {
+    "n": "Insect Swarm",
+    "m": "cpm"
+   }
+  ],
+  "Paladin|Holy": [
+   {
+    "n": "Holy Shock",
+    "m": "cpm"
+   },
+   {
+    "n": "Light's Vigil",
+    "m": "cpm"
+   }
+  ],
+  "Shaman|Restoration": [
+   {
+    "n": "Riptide",
+    "m": "cpm"
+   },
+   {
+    "n": "Water Shield",
+    "m": "cpm"
+   }
+  ],
+  "Druid|Feral": [
+   {
+    "n": "Shifting Power",
+    "m": "cpm"
+   },
+   {
+    "n": "Restore Energy",
+    "m": "cpm"
+   }
+  ],
+  "Hunter|Survival": [
+   {
+    "n": "Arcane Shot",
+    "m": "cpm"
+   },
+   {
+    "n": "Raptor Strike",
+    "m": "cpm"
+   },
+   {
+    "n": "Mongoose Bite",
+    "m": "cpm"
+   },
+   {
+    "n": "Multi-Shot",
+    "m": "cpm"
+   },
+   {
+    "n": "Aimed Shot",
+    "m": "cpm"
+   },
+   {
+    "n": "Immolation Trap",
+    "m": "cpm"
+   }
+  ],
+  "Mage|Arcane": [
+   {
+    "n": "Arcane Blast",
+    "m": "cpm"
+   },
+   {
+    "n": "Fire Blast",
+    "m": "cpm"
+   },
+   {
+    "n": "Arcane Wrath",
+    "m": "cpm"
+   },
+   {
+    "n": "Pyroblast",
+    "m": "cpm"
+   },
+   {
+    "n": "Replenish Mana",
+    "m": "cpm"
+   },
+   {
+    "n": "Arcane Power",
+    "m": "cpm"
+   }
+  ],
+  "Paladin|Retribution": [
+   {
+    "n": "Seal of Command",
+    "m": "cpm"
+   },
+   {
+    "n": "Judgement",
+    "m": "cpm"
+   },
+   {
+    "n": "Consecration",
+    "m": "cpm"
+   },
+   {
+    "n": "Holy Strike",
+    "m": "cpm"
+   },
+   {
+    "n": "Hammer of Wrath",
+    "m": "cpm"
+   },
+   {
+    "n": "Exorcism",
+    "m": "cpm"
+   }
+  ],
+  "Rogue|Assassination": [
+   {
+    "n": "Mutilate",
+    "m": "cpm"
+   },
+   {
+    "n": "Shank",
+    "m": "cpm"
+   },
+   {
+    "n": "Cold Blood",
+    "m": "cpm"
+   }
+  ],
+  "Rogue|Subtlety": [
+   {
+    "n": "Hemorrhage",
+    "m": "cpm"
+   },
+   {
+    "n": "Shank",
+    "m": "cpm"
+   },
+   {
+    "n": "Death Mark",
+    "m": "cpm"
+   },
+   {
+    "n": "Ghostly Strike",
+    "m": "cpm"
+   },
+   {
+    "n": "Restore Energy",
+    "m": "cpm"
+   },
+   {
+    "n": "Premeditation",
+    "m": "cpm"
+   }
+  ],
+  "Rogue|Combat": [
+   {
+    "n": "Shank",
+    "m": "cpm"
+   },
+   {
+    "n": "Blade Flurry",
+    "m": "cpm"
+   }
+  ],
+  "Shaman|Elemental": [
+   {
+    "n": "Chain Lightning",
+    "m": "cpm"
+   },
+   {
+    "n": "Flame Shock",
+    "m": "cpm"
+   },
+   {
+    "n": "Fire Nova",
+    "m": "cpm"
+   },
+   {
+    "n": "Earth Shock",
+    "m": "cpm"
+   },
+   {
+    "n": "Lightning Mastery",
+    "m": "cpm"
+   }
+  ],
+  "Shaman|Enhancement": [
+   {
+    "n": "Stormstrike",
+    "m": "cpm"
+   },
+   {
+    "n": "Fire Nova",
+    "m": "cpm"
+   },
+   {
+    "n": "Earth Shock",
+    "m": "cpm"
+   },
+   {
+    "n": "Flame Shock",
+    "m": "cpm"
+   },
+   {
+    "n": "Totemic Call",
+    "m": "cpm"
+   },
+   {
+    "n": "Rage of the Farseer",
+    "m": "cpm"
+   }
+  ],
+  "Warlock|Affliction": [
+   {
+    "n": "Wrack",
+    "m": "cpm"
+   },
+   {
+    "n": "Siphon Life",
+    "m": "cpm"
+   },
+   {
+    "n": "Amplify Curse",
+    "m": "cpm"
+   }
+  ]
+ },
+ "manual": {}
+}
