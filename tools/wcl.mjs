@@ -21,7 +21,7 @@ const call = async (url, query, variables) => { const r = await fetch(url, { met
 const gql = async (query, variables = {}) => {
   for (const url of api ? [api] : ENDPOINTS) { const { status, j, t } = await call(url, query, variables);
     if (j && j.data && !j.errors) { if (!api) { api = url; console.log('API:', url); } return j.data; }
-    console.log('Antwort von', url, status, (t || '').slice(0, 300)); if (api) throw new Error('API-Fehler'); }
+    console.log('Antwort von', url, status, (t || '').slice(0, 300)); if (api) throw new Error('API-Fehler ' + ((j && j.errors && j.errors[0] && j.errors[0].message) || status)); }
   throw new Error('Keine API-Adresse hat geantwortet.');
 };
 
@@ -146,7 +146,9 @@ async function findUpVariant() {
   }
   console.log('Uptime-Abfrage: keine Variante liefert Debuffs, Uptimes werden ausgelassen');
 }
-async function upOf(e) { if (e.upv === UPV || !upVar) return e; e.up = await upBy(upVar, e); e.upv = UPV; return e; }
+// a log can be private: it is left out, the others still count
+const isPrivate = (err) => /permission/i.test(String(err && err.message));
+async function upOf(e) { if (e.upv === UPV || !upVar) return e; try { e.up = await upBy(upVar, e); } catch (err) { if (!isPrivate(err)) throw err; e.up = null; } e.upv = UPV; return e; }
 const median = (l) => { const a = [...l].sort((x, y) => x - y), m = a.length >> 1; return a.length ? (a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2) : 0; };
 // stop before the hourly point limit of the API runs out; the rest follows in the next run
 async function pointsLeft() { try { const r = await gql('query{rateLimitData{limitPerHour pointsSpentThisHour}}'); const x = r.rateLimitData; return x.limitPerHour - x.pointsSpentThisHour; } catch (e) { return 0; } }
@@ -157,22 +159,25 @@ if (Object.values(top).some(t => t.v === 4) && await pointsLeft() >= 400) await 
 // benchmarks without uptimes: only fetch the uptimes of their logs. First one boss per spec (for the main spell lists), the rest after the missing bosses
 async function fillUp(list) {
   if (upVar) for (const [key, t] of list) { if (stop || t.v !== 4 || t.upOk === UPV) continue; if (await pointsLeft() < 400) { stop = true; break; }
-    try { const ups = []; for (const b of t.bench) { const l0 = []; for (const l of b.logs) { const ck = `${l.code}:${l.fight}:${l.name}`, e = LC[ck] || { ...l, ms: l.min * 60000 }; await upOf(e); l0.push(e.up); } ups.push(l0); }
+    try { const ups = []; for (const b of t.bench) { const l0 = []; for (const l of b.logs) { const ck = `${l.code}:${l.fight}:${l.name}`, e = LC[ck] || { ...l, ms: l.min * 60000 }; await upOf(e); if (e.up) l0.push(e.up); } ups.push(l0); }
       t.bench.forEach((b, i) => { const l0 = ups[i], un = new Set(l0.flatMap(u => Object.keys(u))); b.up = {}; for (const n of un) b.up[n] = Math.round(median(l0.map(u => u[n] || 0))); });
       t.upOk = UPV; fetched++; console.log('Uptime', key, t.bench.map(b => Object.keys(b.up).length + ' Debuffs').join(' / ')); } catch (e) { console.log('Uptime', key, 'Fehler:', e.message); } }
 }
 const seenSpec = new Set(), firstOf = Object.entries(top).filter(([, t]) => { const k = `${t.cls}|${t.spec}`; if (t.v !== 4 || seenSpec.has(k)) return false; seenSpec.add(k); return true; });
 await fillUp(firstOf);
 for (const [key, [enc, cls, spec, metric, boss]] of want) {
-  if (stop) break; const old = top[key]; if (old && old.v === 4 && Date.now() - Date.parse(old.fetched) < 7 * 864e5) continue;
+  if (stop) break; const old = top[key];
+  // a new raid can bring a build the benchmark does not cover yet: then it is fetched again before the 7 days are over
+  const known = old && old.v === 4 && (builds.get(key) || []).every(b => old.bench.some(x => x.sig === [...b.core].sort().join(',')));
+  if (known && Date.now() - Date.parse(old.fetched) < 7 * 864e5) continue;
   if (await pointsLeft() < 400) { console.log('Top-Logs: Punkte-Limit der API für diese Stunde fast erreicht, Rest beim nächsten Lauf'); stop = true; break; }
   try {
     const d = await gql('query($e:Int,$c:String,$s:String,$m:CharacterRankingMetricType){worldData{encounter(id:$e){characterRankings(className:$c,specName:$s,metric:$m,page:1)}}}', { e: enc, c: cls, s: spec, m: metric });
     const rk = ((d.worldData.encounter && d.worldData.encounter.characterRankings && d.worldData.encounter.characterRankings.rankings) || []).filter(x => x.report);
     if (!rk.length) { console.log('Top-Log', key, ': keins'); continue; }
-    const ents = []; const get = async (i) => { if (ents[i] === undefined) { const e = await entryOf(rk[i], i + 1); if (e && !e.cpm) await cpmOf(e); if (e) LC[lcKey(rk[i])] = strip(e); ents[i] = e; } return ents[i]; };
+    const ents = []; const get = async (i) => { if (ents[i] === undefined) { let e = null; try { e = await entryOf(rk[i], i + 1); if (e && !e.cpm) await cpmOf(e); } catch (err) { if (!isPrivate(err)) throw err; e = null; console.log('Privates Log ausgelassen:', rk[i].report.code); } if (e) LC[lcKey(rk[i])] = strip(e); ents[i] = e; } return ents[i]; };
     const strip = ({ pos, amount, seen, ...x }) => x;
-    const first = await get(0); if (!first) { console.log('Top-Log', key, ': Spieler nicht gefunden'); continue; }
+    let first = null; for (let i = 0; i < Math.min(rk.length, 10) && !first; i++) first = await get(i); if (!first) { console.log('Top-Log', key, ': Spieler nicht gefunden'); continue; }
     const bench = [];
     for (const b of builds.get(key) || [{ nodes: first.nodes, core: coreOfCpm(first.nodes, first.cpm) }]) {
       const sig = [...b.core].sort().join(','); if (bench.some(x => x.sig === sig && x.nodesOf === JSON.stringify(b.nodes))) continue;
@@ -181,10 +186,10 @@ for (const [key, [enc, cls, spec, metric, boss]] of want) {
       for (const e of logs) if (e.upv !== UPV) { await upOf(e); LC[lcKey(rk[e.pos - 1])] = strip(e); }
       const names = new Set(logs.flatMap(e => Object.keys(e.cpm))), unames = new Set(logs.flatMap(e => Object.keys(e.up || {}))), cpm = {}, up = {}, ids = {};
       for (const n of names) { cpm[n] = Math.round(100 * median(logs.map(e => e.cpm[n] || 0))) / 100; const g = logs.map(e => e.ids[n]).find(Boolean); if (g) ids[n] = g; }
-      for (const n of unames) up[n] = Math.round(median(logs.map(e => (e.up || {})[n] || 0)));
+      for (const n of unames) up[n] = Math.round(median(logs.filter(e => e.up).map(e => e.up[n] || 0)));
       bench.push({ sig, nodesOf: JSON.stringify(b.nodes), core: b.core, n: logs.length, cpm, up, ids, logs: logs.map(e => ({ name: e.name, pos: e.pos, amount: e.amount, code: e.code, fight: e.fight, actor: e.actor, min: e.min, nodes: e.nodes })) });
     }
-    top[key] = { v: 4, upOk: upVar ? UPV : false, boss, cls, spec, best: { name: first.name, pos: 1, amount: first.amount, code: first.code, fight: first.fight, actor: first.actor, min: first.min, nodes: first.nodes, cpm: first.cpm }, bench: bench.map(({ nodesOf, ...x }) => x), fetched: new Date().toISOString() };
+    top[key] = { v: 4, upOk: upVar ? UPV : false, boss, cls, spec, best: { name: first.name, pos: first.pos, amount: first.amount, code: first.code, fight: first.fight, actor: first.actor, min: first.min, nodes: first.nodes, cpm: first.cpm }, bench: bench.map(({ nodesOf, ...x }) => x), fetched: new Date().toISOString() };
     fetched++; console.log('Top-Log', key, bench.map(x => `${x.n} Logs`).join(' / '));
   } catch (e) { console.log('Top-Log', key, 'Fehler:', e.message); }
 }
