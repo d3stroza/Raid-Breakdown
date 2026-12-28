@@ -1,10 +1,12 @@
 {
- "zeit": "2026-12-28T07:37:18.830Z",
+ "zeit": "2026-12-28T11:06:13.306Z",
  "uptimeAbfrage": "Tabelle, Gegner, Filter Name",
- "limitErreicht": true,
+ "buffAbfrage": "Buff-Tabelle, Quelle",
+ "mitBuffs": 35,
+ "limitErreicht": false,
  "kombinationen": 310,
  "geholt": 310,
- "mitUptime": 265,
+ "mitUptime": 310,
  "tests": [
   {
    "variante": "Tabelle, Gegner, Filter Name",
@@ -24,6 +26,14 @@
      65
     ],
     [
+     "Corruption",
+     63
+    ],
+    [
+     "Curse of Recklessness",
+     97
+    ],
+    [
      "Siphon Life",
      51
     ],
@@ -32,18 +42,20 @@
      25
     ],
     [
-     "Curse of Recklessness",
-     97
-    ],
-    [
-     "Corruption",
-     63
-    ],
-    [
      "Shadow Vulnerability",
      10
     ]
    ]
+  }
+ ],
+ "buffTests": [
+  {
+   "variante": "Buff-Tabelle, Quelle",
+   "log": "9mqPahynKVZkQDvL#2",
+   "ok": true,
+   "buffs": {
+    "Slice and Dice": 93
+   }
   }
  ]
 }
