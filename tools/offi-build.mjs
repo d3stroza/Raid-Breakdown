@@ -9,6 +9,7 @@ const pw = process.env.OFFI_PASSWORD;
 if (!pw) { console.log('OFFI_PASSWORD not set, skipping'); process.exit(0); }
 
 const avoid = JSON.parse(fs.readFileSync(path.join(root, 'data/avoidable.json'), 'utf8'));
+const harmless = JSON.parse(fs.readFileSync(path.join(root, 'data/harmless.json'), 'utf8'));
 const files = fs.readdirSync(path.join(root, 'raids')).filter(f => /^raid-.*\.json$/.test(f)).sort();
 const out = { built: new Date().toISOString(), raids: [], players: {} };
 
@@ -21,8 +22,12 @@ for (const file of files) {
     zones: [...new Set(bp.map(p => p.zone).filter(Boolean))].join(', '), kills: bp.filter(p => p.kill).length, wipes: bp.filter(p => !p.kill).length, mins: Math.round(mins) });
   const night = D.perf.filter(r => r.pull === 'night');
   const isAv = (pl, ab, pull) => { const a = avoid[ab]; return a === 'all' || a === 'nonprimary' || (a === 'nontank' && !agg.tankIn(D, pl, pull)); };
-  const avDmg = new Map(); for (const t of D.taken) if (boss.has(t.pull) && isAv(t.player, t.ability, t.pull)) avDmg.set(t.player, (avDmg.get(t.player) || 0) + (avoid[t.ability] === 'nonprimary' ? Math.max(0, t.amount - (t.prim || 0)) : t.amount));
-  const avDeaths = new Map(); for (const d of D.deaths) if (boss.has(d.pull) && isAv(d.player, d.killer, d.pull) && !(avoid[d.killer] === 'nonprimary' && d.prim)) avDeaths.set(d.player, (avDeaths.get(d.player) || 0) + 1);
+  // harmless abilities: no avoidable damage; a death counts only if avoidable harmless hits did a good part of the last 10 s
+  const day = m ? `${m[1]}-${m[2]}-${m[3]}` : '', harm = (ab) => agg.harmlessOn(harmless, ab, day);
+  const harmDeath = (d) => { const hs = (D.deathhits || []).filter(h => h.pull === d.pull && h.player === d.player && h.death === d.t), tot = hs.reduce((a, h) => a + h.amount, 0);
+    return tot > 0 && hs.filter(h => harm(h.ability) && isAv(h.player, h.ability, h.pull) && !(avoid[h.ability] === 'nonprimary' && h.prim)).reduce((a, h) => a + h.amount, 0) / tot >= agg.HARM_SHARE; };
+  const avDmg = new Map(); for (const t of D.taken) if (boss.has(t.pull) && !harm(t.ability) && isAv(t.player, t.ability, t.pull)) avDmg.set(t.player, (avDmg.get(t.player) || 0) + (avoid[t.ability] === 'nonprimary' ? Math.max(0, t.amount - (t.prim || 0)) : t.amount));
+  const avDeaths = new Map(); for (const d of D.deaths) if (boss.has(d.pull) && isAv(d.player, d.killer, d.pull) && !(avoid[d.killer] === 'nonprimary' && d.prim) && (!harm(d.killer) || harmDeath(d))) avDeaths.set(d.player, (avDeaths.get(d.player) || 0) + 1);
   const gold = new Map(); for (const c of D.costs || []) if (c.pull === 'night') gold.set(c.player, (gold.get(c.player) || 0) + c.gold);
   for (const r of night) {
     const p = out.players[r.player] || (out.players[r.player] = { cls: r.cls, spec: r.spec, role: r.role, r: {} });

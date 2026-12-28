@@ -2,7 +2,7 @@ name: Offi-Ecke aktualisieren
 on:
   push:
     branches: [main]
-    paths: ['raids/**', 'data/avoidable.json', 'tools/offi-build.mjs']
+    paths: ['raids/**', 'data/avoidable.json', 'data/harmless.json', 'tools/offi-build.mjs']
   workflow_dispatch:
 permissions:
   contents: write

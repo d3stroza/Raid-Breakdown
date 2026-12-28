@@ -14,8 +14,8 @@ const freshJson = (u) => fetch(u, { cache: 'no-cache' }).then(r => { if (!r.ok) 
 
 // ---------- loading ----------
 async function loadData() {
-  const [ench, pawn, cons, avoid, items, cast, talents, tips] = await Promise.all(['data/enchants.json', 'data/pawn.json', 'data/consumables.json', 'data/avoidable.json', 'data/itemids.json', 'data/casttimes.json', 'data/talents.json', 'data/tips.json'].map(fetchJson));
-  S.data = { ench, pawn, cons, avoid, items, cast, talents, tips };
+  const [ench, pawn, cons, avoid, items, cast, talents, tips, harmless] = await Promise.all(['data/enchants.json', 'data/pawn.json', 'data/consumables.json', 'data/avoidable.json', 'data/itemids.json', 'data/casttimes.json', 'data/talents.json', 'data/tips.json', 'data/harmless.json'].map(fetchJson));
+  S.data = { ench, pawn, cons, avoid, items, cast, talents, tips, harmless };
 }
 const tipCache = new Map();
 async function wh(kind, id) {
@@ -419,9 +419,9 @@ function meBreak(me, r) {
   { const l = of('tank').filter(x => x.role === 'Tank'), sw = sum(l, 'swings'), av = sum(l, 'dodge') + sum(l, 'parry') + sum(l, 'miss'), cr = sum(l, 'crush');
     if (sw) out.push(card('Als Tank', 'data-go="tanks"', lines([['Schläge', fmt(sw)], ['Ausgewichen', pc(av, sw) + ' %'], ['Geblockt', pc(sum(l, 'block'), sw) + ' %'], ['Crushing Blows', `<span class="${cr ? 'warn' : 'ok'}">${cr}</span>`], ['Melee-Schaden', fmt(Math.round(sum(l, 'melee')))]]))); }
   // damage taken, avoidable part marked
-  { const A = avList(), m = new Map(); for (const t of of('taken')) { const x = m.get(t.ability) || [0, 0]; x[0] += t.amount; x[1] += avRow(t, A); m.set(t.ability, x); }
+  { const A = avList(), m = new Map(); for (const t of of('taken')) { const x = m.get(t.ability) || [0, 0, 0]; x[0] += t.amount; x[1] += avRow(t, A); x[2] += A[HARM].has(t.ability) ? avAny(t, A) : 0; m.set(t.ability, x); }
     const l = [...m].sort((a, b) => b[1][0] - a[1][0]), t = l.reduce((a, [, x]) => a + x[0], 0);
-    if (l.length) out.push(card('Damage Taken', 'data-go="damage"', bars(l.map(([n, x]) => [nm(n) + (x[1] > 0 ? ex('bad pub', x[1] >= x[0] * 0.99 ? 'Vermeidbar' : `${fmt(Math.round(x[1]))} davon vermeidbar`) : ''), x[0], `${fmt(Math.round(x[0]))} <span class="muted">${pc(x[0], t)} %</span>`, x[1] > 0 ? 'var(--bad)' : 'var(--muted)'])), fmt(Math.round(t)))); }
+    if (l.length) out.push(card('Damage Taken', 'data-go="damage"', bars(l.map(([n, x]) => [nm(n) + (x[1] > 0 ? ex('bad pub', x[1] >= x[0] * 0.99 ? 'Vermeidbar' : `${fmt(Math.round(x[1]))} davon vermeidbar`) : x[2] > 0 ? ' <span class="muted small" title="Vermeidbar, zählt aber nicht gegen dich">harmlos</span>' : ''), x[0], `${fmt(Math.round(x[0]))} <span class="muted">${pc(x[0], t)} %</span>`, x[1] > 0 ? 'var(--bad)' : 'var(--muted)'])), fmt(Math.round(t)))); }
   // potions and cooldowns
   { const m = new Map(); for (const e of of('events')) m.set(e.spell, (m.get(e.spell) || 0) + 1);
     const l = [...m].sort((a, b) => b[1] - a[1]); out.push(card('Potions &amp; Cooldowns', 'data-go="cooldowns"', l.length ? `<div class="mchips">${l.map(([n, k]) => `<span>${nm(PRETTY_BACK[n] || n)} <b>${k}×</b></span>`).join('')}</div>` : '<span class="muted">Nichts benutzt.</span>')); }
@@ -904,7 +904,14 @@ DRAW.cc = () => {
 };
 // avoidable part of a damage-taken row: all, not for tanks, or not for the primary target (whoever the source was hitting)
 function avAmount(t, a, role) { if (!a) return 0; if (a === 'all') return t.amount; if (a === 'nontank') return role === 'Tank' ? 0 : t.amount; if (a === 'nonprimary') return Math.max(0, t.amount - (t.prim || 0)); return 0; }
-const avRow = (t, A) => avAmount(t, A[t.ability], tankIn(S.D, t.player, t.pull) ? 'Tank' : '');
+const avAny = (t, A) => avAmount(t, A[t.ability], tankIn(S.D, t.player, t.pull) ? 'Tank' : '');
+// what counts against a player: avoidable and not marked as harmless
+const avRow = (t, A) => A[HARM].has(t.ability) ? 0 : avAny(t, A);
+// avoidable hits of a death: harmless ones only if they did a good part of the damage
+function deathAv(r, hits) {
+  const H = avList()[HARM], tot = hits.reduce((a, h) => a + h.amount, 0), hs = hits.filter(h => H.has(h.ability) && isAvoid(r.player, h.ability, h.prim, r.pull)).reduce((a, h) => a + h.amount, 0), big = tot > 0 && hs / tot >= HARM_SHARE;
+  return (ability, prim) => isAvoid(r.player, ability, prim, r.pull) && (big || !H.has(ability));
+}
 // prim: the hit was on the primary target, which can't avoid abilities set to "not for the primary target"
 function isAvoid(player, ability, prim, pull) { return avoidIn(S.D, player, ability, prim, pull); }
 const tryNo = (p) => (p.label.match(/#(\d+)/) || [])[1] || '';
@@ -932,8 +939,8 @@ function deathRecap(r, hits) {
   const ev = [...hits.map((h, i) => ({ ...h, k: 'hit', i })), ...heals.map(h => ({ ...h, k: 'heal' }))].sort((a, b) => a.dt - b.dt);
   const mx = Math.max(1, ...ev.map(h => h.amount)), dmg = hits.reduce((a, h) => a + h.amount, 0), hl = heals.reduce((a, h) => a + h.amount, 0);
   // avoidable hits get a red mark in front of the time, visible for everyone
-  const last = hits[hits.length - 1];
-  const rdt = (h) => { if (!isAvoid(r.player, h.ability, h.prim, r.pull)) return `<span class="rdt">${fmt(h.dt)} s</span>`;
+  const last = hits[hits.length - 1], isAv = deathAv(r, hits);
+  const rdt = (h) => { if (!isAv(h.ability, h.prim)) return `<span class="rdt">${fmt(h.dt)} s</span>`;
     const k = h === last; return `<span class="rdt" title="${k ? 'Tödlicher Treffer, war vermeidbar' : 'Vermeidbarer Treffer'}"><b class="avm">!</b>${fmt(h.dt)} s</span>`; };
   const line = ev.map(h => h.k === 'hit'
     ? `${rdt(hits[h.i])}<span>${abLink(h.ability)} <span class="muted">${esc(h.source)}</span></span><div class="hbar" style="width:${100 * h.amount / mx}%"></div><span class="n bad">−${fmt(h.amount)}${h.hp != null ? ` <span class="chip">${h.hp} % HP</span>` : ''}</span>`
@@ -953,17 +960,21 @@ DRAW.deaths = () => {
   let html = head('de', [['Sekunde', 't', 1], ['% des Pulls', 'pct', 1], ['Spieler', 'player'], ['Letzter Treffer', 'killer'], ['Quelle', 'source'], ['Schaden 10 s', 'dmg10', 1], ['Größte Anteile', null], ['Pull', 'pull']]) + '<tbody>';
   for (const r of rows) { const k = r.pull + '|' + r.player + '|' + r.t, open = S.open.has(k) || (S.dp && rows.length === 1 && !S.open.size);
     html += prow(r.player, 'click', `data-death="${esc(k)}" tabindex="0" aria-expanded="${open}"`) + `<td class="n">${fmt(r.t)}</td><td class="n ${r.kill ? 'bad' : r.pct < 80 ? 'warn' : 'muted'}">${r.pct} %</td><td>${esc(r.player)}</td><td>${abLink(r.killer)}${(() => { const hs = S.D.deathhits.filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t); const tot = hs.reduce((a, h) => a + h.amount, 0);
-      const share = tot ? Math.round(100 * hs.filter(h => isAvoid(r.player, h.ability, h.prim, r.pull)).reduce((a, h) => a + h.amount, 0) / tot) : 0;
-      return (isAvoid(r.player, r.killer, r.prim, r.pull) ? ex('bad pub', `Letzter Treffer war vermeidbar. ${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : share > 0 ? ex('bad pub', `Letzter Treffer war nicht vermeidbar, aber ${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : '') + (share > 0 ? `<span class="muted small"> ${share} %</span>` : ''); })()}</td><td class="muted">${esc(r.source)}</td><td class="n">${fmt(r.dmg10)}</td><td class="muted">${esc(r.top10)}</td><td class="muted">${esc(pullLabel(r.pull))}</td></tr>`;
+      const isAv = deathAv(r, hs), share = tot ? Math.round(100 * hs.filter(h => isAv(h.ability, h.prim)).reduce((a, h) => a + h.amount, 0) / tot) : 0;
+      return (isAv(r.killer, r.prim) ? ex('bad pub', `Letzter Treffer war vermeidbar. ${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : share > 0 ? ex('bad pub', `Letzter Treffer war nicht vermeidbar, aber ${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : '') + (share > 0 ? `<span class="muted small"> ${share} %</span>` : ''); })()}</td><td class="muted">${esc(r.source)}</td><td class="n">${fmt(r.dmg10)}</td><td class="muted">${esc(r.top10)}</td><td class="muted">${esc(pullLabel(r.pull))}</td></tr>`;
     if (open) { const hits = S.D.deathhits.filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t); const mx = Math.max(1, ...hits.map(h => h.amount));
       html += `<tr class="detail"><td colspan="8">${deathRecap(r, hits)}</td></tr>`; } }
   $('t_deaths').innerHTML = html + (rows.length ? '' : `<tr><td class="muted" colspan="8">${S.dp ? esc(S.dp) + ' ist hier nicht gestorben.' : 'Keine Tode.'}</td></tr>`) + '</tbody>';
 };
 // avoidable list in localStorage
-const AV_KEY = 'rb-avoidable';
+const AV_KEY = 'rb-avoidable', HARM_KEY = 'rb-harmless', HARM = Symbol('harmless');
+function harmLocal() { try { return JSON.parse(localStorage.getItem(HARM_KEY) || '{}'); } catch (e) { return {}; } }
+const raidDay = () => S.own ? '' : (String(S.raid || '').match(/\d{4}-\d\d-\d\d/) || [''])[0];
+// harmless abilities of the open raid: the guild's list from its day on, plus changes made in this browser
+function harmSet() { const l = S.data.harmless || {}, loc = harmLocal(), day = raidDay(); return new Set([...new Set([...Object.keys(l), ...Object.keys(loc)])].filter(k => k in loc ? loc[k] : harmlessOn(l, k, day))); }
 // the guild's list (data/avoidable.json) applies to everyone; changes made here stay in this browser only
 function avLocal() { try { return JSON.parse(localStorage.getItem(AV_KEY) || '{}'); } catch (e) { return {}; } }
-function avList() { const o = { ...(S.data.avoid || {}) }; for (const [k, v] of Object.entries(avLocal())) { if (v) o[k] = v; else delete o[k]; } return o; }
+function avList() { const o = { ...(S.data.avoid || {}) }; for (const [k, v] of Object.entries(avLocal())) { if (v) o[k] = v; else delete o[k]; } o[HARM] = harmSet(); return o; }
 function avSet(o) { const base = S.data.avoid || {}, diff = {}; for (const k of new Set([...Object.keys(base), ...Object.keys(o)])) if ((base[k] || '') !== (o[k] || '')) diff[k] = o[k] || ''; try { localStorage.setItem(AV_KEY, JSON.stringify(diff)); } catch (e) { /* private mode */ } }
 DRAW.damage = () => { DRAW.ff(); DRAW.damage2(); };
 // timestamps of the avoidable hits of the highlighted player, for the abilities picked above (none picked = all in his list)
@@ -985,21 +996,21 @@ DRAW.damage2 = () => {
   const by = new Map(); for (const r of rows) { const o = by.get(r.ability) || { ability: r.ability, source: r.source, boss: r.boss, amount: 0, players: new Set() }; o.amount += r.amount; o.players.add(r.player); by.set(r.ability, o); }
   const ab = sorted('ab', [...by.values()].map(o => ({ ...o, n: o.players.size })), (a, b) => b.amount - a.amount);
   $('t_abilities').innerHTML = head('ab', [['Fähigkeit', 'ability'], ['Quelle', 'source'], ['Boss', 'boss'], ['Schaden', 'amount', 1], ['Spieler', 'n', 1], ['Vermeidbar', null]]) + '<tbody>' +
-    ab.map(o => `<tr><td>${abLink0(o.ability)}${o.ability.startsWith('Melee (') ? ' <span class="muted">' + esc(o.ability.slice(6)) + '</span>' : ''}${tipIcon(o.ability)}</td><td class="muted">${esc(o.source)}</td><td class="muted">${esc(o.boss)}</td><td class="n">${fmt(o.amount)}</td><td class="n">${o.n}</td><td><select class="small" data-av="${esc(o.ability)}"><option value="">—</option><option value="all" ${av[o.ability] === 'all' ? 'selected' : ''}>Alle</option><option value="nontank" ${av[o.ability] === 'nontank' ? 'selected' : ''}>Nicht für Tanks</option><option value="nonprimary" ${av[o.ability] === 'nonprimary' ? 'selected' : ''}>Nicht für das primäre Ziel</option></select></td></tr>`).join('') + '</tbody>';
+    ab.map(o => `<tr><td>${abLink0(o.ability)}${o.ability.startsWith('Melee (') ? ' <span class="muted">' + esc(o.ability.slice(6)) + '</span>' : ''}${tipIcon(o.ability)}</td><td class="muted">${esc(o.source)}</td><td class="muted">${esc(o.boss)}</td><td class="n">${fmt(o.amount)}</td><td class="n">${o.n}</td><td><select class="small" data-av="${esc(o.ability)}"><option value="">—</option><option value="all" ${av[o.ability] === 'all' ? 'selected' : ''}>Alle</option><option value="nontank" ${av[o.ability] === 'nontank' ? 'selected' : ''}>Nicht für Tanks</option><option value="nonprimary" ${av[o.ability] === 'nonprimary' ? 'selected' : ''}>Nicht für das primäre Ziel</option></select>${av[o.ability] ? ` <label class="small muted"><input type="checkbox" data-harm="${esc(o.ability)}" ${av[HARM].has(o.ability) ? 'checked' : ''}> harmlos</label>` : ''}</td></tr>`).join('') + '</tbody>';
   // the single pulls, not the stored sums: who tanks is decided per boss
   const per = new Map(), pulls = allSel() ? selBoss() : new Set([S.pull]);
-  for (const r of S.D.taken) { if (!pulls.has(r.pull)) continue; const v = avRow(r, av); if (!v) continue; const o = per.get(r.player) || { player: r.player, amount: 0, top: new Map() }; o.amount += v; o.top.set(r.ability, (o.top.get(r.ability) || 0) + v); per.set(r.player, o); }
+  for (const r of S.D.taken) { if (!pulls.has(r.pull)) continue; const v = avAny(r, av); if (!v) continue; const o = per.get(r.player) || { player: r.player, amount: 0, top: new Map() }; o.amount += v; o.top.set(r.ability, (o.top.get(r.ability) || 0) + v); per.set(r.player, o); }
   $('avoidnote').textContent = Object.keys(av).length ? 'Summe der als vermeidbar markierten Fähigkeiten.' : 'Markiere links Fähigkeiten als vermeidbar, dann erscheint hier, wer davon wie viel abbekommen hat.';
   // ability picker above the list: several can be active, none = all
   const abt = new Map(); for (const o of per.values()) for (const [k, v] of o.top) abt.set(k, (abt.get(k) || 0) + v);
-  const abl = [...abt].sort((x, y) => y[1] - x[1]);
+  const H = av[HARM], abl = [...abt].sort((x, y) => H.has(x[0]) - H.has(y[0]) || y[1] - x[1]);
   for (const k of [...S.avSel]) if (!abt.has(k)) S.avSel.delete(k);
-  $('avsel').innerHTML = abl.length ? abl.map(([k, v]) => `<span class="abwrap">${abBtn(k, v)}${tipIcon(k)}</span>`).join('') + (S.avSel.size ? '<button class="abtn clr" data-avclr="1">Alle zeigen</button>' : '') : '';
+  $('avsel').innerHTML = abl.length ? abl.map(([k, v]) => `<span class="abwrap${H.has(k) ? ' harm' : ''}"${H.has(k) ? ' title="Harmlos: steht hier nur zur Info"' : ''}>${abBtn(k, v)}${tipIcon(k)}</span>`).join('') + (S.avSel.size ? '<button class="abtn clr" data-avclr="1">Alle zeigen</button>' : '') : '';
   const sel = S.avSel.size ? S.avSel : null;
-  const per2 = [...per.values()].map(o => { const top = new Map([...o.top].filter(([k]) => !sel || sel.has(k))); return { ...o, top, amount: [...top.values()].reduce((s, v) => s + v, 0) }; }).filter(o => o.amount > 0);
+  const per2 = [...per.values()].map(o => { const top = new Map([...o.top].filter(([k]) => !sel || sel.has(k))); const sum = (f) => [...top].filter(f).reduce((s, [, v]) => s + v, 0), harm = sel ? 0 : sum(([k]) => H.has(k)); return { ...o, top, harm, amount: sum(() => true) - harm }; }).filter(o => o.amount + o.harm > 0);
   const abMax = new Map(); for (const o of per2) for (const [k, v] of o.top) abMax.set(k, Math.max(abMax.get(k) || 0, v));
   $('t_avoid').innerHTML = '<thead><tr><th class="nosort">Spieler</th><th class="n nosort">' + (sel ? 'Schaden der Auswahl' : 'Vermeidbarer Schaden') + '</th><th class="nosort">Davon am meisten <span class="muted small">(Balken: voll = wer davon am meisten abbekommen hat)</span></th></tr></thead><tbody>' +
-    per2.sort((a, b) => b.amount - a.amount).map(o => prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}</td><td><div class="topab">${[...o.top].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `<div class="ta"><span class="tn">${abLink(k, o.player)}</span><span class="tv">${fmt(v)}</span><span class="tb" data-tip="${esc(`${Math.round(100 * v / (abMax.get(k) || v))} % vom höchsten Wert bei ${k.replace(/^Melee \((.*)\)$/, 'Melee Attack ($1)')} (${fmt(abMax.get(k) || v)})`)}"><i style="width:${Math.round(100 * v / (abMax.get(k) || v))}%"></i></span></div>`).join('')}</div></td></tr>`).join('') + '</tbody>';
+    per2.sort((a, b) => b.amount - a.amount || b.harm - a.harm).map(o => prow(o.player) + `<td>${esc(o.player)}</td><td class="n">${fmt(o.amount)}${o.harm ? `<div class="muted small" title="Aus harmlosen Fähigkeiten, zählt nicht mit">+ ${fmt(o.harm)} harmlos</div>` : ''}</td><td><div class="topab">${[...o.top].filter(([k]) => sel || !H.has(k)).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `<div class="ta"><span class="tn">${abLink(k, o.player)}</span><span class="tv">${fmt(v)}</span><span class="tb" data-tip="${esc(`${Math.round(100 * v / (abMax.get(k) || v))} % vom höchsten Wert bei ${k.replace(/^Melee \((.*)\)$/, 'Melee Attack ($1)')} (${fmt(abMax.get(k) || v)})`)}"><i style="width:${Math.round(100 * v / (abMax.get(k) || v))}%"></i></span></div>`).join('')}</div></td></tr>`).join('') + '</tbody>';
   avTimes(per2);
 };
 // ---- ability buttons with icon, name, Wowhead tooltip and a colour taken from the icon ----
@@ -1607,6 +1618,7 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'trashsel') setPull(e.target.value);
   if (e.target.dataset.tss != null) { tsSet(e.target.dataset.tss, { stacks: Math.max(1, +e.target.value || 1) }); S.playFl = null; return draw(); }
   if (e.target.dataset.tso != null) { tsSet(e.target.dataset.tso, { on: e.target.checked }); S.playFl = null; return draw(); }
+  if (e.target.dataset.harm != null) { const l = harmLocal(), k = e.target.dataset.harm, on = e.target.checked; if (on === harmlessOn(S.data.harmless || {}, k, raidDay())) delete l[k]; else l[k] = on; try { localStorage.setItem(HARM_KEY, JSON.stringify(l)); } catch (err) { /* private mode */ } S.playFl = null; draw(); }
   if (e.target.dataset.av != null) { const o = avList(); if (e.target.value) o[e.target.dataset.av] = e.target.value; else delete o[e.target.dataset.av]; avSet(o); S.playFl = null; draw(); }
   if (e.target.id === 'file' && e.target.files[0]) run(e.target.files[0]);
   if (e.target.id === 'avfile' && e.target.files[0]) e.target.files[0].text().then(t => { try { avSet(JSON.parse(t)); draw(); } catch (err) { alert('Die Datei ist keine gültige Auswahl.'); } });

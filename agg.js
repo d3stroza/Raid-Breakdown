@@ -10,6 +10,10 @@ function tankIn(D, player, pull) { let c = TANK_AT.get(D);
   if (!c) { const key = new Map(D.pulls.filter(p => p.kind === 'boss' && !p.agg).map(p => [p.pull, aggEnc(p)])), t = D.perf.filter(r => r.role === 'Tank' && String(r.pull)[0] !== '@');
     c = { key, night: new Set(t.filter(r => r.pull === 'night').map(r => r.player)), at: new Set(t.map(r => r.player + '|' + (key.get(r.pull) || r.pull))) }; TANK_AT.set(D, c); }
   return c.night.has(player) || c.at.has(player + '|' + (c.key.get(pull) || pull)); }
+// avoidable damage that no longer matters (data/harmless.json: ability -> first raid day it counts as harmless); no day = own log = current state
+const harmlessOn = (list, ability, day) => !!list[ability] && (!day || day >= list[ability]);
+// harmless damage only counts on a death if it made up at least this share of the last 10 s
+const HARM_SHARE = 0.25;
 // all rows of the given pulls as one row each per player, debuff ...; returns { perf: [...], taken: [...], ... }
 function aggRows(D, id, pulls) {
   const ids = new Set(pulls.map(p => p.pull)), dur = new Map(pulls.map(p => [p.pull, p.dur])), out = {};
@@ -59,4 +63,4 @@ function aggAdd(D, id) {
 }
 // a raid without the added rows (for saving it as a file)
 function aggStrip(D) { const o = { ...D }; for (const [k, v] of Object.entries(o)) if (Array.isArray(v)) o[k] = v.filter(r => !(r && typeof r.pull === 'string' && r.pull[0] === '@')); return o; }
-if (typeof module !== 'undefined') module.exports = { tankIn, aggRows, aggAdd, aggStrip, aggParse, aggPulls };
+if (typeof module !== 'undefined') module.exports = { tankIn, harmlessOn, HARM_SHARE, aggRows, aggAdd, aggStrip, aggParse, aggPulls };
