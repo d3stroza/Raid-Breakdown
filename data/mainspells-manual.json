@@ -19,6 +19,14 @@
   {
    "n": "Revenge",
    "m": "cpm"
+  },
+  {
+   "n": "Heroic Strike + Cleave",
+   "m": "cpm",
+   "sum": [
+    "Heroic Strike",
+    "Cleave"
+   ]
   }
  ],
  "Warrior|Fury": [
@@ -41,6 +49,14 @@
   {
    "n": "Execute",
    "m": "cpm"
+  },
+  {
+   "n": "Heroic Strike + Cleave",
+   "m": "cpm",
+   "sum": [
+    "Heroic Strike",
+    "Cleave"
+   ]
   }
  ],
  "Paladin|Protection": [
