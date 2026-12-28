@@ -87,7 +87,9 @@ function oneUse(cds, trinkets, trinketCd) {
   return drop.size ? cds.filter(x => !drop.has(x)) : cds;
 }
 // possible trinket uses: the end of a boss fight resets the cooldown (all our logs show it), so every boss pull starts with the trinket ready
-const trinketPossible = (durs, cd) => durs.reduce((n, d) => n + Math.floor(d / cd) + 1, 0);
+// Second Wind is the exception: 13 uses in 4 raids, never before its 15 min were over
+const NO_RESET = new Set(['Second Wind']);
+function trinketPossible(ws, cd, sp) { let n = 0, ready = -1e18; for (const [s0, e0] of ws) { if (!NO_RESET.has(sp)) ready = s0; while (ready <= e0) { const use = Math.max(ready, s0); n++; ready = use + cd; } } return n; }
 const JUJU_BUFFS = { 16323: 'Juju Power', 16329: 'Juju Might', 16322: 'Juju Flurry', 16326: 'Juju Ember', 16325: 'Juju Chill', 16327: 'Juju Guile', 16321: 'Juju Escape' };
 // friendly fire: damage a player with this debuff causes to others (debuff -> damage spells), and direct player-to-player boss mechanics
 const FF_CARRY = { "Heaven's Wrath": ["Heaven's Wrath"], 'Arcane Bloom': ['Arcane Bloom'], 'Out With a Bang': ['Out With a Bang'] };
@@ -895,7 +897,7 @@ function rowsOut(A, pulls) {
     if (e.spell === 'Demonic Rune' || e.spell === 'Dark Rune') inc(runeUse, e.player); }
   const gOf = new Map([...P].map(([g, v]) => [v.name, g]));
   const possibleFor = (pl, sp) => { if (!tcd.get(sp)) return possible(cd[sp]); const items = A.trinketItem.get(sp), g = gOf.get(pl);
-    return trinketPossible(bossPulls.filter(p => { const gl = p.gear.get(g); if (!gl) return true; return [gl[12], gl[13]].some(x => x && items.has(x[0])); }).map(p => p.endT - p.startT), tcd.get(sp)); };
+    return trinketPossible(bossPulls.filter(p => { const gl = p.gear.get(g); if (!gl) return true; return [gl[12], gl[13]].some(x => x && items.has(x[0])); }).map(p => [p.startT, p.endT]), tcd.get(sp), sp); };
   for (const [k, n] of [...used].sort()) { const [pl, sp] = k.split('|'); if (!thr.has(sp) || sp === 'Reincarnation') continue; const ps = possibleFor(pl, sp);
     if (ps) (out.cdUse = out.cdUse || []).push({ player: pl, spell: sp, n, possible: ps });
     if (ps && n / ps < 0.6 && sp !== 'Luffa') out.flags.push({ player: pl, area: 'cd', item: sp, text: `${sp}: ${n} von möglichen ${ps} Nutzungen auf Boss-Pulls` }); }
