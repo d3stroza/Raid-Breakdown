@@ -25,10 +25,33 @@ async function wh(kind, id) {
 }
 async function pool(items, n, fn) { const out = []; let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } })); return out; }
 
+// a log with several raids or dungeons asks first which one to read
+let scanW = null, loadW = null;
 function run(file) {
+  if (scanW) scanW.terminate(); if (loadW) loadW.terminate(); loadW = null; $('parts').hidden = true;
+  $('err').hidden = true; $('progress').hidden = false; $('ptext').textContent = 'Lese Datei …'; $('bar').style.width = '0%';
+  const w = scanW = new Worker('parser.js'), whole = () => { w.terminate(); scanW = null; load(file); };
+  w.onerror = whole;
+  w.onmessage = (m) => { if (m.data.type !== 'parts') return whole(); const r = m.data.res; if (r.parts.length < 2) return whole(); w.terminate(); scanW = null; $('progress').hidden = true; showParts(file, r); };
+  w.postMessage({ type: 'scan', file });
+}
+function showParts(file, r) {
+  const day = (t) => { const [a, b] = t.split(' ')[0].split('/'); return `${b.padStart(2, '0')}.${a.padStart(2, '0')}.`; }, hm = (t) => t.split(' ')[1].slice(0, 5), P = r.parts;
+  const best = P.reduce((a, b) => (b.raid - a.raid || b.kills + b.wipes - a.kills - a.wipes) > 0 ? b : a), n = (k, one, many) => k ? `${k} ${k === 1 ? one : many}` : '';
+  $('parts').innerHTML = `<p>In diesem Log steckt mehr als ein Raid oder Dungeon. Was soll ausgewertet werden?</p><div class="plist">${P.map((p, i) => `<button class="btn part${p === best ? ' best' : ''}" data-part="${i}"><b>${esc(p.name)}</b><span>${p.bosses ? (p.raid ? 'Raid' : 'Dungeon') + ' · ' : ''}${day(p.t0)} ${hm(p.t0)}–${hm(p.t1)}</span><span>${p.bosses ? [n(p.bosses, 'Boss', 'Bosse'), n(p.kills, 'Kill', 'Kills'), n(p.wipes, 'Wipe', 'Wipes')].filter(Boolean).join(' · ') : 'keine Bosse'}</span></button>`).join('')}</div><p class="muted">Beim Einreichen für die Gilde wird nur der gewählte Teil verschickt. <button class="link" data-part="all">Alles zusammen auswerten</button></p>`;
+  $('parts').hidden = false;
+  $('parts').onclick = (e) => { const b = e.target.closest('[data-part]'); if (!b) return; load(b.dataset.part === 'all' ? file : cutPart(file, r.head, P[+b.dataset.part])); };
+}
+// the part as a file of its own; the name keeps the time stamp of the log and says which part it is
+function cutPart(file, head, p) {
+  const same = [p.name, p.t0.replace(/\D+/g, '').slice(8, 12)].join('-').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return new File([`${p.t0}  COMBAT_LOG_VERSION,${head}\r\n`, ...p.cut.map(([a, b]) => file.slice(a, b))], file.name.replace(/(\.[a-z]+)?$/i, `-${same}$1`), { type: 'text/plain' });
+}
+function load(file) {
+  if (loadW) loadW.terminate();
   S.file = file; S.wcl = null;
   $('err').hidden = true; $('progress').hidden = false;
-  const w = new Worker('parser.js');
+  const w = loadW = new Worker('parser.js');
   const status = (t, p) => { $('ptext').textContent = t; $('bar').style.width = Math.round(100 * p) + '%'; };
   w.onmessage = async (m) => {
     const d = m.data;

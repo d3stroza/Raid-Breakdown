@@ -935,10 +935,51 @@ function rowsOutAll(A, pulls) {
       const n2 = o2.pulls.find(p => p.pull === 'night'); out.pulls.splice(at++, 0, { ...n2, pull: id, label });
   }
 }
-if (typeof module !== 'undefined') module.exports = { analyse, build, rowsOut, rowsOutAll };
+// ---------- parts of a log (a file can hold several raids and dungeons) ----------
+// Reads only the zone, encounter and version lines. Offsets are bytes in the file, so a part can be cut out with file.slice().
+// One part = one instance with all visits to it (corpse runs, reloads); pulling a boss again that is already dead there starts a new part.
+async function logParts(file) {
+  const CH = 32 << 20, u8 = new TextDecoder(), one = new TextDecoder('latin1'), ev = []; let off = 0, last = '';
+  const RX = /^(\d[^ ]* [\d:.]+)[^ ]*  (ZONE_CHANGE|ENCOUNTER_START|ENCOUNTER_END|COMBAT_LOG_VERSION),([^\r\n]*)/gm;
+  while (off < file.size) {
+    const buf = new Uint8Array(await file.slice(off, off + CH).arrayBuffer()); let n = buf.length;
+    if (off + n < file.size) { const nl = buf.lastIndexOf(10); if (nl >= 0) n = nl + 1; }
+    const s = one.decode(buf.subarray(0, n)); // one character per byte
+    for (const m of s.matchAll(RX)) ev.push({ at: off + m.index, ts: m[1], ev: m[2], a: u8.decode(buf.subarray(m.index + m[0].length - m[3].length, m.index + m[0].length)) });
+    const tail = s.slice(-20000).match(/^\d[^ ]* [\d:.]+/gm); if (tail) last = tail[tail.length - 1];
+    off += n;
+  }
+  const visits = []; let v = null, ver = null, head = '';
+  const close = (at, ts) => { if (v) { v.to = at; v.t1 = ts; } };
+  for (const e of ev) {
+    if (e.ev === 'COMBAT_LOG_VERSION') { ver = e; if (!head) head = e.a; continue; }
+    if (e.ev === 'ZONE_CHANGE') {
+      const m = e.a.match(/^(\d+),"(.*)",(\d+)/); if (!m) continue; const out = +m[1] <= 1; // 0 and 1 are the continents
+      if (!v || v.id !== m[1]) { const st = ver && ver.ts.slice(0, -5) === e.ts.slice(0, -5) ? ver.at : e.at; close(st, e.ts); v = { id: m[1], out, from: st, t0: e.ts, names: [], diff: 0, enc: [] }; visits.push(v); }
+      if (!/^UNKNOWN/.test(m[2])) v.names.push(m[2]); if (+m[3]) v.diff = +m[3];
+    } else if (v) {
+      const m = e.a.match(/^(\d+),"(.*)",(\d+),(\d+),(\d+)/); if (!m) continue;
+      if (e.ev === 'ENCOUNTER_START') v.enc.push({ id: m[1], name: m[2], size: +m[4], kill: false });
+      else { const x = v.enc[v.enc.length - 1]; if (x && x.id === m[1]) x.kill = m[5] === '1'; }
+    }
+  }
+  close(file.size, last);
+  const parts = [], cur = new Map();
+  visits.forEach((x, i) => { if (x.out) return; let p = cur.get(x.id);
+    if (!p || x.enc.some(e => p.dead.has(e.id))) { p = { dead: new Set(), v: [] }; cur.set(x.id, p); parts.push(p); }
+    p.v.push(i); for (const e of x.enc) if (e.kill) p.dead.add(e.id); });
+  return { head, parts: parts.map(p => { const vs = p.v.map(i => visits[i]), enc = vs.flatMap(x => x.enc), a = p.v[0], b = p.v[p.v.length - 1], cut = [];
+    // the way back from the graveyard belongs to it, visits to other instances in between do not
+    for (let i = a; i <= b; i++) { const x = visits[i]; if (!x.out && !p.v.includes(i)) continue; const l = cut[cut.length - 1]; if (l && l[1] === x.from) l[1] = x.to; else cut.push([x.from, x.to]); }
+    return { name: vs.flatMap(x => x.names)[0] || 'Unbekannt', t0: vs[0].t0, t1: vs[vs.length - 1].t1, raid: Math.max(0, ...enc.map(e => e.size)) >= 10,
+      bosses: new Set(enc.map(e => e.id)).size, kills: enc.filter(e => e.kill).length, wipes: enc.filter(e => !e.kill).length, bytes: cut.reduce((s, c) => s + c[1] - c[0], 0), cut }; })
+    .filter(p => p.bosses || p.bytes > 1e6) };
+}
+if (typeof module !== 'undefined') module.exports = { analyse, build, rowsOut, rowsOutAll, logParts };
 if (typeof self !== 'undefined') self.onmessage = async (msg) => {
   try {
     const d = msg.data;
+    if (d.type === 'scan') { self.postMessage({ type: 'parts', res: await logParts(d.file) }); return; }
     if (d.type === 'file') {
       self.postMessage({ type: 'status', text: 'Lese Datei …', p: 0 });
       const text = await d.file.text();
