@@ -1,5 +1,5 @@
 {
- "zeit": "2026-12-28T16:42:51.773Z",
+ "zeit": "2026-12-28T20:03:41.238Z",
  "uptimeAbfrage": "Tabelle, Gegner, Filter Name",
  "buffAbfrage": "Buff-Tabelle, Quelle",
  "mitBuffs": 36,
@@ -18,32 +18,32 @@
      63
     ],
     [
+     "Curse of Recklessness",
+     97
+    ],
+    [
      "Siphon Life",
      51
+    ],
+    [
+     "Shadow Vulnerability",
+     10
     ],
     [
      "Bane of Agony",
      90
     ],
     [
-     "Wrack",
-     25
-    ],
-    [
      "Stun",
      2
     ],
     [
+     "Wrack",
+     25
+    ],
+    [
      "Subjugate Demon",
      65
-    ],
-    [
-     "Curse of Recklessness",
-     97
-    ],
-    [
-     "Shadow Vulnerability",
-     10
     ]
    ]
   }
