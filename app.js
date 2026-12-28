@@ -330,6 +330,10 @@ function strengths(me) {
       if (top.length === 1) out.push({ area: 'wcl', go: 'overview', text: `Sehr guter Parse: ${top[0][0]} ${top[0][1]}` });
       else if (top.length > 1) out.push({ area: 'wcl', go: 'overview', text: `Sehr gute Parses auf ${top.length} Bossen (ab 95)`, list: top.map(f => `${f[0]}: ${f[1]}`), ll: 'Bosse' });
       if (w.avg >= 90) out.push({ area: 'wcl', go: 'overview', text: `Starker Abend bei Warcraft Logs: Ø ${w.avg} über ${w.fights.length} Boss-Kills` }); } }
+  // rotation grades S and A against the top logs; weaker grades are deliberately not listed as a problem
+  { const top = topCompare(me, bossIds()).filter(c => c.score >= 85).sort((a, b) => b.score - a.score), t = (c) => `${aggEnc(c.pull)}: ${gradeOf(c.score)[1]} (${c.score}/100)`;
+    if (top.length === 1) out.push({ area: 'rot', go: 'dd', text: `Starke Rotation auf ${t(top[0])}` });
+    else if (top.length > 1) out.push({ area: 'rot', go: 'dd', text: `Starke Rotation auf ${top.length} Bossen (Note S oder A)`, list: top.map(t), ll: 'Bosse' }); }
   // healers: kept mana up with runes and potions when it was low
   { const m = (S.D.mana || []).find(x => x.player === me); if (m && m.used >= 5 && m.missed <= m.used * 0.25) out.push({ area: 'cd', go: 'cooldowns', text: `Bei wenig Mana konsequent nachgelegt (${m.used} Runes/Mana Potions unter 50 % Mana)` }); }
   // preparation
@@ -354,11 +358,40 @@ function drawMe() {
   if (!me) { $('melist').innerHTML = '<span class="muted">Wähl deinen Namen, dann steht hier, was an diesem Abend gut lief und wo noch Potential liegt.</span>'; return; }
   const lab = Object.fromEntries(AREAS);
   const fl = allFlags(me).slice().sort((a, b) => (!!a.sub - !!b.sub) || ME_ORDER.indexOf(a.area) - ME_ORDER.indexOf(b.area));
-  const good = strengths(me), GL = { top: 'Top im Raid', prep: 'Vorbereitung', cd: 'Cooldowns', debuff: 'Debuffs', buff: 'Buffs', wcl: 'Warcraft Logs' };
+  const good = strengths(me), GL = { top: 'Top im Raid', prep: 'Vorbereitung', cd: 'Cooldowns', debuff: 'Debuffs', buff: 'Buffs', wcl: 'Warcraft Logs', rot: 'Rotation' };
   const li = (go, label, text, area, list, ll) => `<li><button class="melink" data-go="${go}" data-player="${esc(me)}" data-ccp="${area === 'cc' ? esc(me) : ''}" data-dp="${area === 'death' ? esc(me) : ''}"><b>${esc(label)}</b> ${esc(text)}</button>${list && list.length ? `<div class="mesub">${esc(ll || '')}:</div><ul class="mesub">${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</li>`;
-  $('melist').innerHTML = '<div class="mecols"><div><h4 class="megood">Das lief gut</h4>' + (good.length ? '<ul class="melist">' + good.map(g => li(g.go, GL[g.area], g.text, g.area, g.list, g.ll)).join('') + '</ul>' : '<span class="muted">Diesmal nichts Herausragendes.</span>') + '</div>' +
+  $('melist').innerHTML = meFacts(me) + '<div class="mecols"><div><h4 class="megood">Das lief gut</h4>' + (good.length ? '<ul class="melist">' + good.map(g => li(g.go, GL[g.area], g.text, g.area, g.list, g.ll)).join('') + '</ul>' : '<span class="muted">Diesmal nichts Herausragendes.</span>') + '</div>' +
     '<div><h4>Baustellen</h4>' + (fl.length ? '<ul class="melist">' + fl.map(f => li(AREA_GO[f.area], lab[f.area] || '', f.text, f.area, f.list, f.listLabel)).join('') + '</ul>' : '<span class="muted">Nichts gefunden. Sauber gespielt!</span>') + '</div></div>' +
-    (S.gear ? '' : '<span class="muted small">Gear wird noch ausgewertet …</span>');
+    (S.gear ? '' : '<span class="muted small">Gear wird noch ausgewertet …</span>') + meFights(me);
+}
+// key figures of the chosen player for the current selection, each leads to its tab
+function meFacts(me) {
+  const rows = S.D.perf.filter(inPull), r = rows.find(x => x.player === me); if (!r) return '<p class="muted">In dieser Auswahl war der Spieler nicht dabei.</p>';
+  const same = rows.filter(x => x.role === r.role), RN = { DPS: 'DPS', Healer: 'Heiler', Tank: 'Tanks' }[r.role] || r.role, med = (f) => same.length > 1 ? `Median ${RN}: ${fmt(Math.round(median(same.map(f))))}` : '';
+  const heal = r.role === 'Healer', w = wclOf(me), sc = topCompare(me, allSel() ? selBoss() : new Set([S.pull])).filter(c => c.score != null), ga = sc.length ? Math.round(sc.reduce((a, c) => a + c.score, 0) / sc.length) : null, gg = ga != null && gradeOf(ga);
+  const gs = S.gear && S.gear.sum.find(x => x.player === me), av = Math.round(avOf(me));
+  const f = (label, val, sub, at, cl = '') => `<button class="fact" ${at} data-player="${esc(me)}"><span>${label}</span><b class="${cl}">${val}</b><small>${sub || '&nbsp;'}</small></button>`;
+  return `<div class="mehd"><b style="color:${clsOf(me) || 'inherit'}">${esc(me)}</b> <span class="muted">${esc(r.spec)}</span> ${roleIcon(r.role)} ${r.tal ? talCell(r) : ''}<button class="btn small" data-me="">Auswahl aufheben</button></div><div class="facts">` +
+    (heal ? f('HPS', fmt(r.hps), med(x => x.hps), 'data-go="healers"') : f('DPS', fmt(r.dps), med(x => x.dps), 'data-go="dd"')) +
+    (w ? f('WCL', `<span style="color:${WCL_COL(w.v)}">${w.v}</span>`, w.fights.length > 1 ? `Ø über ${w.fights.length} Kills` : 'Parse', 'data-go="dd"') : '') +
+    (gg ? f('Rotation', `<span style="color:${gg[2]}">${gg[1]}</span>`, `${sc.length > 1 ? 'Ø ' : ''}${ga}/100`, 'data-go="dd"') : '') +
+    f('Activity', r.act + ' %', med(x => x.act) && med(x => x.act) + ' %', `data-tl="${esc(me)}"`, r.act < 60 ? 'bad' : r.act < 75 ? 'warn' : '') +
+    f('Tode', r.deaths, allSel() && r.npulls ? `in ${r.npulls} Kämpfen` : '', `data-go="deaths" data-dp="${esc(me)}"`, r.deaths ? 'bad' : 'ok') +
+    f('Vermeidbarer Schaden', fmt(av), med(x => avOf(x.player)), 'data-go="damage"') +
+    f('Flask / Food', `${r.flaskpct} / ${r.foodpct} %`, 'der Kämpfe', 'data-go="consumables"') +
+    f('Potions', r.pots, r.npulls ? `in ${r.npulls} Kämpfen` : '', 'data-go="cooldowns" data-cdg="__pot"') +
+    (gs ? f('Fehlende Enchants', gs.missing, 'ganzer Abend', 'data-go="gear"', gs.missing ? 'bad' : 'ok') : '') + '</div><h4>Ganzer Abend</h4>';
+}
+// one row per boss fight of the selection: how it went for this player
+function meFights(me) {
+  const ids = allSel() ? selBoss() : new Set([S.pull]), bp = S.D.pulls.filter(p => p.kind === 'boss' && ids.has(p.pull)), P = new Map(S.D.perf.filter(r => r.player === me).map(r => [r.pull, r])), l = bp.filter(p => P.has(p.pull)); if (!l.length) return '';
+  const heal = (S.D.perf.find(r => r.pull === NIGHT && r.player === me) || {}).role === 'Healer', role = (S.D.perf.find(r => r.pull === NIGHT && r.player === me) || {}).role || 'DPS', A = avList(), W = S.wcl && S.wcl.players[me], G = new Map(topCompare(me, ids).filter(c => c.score != null).map(c => [c.pull.pull, c.score])), multi = (p) => bp.filter(x => aggEnc(x) === aggEnc(p)).length > 1;
+  const yes = (v) => v ? `<span class="ok" title="${esc(v)}">✓</span>` : '<span class="bad">fehlt</span>', mx = Math.max(1, ...l.map(p => heal ? P.get(p.pull).hps : P.get(p.pull).dps));
+  return `<h4>Kampf für Kampf</h4><div class="wrap"><table id="t_mefights"><thead><tr>${[['Boss'], [heal ? 'HPS' : 'DPS', 1], ...(W ? [['WCL', 1]] : []), ...(G.size ? [['Rotation', 1]] : []), ['Activity', 1], ['Vermeidbar', 1], ['Potions', 1], ['Flask'], ['Food'], ['Tod']].map(([t, n]) => `<th class="nosort${n ? ' n' : ''}">${t}</th>`).join('')}</tr></thead><tbody>` +
+    l.map(p => { const r = P.get(p.pull), v = heal ? r.hps : r.dps, f = W && p.kill && fightOf(W, p), g = G.get(p.pull), gg = g != null && gradeOf(g), d = S.D.deaths.find(x => x.pull === p.pull && x.player === me), av = Math.round(S.D.taken.filter(t => t.pull === p.pull && t.player === me).reduce((a, t) => a + avAmount(t, A[t.ability], role), 0));
+      return `<tr><td><button class="cnt" data-ptry="${p.pull}" title="Nur diesen Kampf auswerten">${esc(aggEnc(p))}${multi(p) ? ' #' + tryNo(p) : ''}</button> <span class="small ${p.kill ? 'ok' : 'bad'}">${p.kill ? 'Kill' : 'Wipe' + (p.bossHp != null ? ` ${fmt(p.bossHp)} %` : '')}</span></td><td class="n barcell"><span>${fmt(v)}</span><div class="bartrack"><div class="barfill" style="width:${100 * v / mx}%;background:${clsOf(me) || 'var(--acc)'}"></div></div></td>` +
+        (W ? `<td class="n">${f ? `<b style="color:${WCL_COL(f[1])}">${f[1]}</b>` : '<span class="muted">–</span>'}</td>` : '') + (G.size ? `<td class="n">${gg ? `<b style="color:${gg[2]}">${gg[1]}</b> <span class="muted">${g}</span>` : '<span class="muted">–</span>'}</td>` : '') +
+        `<td class="n ${r.act < 60 ? 'bad' : r.act < 75 ? 'warn' : ''}">${r.act} %</td><td class="n ${av ? '' : 'muted'}">${fmt(av)}</td><td class="n ${r.pots ? '' : 'muted'}">${r.pots}</td><td>${yes(r.flask)}</td><td>${yes(r.food)}</td><td>${d ? `<button class="cnt bad" data-go="deaths" data-dp="${esc(me)}">${mmss(d.t)}</button> <span class="muted">${esc(deathCause(S.D, d) || 'unbekannt')}</span>` : '<span class="muted">–</span>'}</td></tr>`; }).join('') + '</tbody></table></div>';
 }
 // Mein Abend: the biggest gaps to the best log of the spec (casts per minute), up to 4
 function meTop(me) {
@@ -370,7 +403,7 @@ function meTop(me) {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('#mebtn'), o = e.target.closest('[data-me]'), box = $('melistbox');
   if (b) { box.hidden = !box.hidden; b.setAttribute('aria-expanded', String(!box.hidden)); return; }
-  if (o) { S.me = o.dataset.me; drawMe(); return; }
+  if (o) { S.me = o.dataset.me; S.hl = S.me || null; draw(); if (o.closest('#t_overview')) $('mesel').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
   if (box && !box.hidden && !e.target.closest('.mepick')) box.hidden = true;
 });
 // Warcraft Logs parses (data/wcl/<raid>, filled by a GitHub Action): average over the boss kills, or the parse of the chosen pull
@@ -592,7 +625,7 @@ DRAW.overview = () => {
   const maxd = Math.max(1, ...rows.map(r => r.dps)), maxh = Math.max(1, ...rows.map(r => r.hps));
   const bar = (v, m, c) => `<td class="n barcell"><span>${fmt(v)}</span><div class="bartrack"><div class="barfill" style="width:${Math.max(0, Math.min(100, 100 * v / m))}%;background:${c}"></div></div></td>`;
   $('t_overview').innerHTML = head('ov', [['Spieler', 'player'], ['Rolle', 'role'], ...(all ? [['Talente', 'tal']] : []), ['DPS', 'dps', 1], ['HPS', 'hps', 1], ...(S.wcl ? [['WCL', 'wcl', 1]] : []), ['Activity', 'act', 1], ['Tode', 'deaths', 1], ['Vermeidbar', 'avd', 1], ...(all ? [['Taken', 'taken', 1], ['Friendly Fire', 'ffd', 1]] : []), ['Potions', 'pots', 1], ['CDs', 'cds', 1], ['Interrupts & Stuns', 'cc', 1], ...(all ? [['Dispels', 'disp', 1]] : []), ...(isOffi() ? [['Auffälligkeiten', null]] : [])]) + '<tbody>' +
-    rows.map(r => prow(r.player) + `<td>${esc(r.player)}<small class="spec">${esc(r.spec)}</small></td><td class="rolec">${roleIcon(r.role)}</td>${all ? `<td class="talc">${talCell(r)}</td>` : ''}` +
+    rows.map(r => prow(r.player) + `<td><button class="cnt pn" data-me="${esc(r.player)}" title="Alles zu ${esc(r.player)} zeigen">${esc(r.player)}</button><small class="spec">${esc(r.spec)}</small></td><td class="rolec">${roleIcon(r.role)}</td>${all ? `<td class="talc">${talCell(r)}</td>` : ''}` +
       bar(r.dps, maxd, clsOf(r.player) || 'var(--acc)') + bar(r.hps, maxh, clsOf(r.player) || 'var(--ok)') + (S.wcl ? wclCell(r.player) : '') + `<td class="n"><button class="cnt ${r.act < 60 ? 'bad' : r.act < 75 ? 'warn' : ''}" data-tl="${esc(r.player)}" title="Zeitleiste: wann war der Spieler untätig?">${r.act} %</button></td><td class="n">${r.deaths ? `<button class="cnt bad" data-go="deaths" data-dp="${esc(r.player)}">${r.deaths}</button>` : '0'}</td><td class="n">${r.avd ? `<button class="cnt" data-go="damage" data-player="${esc(r.player)}" title="Zu Damage Taken: vermeidbarer Schaden">${fmt(r.avd)}</button>` : '<span class="muted">0</span>'}</td>` + (all ? `<td class="n"><button class="cnt" data-go="damage" data-player="${esc(r.player)}" title="Zu Damage Taken">${fmt(r.taken)}</button></td>` + `<td class="n">${r.ffd ? `<button class="cnt" data-go="damage" data-player="${esc(r.player)}" data-ff="1" title="Zu Friendly Fire">${fmt(Math.round(r.ffd))}</button>` : '<span class="muted">0</span>'}</td>` : '') +
       `<td class="n">${r.pots ? `<button class="cnt" data-go="cooldowns" data-player="${esc(r.player)}" data-cdg="__pot" title="Zu Potions & Cooldowns">${r.pots}</button>` : '<span class="muted">0</span>'}</td><td class="n">${r.cds ? `<button class="cnt" data-go="cooldowns" data-player="${esc(r.player)}" data-cdg="__cd" title="Zu Potions & Cooldowns">${r.cds}</button>` : '<span class="muted">0</span>'}</td><td class="n">${r.cc || ccLate(r.player) ? ccIcons(r) : '<span class="muted">0</span>'}</td>${all ? `<td class="n">${r.disp}</td>` : ''}${isOffi() ? `<td class="chips">${flagChips(r.player)}</td>` : ''}</tr>`).join('') + '</tbody>';
 };
@@ -1495,13 +1528,13 @@ function start(st) {
   S.D.nameId.Bloom = '1328622'; // the heal itself; raids saved earlier have no id for it, or the talent's
   $('start').hidden = true; $('app').hidden = false; $('savebar').hidden = !S.own; tab = 'overview'; S.pull = S.D.pulls.some(r => r.pull === KILLS) ? KILLS : NIGHT; S.me = ''; S.gear = null; S.elixFl = null; S.playFl = null; S.wb = null; S.wpull = null; S.wopen = new Set(); S.wall = false; S.wkill = null;
   $('offi').hidden = true;
-  if (st) { if (st.tab && DRAW[st.tab]) tab = st.tab; if (st.pull && aggAdd(S.D, st.pull)) S.pull = st.pull; if (st.p) { S.hl = st.p; S.flash = true; if (tab === 'gear') S.gp = st.p; if (tab === 'healers') S.hp = st.p; if (tab === 'deaths') S.dp = st.p; } }
+  if (st) { if (st.tab && DRAW[st.tab]) tab = st.tab; if (st.me) S.me = st.me; if (st.pull && aggAdd(S.D, st.pull)) S.pull = st.pull; if (st.p) { S.hl = st.p; S.flash = true; if (tab === 'gear') S.gp = st.p; if (tab === 'healers') S.hp = st.p; if (tab === 'deaths') S.dp = st.p; } }
   { const w = S.D.pulls.some(p => p.kind === 'boss' && !p.kill); document.querySelector('.tab[data-tab=wipes]').hidden = !w; if (!w && tab === 'wipes') tab = 'overview'; } // no wipes that night: no wipe tab
   S.pmode = selMode() || 'a'; drawPulls(); $('sharebtn').hidden = S.own; S.gearP = buildGear(); draw();
   S.gearP.then(() => { if (tab === 'overview') draw(); }).catch(() => {});
 }
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-sort],[data-go],[data-cdp],[data-ccp],[data-death],[data-gp],[data-raid],[data-hp],[data-avb],[data-avclr],[data-ffb],[data-ffclr],.tab');
+  const t = e.target.closest('[data-sort],[data-go],[data-cdp],[data-ccp],[data-death],[data-gp],[data-raid],[data-hp],[data-avb],[data-avclr],[data-ffb],[data-ffclr],[data-me],[data-tl],[data-ptry],.tab');
   const row = e.target.closest('tr[data-hl]');
   if (row) { const p = row.dataset.hl; if (!t) { S.hl = S.hl === p ? null : p; return draw(); } S.hl = p; }
   if (!t) return;
@@ -1539,13 +1572,13 @@ $('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '',
   e.currentTarget.href = 'https://github.com/d3stroza/Raid-Breakdown/issues/new?labels=feedback&title=' + encodeURIComponent('Feedback: ') + '&body=' + encodeURIComponent(body); };
 $('back').onclick = () => { history.pushState(null, '', location.pathname); showStart(); };
 $('sharebtn').onclick = async () => { const b = $('sharebtn'); try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link kopiert ✓'; } catch (e) { prompt('Link zum Kopieren:', location.href); } setTimeout(() => { b.textContent = 'Link kopieren'; }, 1800); };
-function openFromHash() { const q = new URLSearchParams(location.hash.slice(1)); const r = q.get('raid'); if (r && /^[\w.-]+\.json$/.test(r)) { S.fromUrl = true; openRaid(r, { tab: q.get('tab'), pull: q.get('pull'), p: q.get('p') }); } }
+function openFromHash() { const q = new URLSearchParams(location.hash.slice(1)); const r = q.get('raid'); if (r && /^[\w.-]+\.json$/.test(r)) { S.fromUrl = true; openRaid(r, { tab: q.get('tab'), pull: q.get('pull'), p: q.get('p'), me: q.get('me') }); } }
 // ---------- address bar and back button ----------
 // a new raid or tab is a new entry for the back button; pull and marked player only update the current one
-const hashKey = (h) => { const q = new URLSearchParams(h.replace(/^#/, '')); return q.has('raid') || q.has('own') ? `${q.has('own') ? 'own' : q.get('raid')}|${q.get('tab') || 'overview'}` : ''; };
+const hashKey = (h) => { const q = new URLSearchParams(h.replace(/^#/, '')); return q.has('raid') || q.has('own') ? `${q.has('own') ? 'own' : q.get('raid')}|${q.get('tab') || 'overview'}${(q.get('tab') || 'overview') === 'overview' ? '|' + (q.get('me') || '') : ''}` : ''; };
 const defPull = () => S.D.pulls.some(r => r.pull === KILLS) ? KILLS : NIGHT;
 function syncUrl() {
-  const q = new URLSearchParams(S.own ? { own: 1, tab } : { raid: S.raid, tab }); if (S.pull !== defPull()) q.set('pull', S.pull); if (S.hl) q.set('p', S.hl);
+  const q = new URLSearchParams(S.own ? { own: 1, tab } : { raid: S.raid, tab }); if (S.pull !== defPull()) q.set('pull', S.pull); if (S.hl) q.set('p', S.hl); if (S.me) q.set('me', S.me);
   const h = '#' + q, push = !S.fromUrl && hashKey(h) !== hashKey(location.hash); S.fromUrl = false;
   if (h !== location.hash) history[push ? 'pushState' : 'replaceState'](null, '', h);
 }
@@ -1559,7 +1592,7 @@ function route() { // back, forward or a changed link
   $('start').hidden = true; $('offi').hidden = true; $('app').hidden = false;
   const wipes = S.D.pulls.some(p => p.kind === 'boss' && !p.kill), t = q.get('tab'), p = q.get('pull');
   tab = DRAW[t] && $(t) && (t !== 'wipes' || wipes) ? t : 'overview';
-  S.pull = p && aggAdd(S.D, p) ? p : defPull(); S.hl = q.get('p'); S.flash = false; S.open.clear();
+  S.pull = p && aggAdd(S.D, p) ? p : defPull(); S.hl = q.get('p'); S.me = q.get('me') || ''; S.flash = false; S.open.clear();
   drawPulls(); S.fromUrl = true; draw();
 }
 addEventListener('popstate', route);
