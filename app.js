@@ -184,14 +184,14 @@ function schoolHead(ps) { const ks = []; for (const o of ps) { const r = S.D.per
   const order = ['shadow', 'fire', 'frost', 'nature']; ks.sort((a, b) => order.indexOf(a) - order.indexOf(b));
   if (!ks.length) return iconHead(ELIX.school.best, ELIX.school.name);
   return `<span class="hlink"><span class="hmulti">${ks.map(k => iconHead(SCHOOL_ELIX[k].ok[SCHOOL_ELIX[k].ok.length - 1]).replace(/<span class="hname">.*?<\/span>/, '')).join('')}</span><span class="hname">${esc(ELIX.school.name)}</span></span>`; }
-function iconHead(name, label) {
+function iconHead(name, label, opt) {
   const iid = itemIdOf(name), id = iid || idOf(name) || consId(name), kind = iid ? 'item' : 'spell', key = id ? kind + id : null;
   if (key && !ICONS.has(key)) { ICONS.set(key, null);
     wh(kind, id).then(d => { ICONS.set(key, d.icon || ''); clearTimeout(iconWait); iconWait = setTimeout(draw, 150); }); }
   const ic = key && ICONS.get(key);
   const img = ic ? `<img class="hico" src="https://wow.zamimg.com/images/wow/icons/large/${ic}.jpg" alt="">` : '<span class="hico ph"></span>';
   const pic = id ? `<a class="hpic" href="https://www.wowhead.com/forever/${kind}=${id}" data-wh-icon-added="true" data-wh-rename-link="false">${img}</a>` : img;
-  return `<span class="hlink">${pic}<span class="hname">${esc(label || name)}</span></span>`;
+  return `<span class="hlink">${pic}<span class="hname">${esc(label || name)}${opt === true ? '<span class="opth">(optional)</span>' : ''}</span></span>`;
 }
 // ---------- tabs ----------
 const DRAW = {};
@@ -661,8 +661,8 @@ const CASTER_DPS = new Set(['MAGE', 'WARLOCK', 'PRIEST Shadow', 'SHAMAN Elementa
 function roleGroup(r) { if (r.role === 'Tank') return 'tank'; if (r.role === 'Healer') return 'healer'; return CASTER_DPS.has(r.cls) || CASTER_DPS.has(r.cls + ' ' + r.spec) ? 'caster' : 'phys'; }
 // optional columns: shown, but no warning and not part of the total
 const OPT = new Set(['fire', 'chili', 'regen']);
-// since the Dec 22 hotfix Dragonbreath Chili (like Shadow and Frost Oil) no longer scales with spell power: spell power and Fire Power elixirs do nothing for tanks and pure melee
-function optCols(r, g) { if (g !== 'tank' && g !== 'phys') return []; return r.cls === 'HUNTER' ? ['fire'] : g === 'tank' ? ['regen', 'chili'] : ['chili']; }
+// since the Dec 22 hotfix Dragonbreath Chili (like Shadow and Frost Oil) no longer scales with spell power: spell power is only optional for warrior and druid tanks, and spell power and Fire Power do nothing for pure melee
+function optCols(r, g) { if (g !== 'tank' && g !== 'phys') return []; return r.cls === 'HUNTER' ? ['fire'] : g === 'tank' ? [...(r.cls === 'PALADIN' ? [] : ['sp']), 'regen', 'chili'] : ['chili']; }
 function relevantCols(r, g) {
   if (g === 'tank') return ROLES.find(x => x.key === g).cols.filter(c => !OPT.has(c) && ((c !== 'sp' && c !== 'holy') || r.cls === 'PALADIN')); // spell power: only paladin tanks (their own spells), warriors and druids got it only through chili and oils
   if (g !== 'phys') return ROLES.find(x => x.key === g).cols;
@@ -733,12 +733,14 @@ DRAW.consumables = () => {
   const st = elixirStats(); let html = '';
   for (const role of ROLES) {
     const ps = [...st.values()].filter(o => o.group === role.key); if (!ps.length) continue;
-    const name = 'el_' + role.key, rows2 = sorted(name, ps.map(o => { const x = { player: o.player, total: o.total }; for (const c of role.cols) x[c] = o.rel.includes(c) || o.opt.includes(c) ? o.cols[c].pct : -1; return x; }), (a, b) => a.total - b.total || a.player.localeCompare(b.player));
-    html += `<h3>${role.name}</h3><div class="wrap"><table class="elix">` + head(name, [['Spieler', 'player'], ...role.cols.map(c => [c === 'school' ? schoolHead(ps) : iconHead(ELIX[c].best, ELIX[c].name + (OPT.has(c) ? ' (optional)' : ''), 'item'), c, 1]), ['Gesamt', 'total', 1]]) + '<tbody>' +
+    // optional columns go to the right; one that is required for somebody here (spell power with a paladin tank) stays a normal column
+    const isOpt = (c) => !ps.some(o => o.rel.includes(c)) && (OPT.has(c) || ps.some(o => o.opt.includes(c))), ecols = [...role.cols.filter(c => !isOpt(c)), ...role.cols.filter(isOpt)];
+    const name = 'el_' + role.key, rows2 = sorted(name, ps.map(o => { const x = { player: o.player, total: o.total }; for (const c of ecols) x[c] = o.rel.includes(c) || o.opt.includes(c) ? o.cols[c].pct : -1; return x; }), (a, b) => a.total - b.total || a.player.localeCompare(b.player));
+    html += `<h3>${role.name}</h3><div class="wrap"><table class="elix">` + head(name, [['Spieler', 'player'], ...ecols.map(c => [c === 'school' ? schoolHead(ps) : iconHead(ELIX[c].best, ELIX[c].name, isOpt(c)), c, 1]), ['Gesamt', 'total', 1]]) + '<tbody>' +
       rows2.map(x => { const o = st.get(x.player);
-        return prow(x.player) + `<td>${esc(x.player)}</td>` + role.cols.map(c => { const op = o.opt.includes(c); if (!o.rel.includes(c) && !op) return '<td class="n muted">—</td>'; const v = o.cols[c];
+        return prow(x.player) + `<td>${esc(x.player)}</td>` + ecols.map(c => { const op = o.opt.includes(c); if (!o.rel.includes(c) && !op) return '<td class="n muted">—</td>'; const v = o.cols[c];
           const weak = weakOk(o, c) ? [] : v.used.filter(([n]) => ELIX[c].low.includes(n)).map(([n]) => n);
-          return `<td class="n" title="${esc(v.tip || v.used.map(([n, k]) => `${n}: ${k}×`).join('\n') || 'nicht benutzt')}"><span class="${op ? (v.pct >= 95 ? 'ok' : 'muted') : v.pct < 50 ? 'bad' : v.pct < 95 ? 'warn' : 'ok'}">${v.pct} %</span>${weak.length ? ex('sub', 'Schwächere Version: ' + weak.join(', ')) : ''}</td>`; }).join('') +
+          return `<td class="n" title="${op ? 'Optional, zählt nicht in Gesamt\n' : ''}${esc(v.tip || v.used.map(([n, k]) => `${n}: ${k}×`).join('\n') || 'nicht benutzt')}"><span class="${op ? (v.pct >= 95 ? 'ok' : 'muted') : v.pct < 50 ? 'bad' : v.pct < 95 ? 'warn' : 'ok'}">${v.pct} %</span>${weak.length ? ex('sub', 'Schwächere Version: ' + weak.join(', ')) : ''}</td>`; }).join('') +
           `<td class="n"><b class="${o.total < 50 ? 'bad' : o.total < 95 ? 'warn' : 'ok'}">${o.total} %</b></td></tr>`; }).join('') + '</tbody></table></div>';
   }
   $('elixirs').innerHTML = html;

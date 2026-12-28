@@ -318,6 +318,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible,select:focus-visible,
 .fact{display:grid;gap:2px;text-align:left;font:inherit;color:var(--fg);background:var(--inset);border:1px solid var(--line);border-radius:var(--r);padding:8px 10px;cursor:pointer}.fact:hover{background:var(--hover)}
 .fact span{font-size:var(--f1);color:var(--muted)}.fact b{font-size:var(--f4);font-weight:600}.fact b span{font-size:inherit}.fact small{font-size:var(--f1);color:var(--muted)}
 #melist h4{margin:var(--s3) 0 var(--s1)}#t_mefights td{vertical-align:middle}#t_mefights .cnt{text-align:left;padding:0}.melist .melink{vertical-align:top}.cnt.pn{font-weight:inherit;padding:0}.cnt.pn:hover{text-decoration:underline}
+.opth{display:block}table.elix th.n{padding-left:2px;padding-right:2px}
 .spec{display:block;color:var(--muted);font-weight:400;font-size:var(--f1);margin-left:20px}
 h2:not(:first-child){margin-top:var(--s3)}
 
