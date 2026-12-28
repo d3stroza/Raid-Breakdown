@@ -263,6 +263,46 @@
    "m": "cpm"
   }
  ],
+ "Mage|Fire": [
+  {
+   "n": "Scorch",
+   "m": "cpm"
+  },
+  {
+   "n": "Fire Blast",
+   "m": "cpm"
+  },
+  {
+   "n": "Pyroblast",
+   "m": "up"
+  },
+  {
+   "n": "Arcane Missiles",
+   "m": "cpm"
+  }
+ ],
+ "Priest|Shadow": [
+  {
+   "n": "Shadow Word: Pain",
+   "m": "up"
+  },
+  {
+   "n": "Devouring Plague",
+   "m": "up"
+  },
+  {
+   "n": "Mind Blast",
+   "m": "cpm"
+  },
+  {
+   "n": "Mind Flay",
+   "m": "cpm"
+  },
+  {
+   "n": "Shadow Word: Death",
+   "m": "cpm"
+  }
+ ],
  "Rogue|Assassination": [
   {
    "n": "Mutilate",
