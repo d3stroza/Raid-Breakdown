@@ -55,7 +55,8 @@ for (const file of raids) {
   for (const c0 of codes) {
   const d = await gql('query($c:String){reportData{report(code:$c){startTime fights(killType:Encounters){id name kill} rankings(compare:Parses)}}}', { c: c0 });
   const rep = d.reportData.report; const rk = (rep.rankings && rep.rankings.data) || [];
-  for (const f of rk) { const boss = (f.encounter && f.encounter.name) || '';
+  const real = new Set((rep.fights || []).map(x => x.id)); // a full clear also gets a ranking for the whole raid (fight 10000): that is no boss
+  for (const f of rk) { if (!real.has(f.fightID)) continue; const boss = (f.encounter && f.encounter.name) || '';
     for (const role of ['tanks', 'healers', 'dps']) for (const c of ((f.roles || {})[role] || {}).characters || []) {
       if (c.rankPercent == null) continue; const nm = String(c.name).split(/[ -]/)[0]; // WCL names carry the realm ("Dy La"), the site uses the bare name
       const p = players[nm] || (players[nm] = { id: c.id, fights: [] });
