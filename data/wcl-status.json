@@ -1,5 +1,5 @@
 {
- "zeit": "2026-12-28T11:08:52.836Z",
+ "zeit": "2026-12-28T14:37:33.345Z",
  "uptimeAbfrage": "Tabelle, Gegner, Filter Name",
  "buffAbfrage": "Buff-Tabelle, Quelle",
  "mitBuffs": 35,
@@ -26,12 +26,16 @@
      65
     ],
     [
-     "Corruption",
-     63
-    ],
-    [
      "Curse of Recklessness",
      97
+    ],
+    [
+     "Shadow Vulnerability",
+     10
+    ],
+    [
+     "Corruption",
+     63
     ],
     [
      "Siphon Life",
@@ -40,10 +44,6 @@
     [
      "Wrack",
      25
-    ],
-    [
-     "Shadow Vulnerability",
-     10
     ]
    ]
   }
