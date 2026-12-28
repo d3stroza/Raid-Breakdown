@@ -280,6 +280,10 @@
   ],
   "Warlock|Affliction": [
    {
+    "n": "Wrack",
+    "m": "up"
+   },
+   {
     "n": "Corruption",
     "m": "up"
    },
@@ -290,10 +294,6 @@
    {
     "n": "Siphon Life",
     "m": "up"
-   },
-   {
-    "n": "Wrack",
-    "m": "cpm"
    }
   ],
   "Warlock|Destruction": [
@@ -344,7 +344,7 @@
     "m": "cpm"
    },
    {
-    "n": "Death Wish",
+    "n": "Spearing Strike",
     "m": "cpm"
    }
   ],
@@ -391,7 +391,44 @@
     "n": "Multi-Shot",
     "m": "cpm"
    }
-  ]
+  ],
+  "Mage|Fire": [
+   {
+    "n": "Pyroblast",
+    "m": "up"
+   },
+   {
+    "n": "Fire Blast",
+    "m": "cpm"
+   },
+   {
+    "n": "Arcane Blast",
+    "m": "cpm"
+   }
+  ],
+  "Priest|Shadow": [
+   {
+    "n": "Mind Flay",
+    "m": "up"
+   },
+   {
+    "n": "Shadow Word: Pain",
+    "m": "up"
+   },
+   {
+    "n": "Devouring Plague",
+    "m": "up"
+   },
+   {
+    "n": "Mind Blast",
+    "m": "cpm"
+   },
+   {
+    "n": "Shadow Word: Death",
+    "m": "cpm"
+   }
+  ],
+  "Warlock|Demonology": []
  },
  "manual": {
   "Warrior|Protection": [
