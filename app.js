@@ -570,15 +570,17 @@ function dpsChart(r, pl) {
   const evOf = (pull) => S.D.events.filter(e => e.pull === pull && e.player === pl && (e.kind === 'Trinket' || e.kind === 'Potion' || e.kind === 'Racial' || (e.kind === 'Cooldown' && !DEF_CD[e.spell] && !NON_DMG_CD.has(e.spell))));
   const mkOf = (e) => e.kind === 'Trinket' ? 'tr' : e.kind === 'Potion' ? 'pot' : 'cd';
   const pu = S.D.pulls.find(p => p.pull === r.pull) || {}, W = 600, H = 170, n = Math.max(r.tl.length, Math.ceil((pu.dur || 0) / 5)), mx = Math.max(1, ...r.tl.map(v => v || 0)) / 5, pts = r.tl.map((v, i) => `${(i + 0.5) * W / n},${H - 4 - (H - 14) * ((v || 0) / 5) / mx}`).join(' ');
-    const ev = evOf(r.pull).sort((a, b2) => a.t - b2.t), yOf = (t) => { const v = r.tl[Math.min(r.tl.length - 1, Math.max(0, Math.floor(t / 5)))] || 0; return H - 4 - (H - 14) * (v / 5) / mx; };
-    // icons like in the mana graph: events within 4 s form one group, icons side by side, one time below
+    const ev = evOf(r.pull).sort((a, b2) => a.t - b2.t);
+    // markers stand above the graph with a line down to their time: events within 4 s form one group, groups that would touch go to the next row (340 px = narrowest card)
     const grp = []; for (const e of ev) { const g = grp[grp.length - 1]; if (g && e.t - g[0].t <= 4) g.push(e); else grp.push([e]); }
-    const mk = grp.map(g => { const t = g[0].t, x = Math.min(W - 1, t / 5 * W / n);
-      return `<div class="dmk" style="left:clamp(${g.length * 11 + 2}px, ${(100 * x / W).toFixed(2)}%, calc(100% - ${g.length * 11 + 2}px));top:${(100 * yOf(t) / H).toFixed(2)}%"><div class="dmki">${g.map(e => { const k = mkOf(e), nm = PRETTY_BACK[e.spell] || e.spell, { id, ic } = abInfo(nm), iid = ICON_ITEM[e.spell];
+    const ends = [], LH = 38;
+    const mk = grp.map(g => { const t = g[0].t, x = Math.max(0, Math.min(W - 1, t / 5 * W / n)), w = Math.max(22 * g.length, 34) + 4, m = Math.max(g.length * 11 + 2, Math.min(340 - g.length * 11 - 2, 340 * x / W));
+      let ln = ends.findIndex(e => e <= m - w / 2); if (ln < 0) ln = ends.length; ends[ln] = m + w / 2;
+      return `<i class="dmkl" style="left:${(100 * x / W).toFixed(2)}%;top:${ln * LH + 24}px"></i><div class="dmk" style="left:clamp(${g.length * 11 + 2}px, ${(100 * x / W).toFixed(2)}%, calc(100% - ${g.length * 11 + 2}px));top:${ln * LH}px"><div class="dmki">${g.map(e => { const k = mkOf(e), nm = PRETTY_BACK[e.spell] || e.spell, { id, ic } = abInfo(nm), iid = ICON_ITEM[e.spell];
         const href = iid ? `item=${iid}` : id ? `spell=${id}` : '', img = DD_MK_ICON[e.spell] || ic ? `https://wow.zamimg.com/images/wow/icons/small/${DD_MK_ICON[e.spell] || ic}.jpg` : '';
         return `<a ${href ? `href="https://www.wowhead.com/forever/${href}" data-wowhead="${href}&domain=forever"` : ''} target="_blank" rel="noopener" data-wh-icon-added="true" data-wh-rename-link="false" style="--hc:${MK[k][1]}" aria-label="${esc(e.spell + ' · ' + mmss(e.t))}">${img ? `<img src="${img}" alt="">` : `<span class="ph">${esc(e.spell[0])}</span>`}</a>`; }).join('')}</div><span>${mmss(t)}</span></div>`; }).join('');
     const avg = r.tl.reduce((a, v) => a + (v || 0), 0) / Math.max(1, r.tl.length) / 5, ay = H - 4 - (H - 14) * avg / mx;
-  return `<div class="dhead"><b>DPS-Verlauf</b> <span class="muted">Spitze ${fmt(Math.round(mx))}</span></div><div class="dwrap"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="ddsvg"><line x1="0" x2="${W}" y1="${ay}" y2="${ay}" class="davg"/><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>${mk}</div><div class="dax"><span>0:00</span><span>${mmss(pu.dur || 0)}</span></div>`;
+  return `<div class="dhead"><b>DPS-Verlauf</b> <span class="muted">Spitze ${fmt(Math.round(mx))}</span></div><div class="dwrap" style="padding-top:${ends.length * LH}px"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="ddsvg"><line x1="0" x2="${W}" y1="${ay}" y2="${ay}" class="davg"/><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>${mk}</div><div class="dax"><span>0:00</span><span>${mmss(pu.dur || 0)}</span></div>`;
 }
 function bossCards(player, rows) {
   const pulls = ddPulls(), cmp = topCompare(player, pulls), host = (S.wcl && S.wcl.host) || 'https://forever.warcraftlogs.com', by = new Map(cmp.map(c => [c.pull.pull, c])), tl = new Map(rows.filter(r => r.tl && r.tl.length).map(r => [r.pull, r]));
