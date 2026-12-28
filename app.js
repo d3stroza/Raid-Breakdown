@@ -1337,7 +1337,7 @@ const HEALPRIEST_PREF = { 15: [['Enchant Weapon - Insight', 'Enchant 2H Weapon -
 const ROGUE_PREF = { ...HUNTER_PREF, 15: [['Enchant Weapon - Crusader', 'Enchant Weapon - Agility']], 16: [['Enchant Weapon - Crusader', 'Enchant Weapon - Agility']], 4: [['Enchant Chest - Greater Stats', 'Forceful Rugged Armor Kit']] };
 const ENCH_PREF = {
   'HUNTER Marksmanship': HUNTER_PREF, 'HUNTER Beast Mastery': HUNTER_PREF,
-  'HUNTER Survival': { ...HUNTER_PREF, 15: [['Enchant 2H Weapon - Agility', 'Enchant Weapon - Fiery Weapon'], ['Enchant Weapon - Agility']], 9: [['Enchant Gloves - Minor Haste'], ['Enchant Gloves - Greater Agility']] },
+  'HUNTER Survival': { ...HUNTER_PREF, 15: [['Enchant 2H Weapon - Agility', 'Enchant Weapon - Fiery Weapon'], ['Enchant Weapon - Agility']], 9: [['Enchant Gloves - Greater Agility', 'Enchant Gloves - Minor Haste']] }, // guide: Minor Haste; guild: +10 Agility is at least as good
   'PRIEST Holy': HEALPRIEST_PREF, 'PRIEST Discipline': HEALPRIEST_PREF,
   'PRIEST Shadow': { 15: [['Enchant 2H Weapon - Spellblasting', 'Enchant Weapon - Spell Power', 'Enchant Weapon - Revelation'], ['Enchant Weapon - Insight']], 16: [['Enchant Off-Hand - Wisdom']], 1: [['Enchant Necklace - Spell Power']], 4: [['Mystic Rugged Armor Kit']],
     8: [['Enchant Bracer - Greater Spellpower']], 9: [['Mystic Rugged Armor Kit']], 7: [['Mystic Rugged Armor Kit']] },
