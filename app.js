@@ -1309,7 +1309,7 @@ const STATNAME = { str: 'Strength', agi: 'Agility', sta: 'Stamina', int: 'Intell
   dodge: '% Dodge', block: '% Block', dmg: 'Weapon Damage', fire: 'Fire Damage', frost: 'Frost Damage', shadow: 'Shadow Damage', nature: 'Nature Damage', arcane: 'Arcane Damage', holy: 'Holy Damage', mp5: 'MP5', threat: '% Threat' };
 const SPIKES = { 1704: 'Thorium Shield Spike', 43: 'Iron Shield Spike', 463: 'Mithril Shield Spike' };
 const KITS = { 8719: 'Armor Kit (neu, ID 8719)', 8737: '+8 % Laufgeschwindigkeit (Armor Kit)', 8491: 'vermutlich Armor Kit (ID 8491)', 8492: 'Mystic Rugged Armor Kit' };
-// movement speed on the boots (Minor Speed and the newer kit) is as good as the best enchant, for every spec
+// movement speed on the boots (Minor Speed and the newer kit) is at least as good as the otherwise best enchant, for every spec
 const SPEED = new Set([911, 8737]);
 // armor kits that count as an enchant: only used where a spec's list below names them
 const KIT_ENCH = { kit8492: { enchant: 8492, class: 4, inv: 1 << 5 | 1 << 20 | 1 << 7 | 1 << 8 | 1 << 10, sub: 0, stats: { spell: 6, armor: 40 }, special: 'kit', name: 'Mystic Rugged Armor Kit', item: 252487 } };
@@ -1438,7 +1438,6 @@ async function buildGear() {
           if (cur && cur.stats) { const es = cur.stats; tot.sp += es.spell || 0; tot.heal += es.heal || es.spell || 0; /* healing enchants state the full amount, spell damage is not on top */ tot.crit += es.crit || 0; tot.scrit += es.scrit || 0; } if (eid === 2544) { tot.sp += 8; tot.heal += 8; } }
         if (!main || [10, 11, 12, 13, 17, 5, 6, 2].includes(idx) || (idx === 16 && ![13, 14, 22, 23].includes(it.inv))) { slots.push(row); return; }
         row.enchanter = true; row.missing = !eid;
-        if (idx === 7 && SPEED.has(eid)) { Object.assign(row, { best: curtext, beststats: '+8% Laufgeschwindigkeit' }); slots.push(row); return; }
         if (idx === 0) {
           const kind = r.role === 'Tank' ? 'Tank' : (caster || r.role === 'Healer' ? 'Caster' : 'Melee');
           const [arc, lib, st, mats, fee] = kind === 'Tank' ? TANK_HEAD : [...HEAD[kind], 0]; const c = headCost(arc, lib, mats, fee);
@@ -1457,10 +1456,10 @@ async function buildGear() {
         if (pref && !bv) for (const t of pref) { const c = Object.keys(ENCH).filter(x => t.includes(RN[x]) && fits(ENCH[x], it)).sort((a, b) => t.indexOf(RN[a]) - t.indexOf(RN[b])); if (c.length) { best = c.find(x => all.includes(x)) || c[0]; bv = 1e9; break; } }
         if (!bv) for (const [sid, e] of Object.entries(ENCH)) { if (e.special || !Object.keys(e.stats || {}).length || !fits(e, it)) continue; const v = prof ? value(prof, e.stats, two) : Object.values(e.stats).reduce((a, b) => a + b, 0); if (v > bv) { best = sid; bv = v; } }
         if (best) { const e = ENCH[best], c = costOf(best);
-          Object.assign(row, { best: rname(e.enchant, idx, best), beststats: stext(e.stats), bestgold: c ? Math.round(c / 1000) / 10 : null });
+          Object.assign(row, { best: rname(e.enchant, idx, best) + (idx === 7 ? ' oder +8 % Laufgeschwindigkeit' : ''), beststats: stext(e.stats), bestgold: c ? Math.round(c / 1000) / 10 : null });
           if (!eid) { for (const [k, v] of Object.entries(normStats(e.stats))) missSt[k] = (missSt[k] || 0) + v; missGold += c / 10000; miss.push(SLOTNAME[idx]); }
           else if (pref && bv === 1e9 && !forced) { const ct = tierOf(all), bt = tierOf([best]);
-            if (ct !== bt && !UTIL.test(curtext)) { row.note = `${SLOTNAME[idx]}: ${curtext} statt ${row.best}` + (ct > bt ? ' (schwächere Alternative)' : ''); gflags.push({ player: pl.name, area: 'gear', item: SLOTNAME[idx], sub: true, text: row.note }); } }
+            if (ct !== bt && !UTIL.test(curtext) && !(idx === 7 && SPEED.has(eid))) { row.note = `${SLOTNAME[idx]}: ${curtext} statt ${row.best}` + (ct > bt ? ' (schwächere Alternative)' : ''); gflags.push({ player: pl.name, area: 'gear', item: SLOTNAME[idx], sub: true, text: row.note }); } }
           else if (cur && Object.keys(cur.stats || {}).length && prof) {
             const gain = value(prof, e.stats, two) - value(prof, cur.stats, two);
             const ok = cur.enchant === e.enchant || cur.special === 'kit' || PROC.test(curtext) || UTIL.test(curtext) || (idx === 16 && r.spec === 'Protection' && (SPIKES[eid] || 'sta' in cur.stats)) || (r.role === 'Tank' && Object.keys(cur.stats).every(k => TANKSTAT.has(k)));
