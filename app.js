@@ -195,8 +195,8 @@ function iconHead(name, label, opt) {
 }
 // ---------- tabs ----------
 const DRAW = {};
-const AREAS = [['cons', 'Consumables'], ['elix', 'Elixiere'], ['cd', 'Potions & CDs'], ['gear', 'Gear'], ['cc', 'Interrupts'], ['dmg', 'Schaden'], ['death', 'Tode'], ['act', 'Activity'], ['tank', 'Tanking'], ['debuff', 'Buffs & Debuffs'], ['heal', 'Heilung']];
-const AREA_GO = { cons: 'consumables', elix: 'consumables', cd: 'cooldowns', gear: 'gear', cc: 'cc', dmg: 'damage', death: 'deaths', act: 'overview', tank: 'debuffs', debuff: 'debuffs', heal: 'healers' };
+const AREAS = [['cons', 'Consumables'], ['elix', 'Elixiere'], ['cd', 'Potions & CDs'], ['gear', 'Gear'], ['cc', 'Interrupts'], ['dmg', 'Schaden'], ['target', 'Falsches Ziel'], ['death', 'Tode'], ['act', 'Activity'], ['tank', 'Tanking'], ['debuff', 'Buffs & Debuffs'], ['heal', 'Heilung']];
+const AREA_GO = { cons: 'consumables', elix: 'consumables', cd: 'cooldowns', gear: 'gear', cc: 'cc', dmg: 'damage', target: 'dd', death: 'deaths', act: 'overview', tank: 'debuffs', debuff: 'debuffs', heal: 'healers' };
 const median = (l) => { const s = [...l].sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0; };
 // remarks compared with the rest of the raid, over all boss pulls of the night
 // good sundering: 15 s with one player who can sunder, 1.5 s less for each further one, at least 9 s (rogues count once Expose Armor applies Sundered Armor)
@@ -217,6 +217,9 @@ function playFlags() {
   for (const r of nt) { const v = avd.get(r.player); if (ma > 0 && v >= ma * 1.6 && v - ma >= 15000) out.push({ player: r.player, area: 'dmg', sub: v < ma * 2.2, text: `Viel vermeidbarer Schaden: ${fmt(v)} (Median ${fmt(Math.round(ma))})` }); }
   const mt = median(nt.map(r => r.taken));
   for (const r of nt) if (mt > 0 && r.taken >= mt * 1.4) out.push({ player: r.player, area: 'dmg', sub: true, text: `Viel Schaden genommen: ${fmt(r.taken)} (Median ohne Tanks ${fmt(Math.round(mt))})` });
+  // damage aimed at a shielded boss: pulls with at least 2000 and 10 % of the player's damage in that phase
+  { const wp = S.D.pulls.filter(p => p.kind === 'boss' && p.shield), m = new Map(); for (const x of S.D.waste || []) if (wasteBad(x)) { const p = wp.find(y => y.pull === x.pull); if (!p) continue; const k = x.player + '|' + aggEnc(p), o = m.get(k) || { player: x.player, enc: aggEnc(p), n: 0, w: 0, list: [] }; o.n++; o.w += x.w; o.list.push(`#${tryNo(p)} (${p.kill ? 'Kill' : 'Wipe'}): ${fmt(x.w)} Schaden, ${Math.round(100 * x.w / (x.w + x.a))} % in der Phase`); m.set(k, o); }
+    for (const o of m.values()) out.push({ player: o.player, area: 'target', sub: o.n < 2, text: `${fmt(o.w)} Schaden auf ${o.enc.split(' ')[0]} verschwendet, während der ${SHIELD_ADD[o.enc] || 'Add'} lebte`, list: o.list, listLabel: 'Pulls' }); }
   // friendly fire caused
   const ffd = new Map(); for (const r of (S.D.ff || [])) if (r.pull === NIGHT) ffd.set(r.culprit, (ffd.get(r.culprit) || 0) + r.amount);
   const mf = median([...ffd.values()]);
@@ -279,7 +282,7 @@ function ccIcons(r) {
     return `<span class="cci">${ic ? `<img src="https://wow.zamimg.com/images/wow/icons/small/${ic}.jpg" alt="${esc(s)}">` : esc(s)}<b>${o.n}</b></span>`; }).join('') + (late ? `<span class="muted">(+${late})</span>` : '') + '</button>';
 }
 // "Meine Baustellen": the three biggest points for one player, neutral wording, for everyone
-const ME_ORDER = ['cons', 'gear', 'elix', 'cd', 'death', 'dmg', 'act', 'cc', 'debuff', 'tank', 'heal'];
+const ME_ORDER = ['cons', 'gear', 'elix', 'cd', 'death', 'dmg', 'target', 'act', 'cc', 'debuff', 'tank', 'heal'];
 // strengths for one player (whole night, boss pulls): top values in the raid, full preparation, cooldowns used
 function strengths(me) {
   const night = S.D.perf.filter(r => r.pull === NIGHT), r = night.find(x => x.player === me); if (!r) return [];
@@ -567,6 +570,14 @@ function radarLabels(spells) {
 // one card per boss pull: rotation grade (kills with Warcraft Logs data) next to the DPS graph
 const clock0 = (t) => { const a = Math.floor(Math.abs(t)); return `${t <= -1 ? '−' : ''}${Math.floor(a / 60)}:${String(a % 60).padStart(2, '0')}`; };
 const DD_MK = { cd: ['Damage CD', 'var(--bad)'], tr: ['Trinket', 'var(--info)'], pot: ['Potion', 'var(--ok)'] };
+// damage aimed at a boss that takes 99 % less while its add lives (parser: waste); the add of each boss by name
+const SHIELD_ADD = { 'Sonya Darkhallow': 'Avatar' };
+const wasteBad = (w) => w.w >= 2000 && w.w / (w.w + w.a) >= 0.1;
+function wasteText(pu, pl) {
+  if (!pu.shield) return ''; const w = (S.D.waste || []).find(x => x.pull === pu.pull && x.player === pl), add = SHIELD_ADD[aggEnc(pu)] || 'Add', boss = aggEnc(pu).split(' ')[0]; if (!w) return '';
+  const pct = Math.round(100 * w.w / (w.w + w.a || 1)), tip = [...w.ab.map(([n, v]) => `${n}: ${fmt(v)}`), ...(w.s ? [`Nebenbei, zählt nicht (AoE, laufende DoTs): ${fmt(w.s)}`] : [])].join('\n');
+  return `<p class="muted"${tip ? ` data-tip="${esc(tip)}"` : ''}><i class="shl"></i>${add} lebt ${pu.shield.map(([a, b]) => `${clock0(a)}–${clock0(b)}`).join(', ')}: ${w.w ? `<b class="${wasteBad(w) ? 'bad' : 'warn'}">${fmt(w.w)}</b> Schaden auf ${esc(boss)} verschwendet (${pct < 1 ? 'unter 1' : pct} % deines Schadens in der Phase)` : `<span class="ok">kein Schaden auf ${esc(boss)} verschwendet</span>`}</p>`;
+}
 function dpsChart(r, pl) {
   const col = clsOf(pl) || 'var(--acc)', MK = DD_MK, mmss = clock0;
   // damage cooldowns, trinkets and potions as markers in the DPS graph
@@ -583,7 +594,7 @@ function dpsChart(r, pl) {
         const href = iid ? `item=${iid}` : id ? `spell=${id}` : '', img = DD_MK_ICON[e.spell] || ic ? `https://wow.zamimg.com/images/wow/icons/small/${DD_MK_ICON[e.spell] || ic}.jpg` : '';
         return `<a ${href ? `href="https://www.wowhead.com/forever/${href}" data-wowhead="${href}&domain=forever"` : ''} target="_blank" rel="noopener" data-wh-icon-added="true" data-wh-rename-link="false" style="--hc:${MK[k][1]}" aria-label="${esc(e.spell + ' · ' + mmss(e.t))}">${img ? `<img src="${img}" alt="">` : `<span class="ph">${esc(e.spell[0])}</span>`}</a>`; }).join('')}</div><span>${mmss(t)}</span></div>`; }).join('');
     const avg = r.tl.reduce((a, v) => a + (v || 0), 0) / Math.max(1, r.tl.length) / 5, ay = H - 4 - (H - 14) * avg / mx;
-  return `<div class="dhead"><b>DPS-Verlauf</b> <span class="muted">Spitze ${fmt(Math.round(mx))}</span></div><div class="dwrap" style="padding-top:${ends.length * LH}px"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="ddsvg"><line x1="0" x2="${W}" y1="${ay}" y2="${ay}" class="davg"/><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>${mk}</div><div class="dax"><span>0:00</span><span>${mmss(pu.dur || 0)}</span></div>`;
+  return `<div class="dhead"><b>DPS-Verlauf</b> <span class="muted">Spitze ${fmt(Math.round(mx))}</span></div><div class="dwrap" style="padding-top:${ends.length * LH}px"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="ddsvg">${(pu.shield || []).map(([a, b]) => `<rect x="${a / 5 * W / n}" width="${(b - a) / 5 * W / n}" y="0" height="${H}" class="shb"/>`).join('')}<line x1="0" x2="${W}" y1="${ay}" y2="${ay}" class="davg"/><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>${mk}</div><div class="dax"><span>0:00</span><span>${mmss(pu.dur || 0)}</span></div>${wasteText(pu, pl)}`;
 }
 function bossCards(player, rows) {
   const pulls = ddPulls(), cmp = topCompare(player, pulls), host = (S.wcl && S.wcl.host) || 'https://forever.warcraftlogs.com', by = new Map(cmp.map(c => [c.pull.pull, c])), tl = new Map(rows.filter(r => r.tl && r.tl.length).map(r => [r.pull, r]));
@@ -1067,7 +1078,7 @@ const HIDE_DEBUFF = new Set(['Stormstrike', 'Faerie Fire', 'Faerie Fire (Feral)'
 const mmss = (s) => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 DRAW.debuffs = () => {
   const bp = S.D.pulls.filter(r => r.kind === 'boss'), bosses = [];
-  for (const p of bp) { let b = bosses.find(x => x.boss === p.boss); if (!b) bosses.push(b = { boss: p.boss, ids: [], dur: 0, kill: 0 }); b.ids.push(p.pull); b.dur += (p.act ?? p.dur); if (p.act != null) b.act = p.grp ? 'grp' : 'act'; if (p.kill) b.kill++; }
+  for (const p of bp) { let b = bosses.find(x => x.boss === p.boss); if (!b) bosses.push(b = { boss: p.boss, ids: [], dur: 0, kill: 0 }); b.ids.push(p.pull); b.dur += (p.act ?? p.dur); if (p.act != null) b.act = p.grp ? 'grp' : p.shield || b.act === 'shield' ? 'shield' : 'act'; if (p.kill) b.kill++; }
   // councils (several bosses, one health pool): one column per boss in the debuff table, bosses the raid ignored are greyed out
   const cols = bosses.flatMap(b => { const ps = bp.filter(p => p.boss === b.boss && p.parts); if (!ps.length) return [b];
     return [...new Set(ps.flatMap(p => p.parts.map(x => x.boss)))].map(n => { const l = ps.map(p => [p, p.parts.find(x => x.boss === n)]).filter(x => x[1]), d = l.reduce((s, [p]) => s + p.dur, 0) || 1;
@@ -1087,7 +1098,7 @@ DRAW.debuffs = () => {
       return `<tr title="${esc(r.by.map(([p, c]) => `${p}: ${c}×`).join('\n'))}"><td>${esc(r.label)}</td><td class="n muted">${mmss(r.dur)}</td><td class="n">${r.inact ? '<span class="muted">nie angreifbar</span>' : r.first != null ? fmt(r.first) : '<span class="bad">nie</span>'}</td>` +
         `<td class="n ${r.inact ? 'muted' : fc(r.five, r.lim)}">${r.inact ? '—' : r.five != null ? fmt(r.five) : 'nie'}</td><td class="n muted" data-tip="${esc('15 s bei einem Warrior, je weiterem Warrior 1,5 s weniger, mindestens 9 s')}">${fmt(r.lim)}</td><td class="n ${r.full == null ? 'muted' : r.full < 50 ? 'bad' : r.full < 80 ? 'warn' : 'ok'}">${r.full != null ? r.full + ' %' : '—'}</td>` +
         `<td>${r.main ? `<span style="color:${clsOf(r.main) || 'inherit'}">${esc(r.main)}</span> <span class="muted">${Math.round(100 * r.by[0][1] / tot)} %</span>` : ''}</td></tr>`; }).join('') + '</tbody>';
-  $('t_debuffboss').innerHTML = '<thead><tr><th>Debuff</th>' + cols.map(b => `<th class="n${b.boss === sel ? ' selc' : ''}${b.dim ? ' dim' : ''}" title="${esc((b.part ? b.part + ' (' + b.boss + '), ' + b.share + ' % des Schadens auf den Council' + (b.dim ? ', kaum angegriffen und deshalb ausgegraut' : '') : b.boss) + ': ' + b.ids.length + ' Pulls, ' + b.kill + ' Kill, Kampfzeit ' + mmss(b.dur))}">${esc(b.part || b.boss)}<br>${b.part ? `<span class="muted small">${esc(b.boss)} · ${b.share} % Schaden</span><br>` : ''}<span class="muted small">${mmss(b.dur)}${b.act === 'grp' ? ' Boss-Zeit' : b.act ? ' angreifbar' : ''} · ${b.ids.length} Pull${b.ids.length > 1 ? 's' : ''}</span></th>`).join('') + '</tr></thead><tbody>' +
+  $('t_debuffboss').innerHTML = '<thead><tr><th>Debuff</th>' + cols.map(b => `<th class="n${b.boss === sel ? ' selc' : ''}${b.dim ? ' dim' : ''}" title="${esc((b.part ? b.part + ' (' + b.boss + '), ' + b.share + ' % des Schadens auf den Council' + (b.dim ? ', kaum angegriffen und deshalb ausgegraut' : '') : b.boss) + ': ' + b.ids.length + ' Pulls, ' + b.kill + ' Kill, Kampfzeit ' + mmss(b.dur))}">${esc(b.part || b.boss)}<br>${b.part ? `<span class="muted small">${esc(b.boss)} · ${b.share} % Schaden</span><br>` : ''}<span class="muted small">${mmss(b.dur)}${b.act === 'grp' ? ' Boss-Zeit' : b.act === 'shield' ? ' ohne Avatar' : b.act ? ' angreifbar' : ''} · ${b.ids.length} Pull${b.ids.length > 1 ? 's' : ''}</span></th>`).join('') + '</tr></thead><tbody>' +
     names.map(n => `<tr><td>${dbLink(n)}</td>${cols.map(b => cell(n, b)).join('')}</tr>`).join('') + '</tbody>';
   // buffs: whole night, main buffer, per boss
   const B = S.D.buffs || [], bn = [...new Set(B.map(r => r.buff))];

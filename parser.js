@@ -109,6 +109,9 @@ function newSeg(kind, name, start) {
     npcTaken: new Map(), npcNames: new Map(), deaths: [], casts: new Map(), active: new Map(), swing: new Map(), blocked: new Map(), meleeTaken: new Map(),
     interrupts: new Map(), dispels: new Map(), cc: [], kicks: [], kickCasts: [], avHits: new Map(), tal: new Map(), auraEv: new Map(), dd: new Map(), ddT: new Map(), ddTl: new Map(), mt: new Map(), mana: new Map(), auras: new Map(), gear: new Map(), debuffs: [], recent: new Map(), recentHeal: new Map(), manaEv: [], npcHp: new Map(), diedAt: new Map(), tracked: null, pre: [], tk: new Map(), tkev: new Map(), ff: [], healAb: new Map(), chili: new Set(), actAt: new Map(), pres: new Map(), tankSw: new Map(), tsev: [], taunts: [], npcs: new Set() };
 }
+// a boss that takes 99 % less damage while an add lives (Sonya: she carries this buff exactly as long as her Avatar lives)
+const SHIELD = { 'Sonya Darkhallow': { aura: '1292836', add: 'Avatar of Vengeance' } };
+const SIDE_HIT = new Set(['Blade Flurry']); // always a second target
 const inc = (m, k, v = 1) => m.set(k, (m.get(k) || 0) + v);
 const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } return l; };
 
@@ -269,6 +272,15 @@ function analyse(text, progress, CONS) {
       const kind = ev === 'SWING_MISSED' ? 'avoid' : ev === 'SPELL_MISSED' ? 'savoid' : ev === 'SWING_DAMAGE' ? (p[37] && p[37] !== 'nil' ? 'crush' : p[35] && p[35] !== 'nil' ? 'crit' : p[33] && p[33] !== '0' && p[33] !== 'nil' ? 'block' : 'hit') : 'spell';
       const dmg = ev === 'SWING_DAMAGE' ? (+p[28]) + (+p[34] || 0) : (ev === 'SPELL_DAMAGE' || ev === 'RANGE_DAMAGE') ? (+p[31]) + (+p[37] || 0) : 0;
       listOf(cur.tkev, dst).push([t, dmg, kind]);
+    }
+    if (cur && cur.kind === 'boss' && SHIELD[cur.name]) {
+      const sh = cur.sh || (cur.sh = { iv: [], sw: [], au: new Map(), hit: [], oth: [] }), onB = dname === cur.name, w = isP(src) ? src : owner.get(src);
+      if (onB && p[9] === SHIELD[cur.name].aura) { if (ev === 'SPELL_AURA_APPLIED') sh.iv.push([t, null]); else if (ev === 'SPELL_AURA_REMOVED' && sh.iv.length) sh.iv[sh.iv.length - 1][1] = t; }
+      if (sname === cur.name && isP(dst) && (ev === 'SWING_DAMAGE' || ev === 'SWING_MISSED')) sh.sw.push([t, dst]);
+      if (onB && w && p[12] === 'DEBUFF' && /^SPELL_AURA_(APPLIED|REFRESH)/.test(ev)) listOf(sh.au, w + '|' + p[10]).push(t);
+      if (w && !isP(dst) && /_(DAMAGE|MISSED|SHIELD)$/.test(ev) && !/HEAL|LANDED/.test(ev)) { const swg = ev.startsWith('SWING'), dm = !ev.endsWith('MISSED'), ab = swg ? 'Melee' : p[10], amt = dm ? +(swg ? p[28] : p[31]) || 0 : 0;
+        if (!onB) sh.oth.push([t, w, ab, amt]);
+        else if (dm) sh.hit.push({ t, w, ab, amt, raw: +(swg ? p[29] : p[32]) || 0, phys: swg || parseInt(p[11], 16) === 1, crit: (swg ? p[35] : p[38]) === '1', dot: ev === 'SPELL_PERIODIC_DAMAGE', side: ev === 'DAMAGE_SHIELD' || /AOE\s*$/.test(p[p.length - 1]) || SIDE_HIT.has(ab) || (w !== src && /Totem/.test(sname)) }); }
     }
     if (cur && ev === 'SPELL_PERIODIC_DAMAGE' && isP(dst) && !isP(src) && hostile(sflags)) listOf(cur.tkev, dst).push([t, (+p[31]) + (+p[37] || 0), 'spell']);
     if (ev === 'SPELL_DAMAGE' || ev === 'SPELL_PERIODIC_DAMAGE' || ev === 'RANGE_DAMAGE' || ev === 'SWING_DAMAGE' || ev === 'DAMAGE_SHIELD') {
@@ -464,6 +476,22 @@ const DEBUFF_GROUP = { 'Curse of Recklessness': 'Minor Armor Reduction', 'Faerie
   'Demoralizing Shout': 'Demoralizing Shout / Roar', 'Demoralizing Roar': 'Demoralizing Shout / Roar' };
 // debuffs only a tank puts on the boss he is tanking: on multi-boss fights they count only while a tank has that boss
 const TANK_ONLY = new Set(['Thunder Clap', 'Demoralizing Shout', 'Demoralizing Roar', 'Demoralizing Shout / Roar']);
+// damage on a shielded boss while the add lived, as it would have been without the reduction (raw damage × the usual factor for armor, buffs and crits on this boss in this pull).
+// w = aimed at the boss, s = on the side (area damage, hits that also reached another target, DoTs from before the phase), a = damage on everything else in the phase.
+// Whoever tanks the boss at that moment (last or next swing within 3 s) is left out.
+function shieldWaste(s) {
+  const sh = s.sh; if (!sh || !sh.iv.length) return null; const iv = sh.iv.map(([a, b]) => [a, b ?? s.end]), inP = (t) => iv.find(([a, b]) => t >= a && t <= b), f = new Map(), out = new Map();
+  for (const h of sh.hit) if (!inP(h.t) && h.raw > 0) for (const k of [h.phys + '|' + h.crit, '*|' + h.crit]) { const x = f.get(k) || [0, 0, 0]; x[0]++; x[1] += h.amt; x[2] += h.raw; f.set(k, x); }
+  const fac = (h) => { for (const k of [h.phys + '|' + h.crit, '*|' + h.crit]) { const x = f.get(k); if (x && x[0] >= 20) return x[1] / x[2]; } return h.crit ? 2 : 1; };
+  const tanks = (t, w) => { let last = null, next = null; for (const x of sh.sw) { if (x[0] <= t) last = x; else { next = x; break; } } return (last && last[1] === w) || (next && next[0] - t <= 3 && next[1] === w); };
+  const also = new Map(); for (const [t, w, ab] of sh.oth) if (inP(t)) listOf(also, w + '|' + ab).push(t);
+  const row = (w) => { let r = out.get(w); if (!r) { r = { w: 0, s: 0, a: 0, ab: new Map() }; out.set(w, r); } return r; };
+  for (const [t, w, , amt] of sh.oth) if (inP(t)) row(w).a += amt;
+  for (const h of sh.hit) { const ph = inP(h.t); if (!ph || tanks(h.t, h.w)) continue; const r = row(h.w), v = h.raw * fac(h);
+    const old = h.dot ? !(sh.au.get(h.w + '|' + h.ab) || []).some(x => x >= ph[0] && x <= h.t) : (also.get(h.w + '|' + h.ab) || []).some(x => Math.abs(x - h.t) < 0.15);
+    if (h.side || old) r.s += v; else { r.w += v; inc(r.ab, h.ab, v); } }
+  return { iv, rows: out };
+}
 function uptimeW(debuffs, wins, ref, tankWins = null) {
   const per = new Map();
   for (const d of debuffs) { if (!wins.has(d[1])) continue; listOf(per, d[2]).push([...d.slice(0, 6), d[2]]); const g = DEBUFF_GROUP[d[2]]; if (g) listOf(per, g).push([d[0], d[1], g, d[3], d[4], d[5], d[2]]); }
@@ -558,6 +586,10 @@ function build(A) {
       dur: Math.round(dur * 10) / 10, boss: boss ? s.npcNames.get(boss) : null,
       debuffs: !boss ? {} : BOSS_ACTIVE[s.npcNames.get(boss)] ? (s.actAt.has(boss) ? uptime(s.debuffs, boss, s.actAt.get(boss), Math.min(s.end, npcLast.get(boss) ?? s.end)) : {}) : uptime(s.debuffs, boss, s.start, Math.min(s.end, npcLast.get(boss) ?? s.end)),
       actDur: boss && BOSS_ACTIVE[s.npcNames.get(boss)] ? (s.actAt.has(boss) ? Math.round((Math.min(s.end, npcLast.get(boss) ?? s.end) - s.actAt.get(boss)) * 10) / 10 : 0) : null,
+      // while the boss is shielded its debuffs do not matter: that time is left out of the uptimes
+      ...(() => { const sw = boss && s.npcNames.get(boss) === s.name ? shieldWaste(s) : null; if (!sw) return {}; const end = Math.min(s.end, npcLast.get(boss) ?? s.end), win = []; let a = s.start;
+        for (const [b, c] of sw.iv) { if (b > a) win.push([a, Math.min(b, end)]); a = Math.max(a, c); } if (a < end) win.push([a, end]);
+        return { shield: sw, debuffs: uptimeW(s.debuffs, new Map([[boss, win]]), s.start), actDur: Math.round(10 * win.reduce((x, [c, d]) => x + d - c, 0)) / 10 }; })(),
       ...(BOSS_GROUP[s.name] ? (() => { const wins = new Map(); for (const [g, ts] of s.pres) { const w = presence(ts, s.end); if (w.length) wins.set(g, w); }
         const act = [...wins.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0);
         const sum = (m) => [...m.values()].reduce((a, w) => a + w.reduce((x, [c, d]) => x + d - c, 0), 0); const tw = new Map(); for (const [g, ts] of s.tankSw) { const w = presence(ts, s.end).map(([a, b]) => [Math.max(a - 2, s.start), b]); if (w.length) tw.set(g, w); }
@@ -589,6 +621,7 @@ function rowsOut(A, pulls) {
     by: Object.entries(v.by || {}).filter(([g]) => P.has(g)).map(([g, c]) => [nm(g), c]).sort((a, b) => b[1] - a[1]) });
   for (const p of pulls) { const lo = bossLow(p); out.pulls.push({ pull: String(p.id), label: p.label + (p.kind === 'trash' ? '' : (p.kill ? ' – Kill' : ' – Wipe' + (lo != null ? ` (${String(lo).replace('.', ',')} %)` : ''))), bossHp: lo, kind: p.kind, kill: p.kill,
     start: p.start, dur: p.dur, boss: p.boss || '', deaths: p.deaths.length, zone: p.zone, act: p.actDur ?? null, grp: !!BOSS_GROUP[p.boss], tt: p.tankTime != null ? Math.round(p.tankTime) : null, npcs: p.npcs ? [...p.npcs] : [],
+    ...(p.shield ? { shield: p.shield.iv.map(([a, b]) => [Math.round(10 * (a - p.startT)) / 10, Math.round(10 * (b - p.startT)) / 10]) } : {}),
     ...(p.parts ? { parts: p.parts.map(x => ({ boss: x.boss, share: x.share, focus: x.focus, debuffs: Object.entries(x.debuffs).map(([n, v]) => dbRow(n, v)) })) } : {}) }); }
   const bossPulls = pulls.filter(p => p.kind === 'boss');
   out.pulls.unshift({ pull: NIGHT, label: 'Ganzer Abend – alle Boss-Pulls', kind: 'night', kill: null, start: pulls[0] ? pulls[0].start : '',
@@ -616,6 +649,7 @@ function rowsOut(A, pulls) {
       if (p.kind === 'boss' && A.pdbIv) { const u = []; for (const [k, iv] of A.pdbIv) { if (!k.startsWith(g + '|')) continue; let sum = 0; for (const [a, b] of iv) sum += Math.max(0, Math.min(b, p.endT) - Math.max(a, p.startT)); if (sum >= 1) u.push([k.slice(g.length + 1), Math.round(sum)]); }
         if (u.length) (out.up = out.up || []).push({ pull: pid, player: nm(g), u }); }
       if (p.kind === 'boss' && p.castsAll && p.castsAll.get(g)) { const cm = new Map(); for (const [, sp] of p.castsAll.get(g)) cm.set(sp, (cm.get(sp) || 0) + 1); out.casts.push({ pull: pid, player: nm(g), c: [...cm] }); }
+      { const w = p.shield && p.shield.rows.get(g); if (w) (out.waste = out.waste || []).push({ pull: pid, player: nm(g), w: Math.round(w.w), s: Math.round(w.s), a: Math.round(w.a), ab: [...w.ab].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, v]) => [n, Math.round(v)]) }); }
       if (p.dd && p.dd.get(g)) { const tgm = p.ddT.get(g) || new Map(), tl = p.ddTl && p.ddTl.get(g);
         out.dd.push({ pull: pid, player: nm(g), ab: [...p.dd.get(g)].map(([k, v]) => [k, ...v]), tg: [...tgm].sort((a, b) => b[1] - a[1]), ...(tl ? { tl: Array.from(tl, x => x || 0) } : {}), ...(p.mt && p.mt.get(g) ? { mt: p.mt.get(g) } : {}) }); }
       for (const [ab, l] of (p.avHits && p.avHits.get(g)) || []) out.avhits.push({ pull: pid, player: nm(g), ability: ab, hits: l });
