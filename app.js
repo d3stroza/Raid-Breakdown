@@ -525,7 +525,7 @@ function topCompare(player, pulls) {
     const cr = S.D.casts.find(x => x.pull === pl.pull && x.player === player), pr = S.D.perf.find(x => x.pull === pl.pull && x.player === player); if (!cr || !pr) continue;
     const alive = pr.alive || pl.dur || 60, min = alive / 60, mine = Object.fromEntries(cr.c.map(([n, k]) => [n, Math.round(100 * k / min) / 100]));
     const upr = ((S.D.up || []).find(x => x.pull === pl.pull && x.player === player) || { u: [] }).u, myUp = Object.fromEntries(upr.map(([n, sec]) => [n, Math.min(100, Math.round(100 * sec / alive))]));
-    for (const [n, sec] of Object.entries(f[9] || {})) if (myUp[n] == null) myUp[n] = Math.min(100, Math.round(100 * sec / alive)); // own buffs of older raids: uptime from Warcraft Logs
+    for (const [n, sec] of Object.entries(f[9] || {})) if (myUp[n] == null && sec > 0) myUp[n] = Math.min(100, Math.round(100 * sec / alive)); // own buffs of older raids: uptime from Warcraft Logs
     const sets = (S.D.talents || {})[player] || [], myb = ((sets.find(x => x.pulls.includes(pl.pull)) || sets[0]) || {}).nodes || [], myCore = coreTal(myb, mine), sig = [...myCore].sort().join(',');
     const bn = new Set(myb.map(([id]) => String(id)));
     const bench = (top.bench || []).filter(b => b.n).find(b => b.sig === sig) || (top.bench || []).filter(b => b.n).find(b => { const l = b.logs[0], ln = new Set(l.nodes.map(([id]) => String(id))); return myCore.every(id => ln.has(id)) && coreTal(l.nodes, b.cpm).every(id => bn.has(id)); });

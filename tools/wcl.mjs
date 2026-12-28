@@ -51,7 +51,7 @@ for (const file of raids) {
   if (!codes.length) { console.log(file, ': kein Report gefunden'); continue; }
   const code = codes[0], players = {};
   // buff uptimes of our kills never change: keep the ones already fetched
-  const oldBu = new Map(); try { for (const p of Object.values(JSON.parse(fs.readFileSync(path.join(ROOT, 'data/wcl', file), 'utf8')).players || {})) for (const f of p.fights) if (f[9]) oldBu.set(`${f[4]}|${f[2]}|${f[5]}|${f[8]}`, f[9]); } catch (e) { /* first time */ }
+  const oldBu = new Map(), hasBu = (b) => b && Object.values(b).some(v => v > 0); try { for (const p of Object.values(JSON.parse(fs.readFileSync(path.join(ROOT, 'data/wcl', file), 'utf8')).players || {})) for (const f of p.fights) if (hasBu(f[9])) oldBu.set(`${f[4]}|${f[2]}|${f[5]}|${f[8]}`, f[9]); } catch (e) { /* first time */ }
   for (const c0 of codes) {
   const d = await gql('query($c:String){reportData{report(code:$c){startTime fights(killType:Encounters){id name kill} rankings(compare:Parses)}}}', { c: c0 });
   const rep = d.reportData.report; const rk = (rep.rankings && rep.rankings.data) || [];
@@ -168,10 +168,14 @@ async function fillBu() {
         if (got.length) b.bu = Object.fromEntries(l.map(n => [n, Math.round(median(got.map(u => u[n] || 0)))])); }
       t.buOk = BUV; console.log('Buffs', key, t.bench.map(b => JSON.stringify(b.bu || null)).join(' / ')); } catch (e) { console.log('Buffs', key, 'Fehler:', e.message); } }
   // our own kills: seconds per buff as 10th value of the fight
-  for (const file of raids) { const f0 = path.join(ROOT, 'data/wcl', file); let w; try { w = JSON.parse(fs.readFileSync(f0, 'utf8')); } catch (e) { continue; } let ch = false; const dur = new Map();
+  for (const file of raids) { const f0 = path.join(ROOT, 'data/wcl', file); let w; try { w = JSON.parse(fs.readFileSync(f0, 'utf8')); } catch (e) { continue; } let ch = false; const dur = new Map(), acts = new Map();
     for (const [nm, p] of Object.entries(w.players || {})) for (const f of p.fights) { const l = BUFFS.get(`${f[7]}|${f[8]}`); if (!l || f[9]) continue; if (await pointsLeft() < 400) { stop = true; break; }
-      try { if (!dur.has(f[4])) { const r = await gql('query($c:String){reportData{report(code:$c){fights(killType:Encounters){id startTime endTime}}}}', { c: f[4] }); dur.set(f[4], new Map(r.reportData.report.fights.map(x => [x.id, x.endTime - x.startTime]))); }
-        const ms = dur.get(f[4]).get(f[2]); if (!ms) continue; const up = pickBu(await upBy(buVar, { code: f[4], fight: f[2], actor: f[5], name: nm, ms }, true), l);
+      try { if (!dur.has(f[4])) { const r = await gql('query($c:String){reportData{report(code:$c){fights(killType:Encounters){id startTime endTime}}}}', { c: f[4] }); dur.set(f[4], new Map(r.reportData.report.fights.map(x => [x.id, x.endTime - x.startTime])));
+          const a = await gql('query($c:String){reportData{report(code:$c){masterData{actors(type:"Player"){id name subType}}}}}', { c: f[4] }); acts.set(f[4], a.reportData.report.masterData.actors); }
+        // the id in the rankings (f[5]) is the character, not the actor of the report
+        const same = acts.get(f[4]).filter(a => String(a.name).split(/[ -]/)[0] === nm), act = same.length > 1 ? same.find(a => a.subType === f[7]) : same[0]; if (!act) { console.log('Buffs', file, nm, 'nicht im Report gefunden'); continue; }
+        const ms = dur.get(f[4]).get(f[2]); if (!ms) continue; const up = pickBu(await upBy(buVar, { code: f[4], fight: f[2], actor: act.id, name: nm, ms }, true), l);
+        if (!Object.values(up).some(u => u > 0)) { console.log('Buffs', file, nm, f[0], ': keine Uptime'); continue; } // no value is better than a wrong 0
         f[9] = Object.fromEntries(Object.entries(up).map(([n, u]) => [n, Math.round(u * ms / 1e5)])); ch = true; } catch (e) { console.log('Buffs', file, nm, f[0], 'Fehler:', e.message); } }
     if (ch) { fs.writeFileSync(f0, JSON.stringify(w)); console.log('Buffs', file, 'eigene Kills ergänzt'); } }
 }
