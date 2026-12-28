@@ -1,61 +1,12 @@
 {
- "zeit": "2026-12-28T21:40:20.927Z",
- "uptimeAbfrage": "Tabelle, Gegner, Filter Name",
- "buffAbfrage": "Buff-Tabelle, Quelle",
+ "zeit": "2026-12-28T21:45:02.904Z",
+ "uptimeAbfrage": null,
+ "buffAbfrage": null,
  "mitBuffs": 36,
  "limitErreicht": true,
- "kombinationen": 414,
+ "kombinationen": 397,
  "geholt": 391,
  "mitUptime": 391,
- "tests": [
-  {
-   "variante": "Tabelle, Gegner, Filter Name",
-   "log": "DThJj9bAYMCPz8p4#1",
-   "ok": true,
-   "debuffs": [
-    [
-     "Wrack",
-     25
-    ],
-    [
-     "Shadow Vulnerability",
-     10
-    ],
-    [
-     "Stun",
-     2
-    ],
-    [
-     "Corruption",
-     63
-    ],
-    [
-     "Siphon Life",
-     51
-    ],
-    [
-     "Curse of Recklessness",
-     97
-    ],
-    [
-     "Subjugate Demon",
-     65
-    ],
-    [
-     "Bane of Agony",
-     90
-    ]
-   ]
-  }
- ],
- "buffTests": [
-  {
-   "variante": "Buff-Tabelle, Quelle",
-   "log": "9mqPahynKVZkQDvL#2",
-   "ok": true,
-   "buffs": {
-    "Slice and Dice": 93
-   }
-  }
- ]
+ "tests": [],
+ "buffTests": []
 }
