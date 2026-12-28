@@ -64,8 +64,7 @@ async function load(file) {
     else if (d.type === 'needTrinkets') {
       status('Lade Trinket-Daten von Wowhead …', 1);
       const tips = await pool(d.itemIds, 8, (id) => wh('item', id));
-      const spellIds = [], pairs = []; tips.forEach((t, i) => { for (const m2 of String(t.tooltip || '').matchAll(/Use: <!--useEffect:[^>]*--><a href="\/forever\/spell=(\d+)/g)) { spellIds.push(+m2[1]); pairs.push([d.itemIds[i], +m2[1]]); } });
-      w.postMessage({ type: 'trinkets', spellIds, pairs });
+      w.postMessage({ type: 'trinkets', items: d.itemIds.map((id, i) => [id, tips[i].tooltip || '']) });
     } else if (d.type === 'done') { w.terminate(); S.D = d.out; S.D.meta = { file: file.name, built: new Date().toISOString() }; S.own = true; S.nav++; $('raidlist').classList.remove('busy'); $('submitbtn').hidden = false; $('progress').hidden = true; start(); }
   };
   w.postMessage({ type: 'file', file, cons: { ...S.data.cons, castTimes: S.data.cast, avoid: avList(), talents: S.data.talents } });

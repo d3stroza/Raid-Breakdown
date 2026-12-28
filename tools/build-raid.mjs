@@ -8,7 +8,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const { analyse, build, rowsOut, rowsOutAll } = require(path.join(ROOT, 'parser.js'));
+const { analyse, build, rowsOut, rowsOutAll, trinketUses } = require(path.join(ROOT, 'parser.js'));
 
 const LOG = process.argv[2];
 if (!LOG) { console.error('usage: build-raid.mjs <log> [out]'); process.exit(1); }
@@ -27,10 +27,10 @@ for (const id of ids) {
   const f = path.join(CACHE, id + '.json');
   if (!fs.existsSync(f)) { try { const r = await fetch(`https://nether.wowhead.com/forever/tooltip/item/${id}`); fs.writeFileSync(f, await r.text()); } catch (e) { continue; } }
   let t = ''; try { t = JSON.parse(fs.readFileSync(f, 'utf8')).tooltip || ''; } catch (e) {}
-  for (const m of t.matchAll(/Use: <!--useEffect:[^>]*--><a href="\/forever\/spell=(\d+)/g)) { pairs.push([id, +m[1]]); spellIds.push(+m[1]); }
+  for (const [sid, cd] of trinketUses(t)) { pairs.push([id, sid, cd]); spellIds.push(sid); }
 }
 A.trinkets = new Set(spellIds.map(id => A.names.get(String(id))).filter(Boolean));
-A.trinketItem = new Map(); for (const [iid, sid] of pairs) { const n = A.names.get(String(sid)); if (!n) continue; let x = A.trinketItem.get(n); if (!x) { x = new Set(); A.trinketItem.set(n, x); } x.add(String(iid)); }
+A.trinketCd = new Map(); A.trinketItem = new Map(); for (const [iid, sid, cd] of pairs) { const n = A.names.get(String(sid)); if (!n) continue; if (cd) A.trinketCd.set(n, cd); let x = A.trinketItem.get(n); if (!x) { x = new Set(); A.trinketItem.set(n, x); } x.add(String(iid)); }
 
 const out = rowsOutAll(A, build(A));
 const gear = {}; for (const s of A.segs) if (s.kind === 'boss') for (const [g, gl] of s.gear) gear[g] = gl; for (const [g, gl] of A.lastGear) if (!gear[g]) gear[g] = gl;

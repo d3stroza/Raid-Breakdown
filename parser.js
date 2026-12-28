@@ -70,6 +70,24 @@ const THROUGHPUT = new Set(['Death Wish','Recklessness','Blood Fury','Berserking
   'Cold Blood','Adrenaline Rush','Blade Flurry','Rapid Fire','Bestial Wrath','Divine Favor','Power Infusion','Inner Focus','Elemental Mastery',
   'Lightning Mastery','Rage of the Farseer','Icy Veins']);
 const TRASH_GAP = 15, PRE = 30;
+// on-use trinkets from the item tooltip: [spell id, cooldown in seconds] per "Use:" effect
+function trinketUses(tooltip) {
+  const t = String(tooltip || ''), out = [];
+  for (const m of t.matchAll(/Use: <!--useEffect:[^>]*--><a href="\/forever\/spell=(\d+)/g)) {
+    const c = t.slice(m.index + 5).split('Use: ')[0].match(/\(([^()]*) Cooldown\)/), s = c ? c[1] : ''; let cd = 0;
+    for (const x of s.matchAll(/(\d+)\s*(Hour|Hr|Min|Sec)/gi)) cd += +x[1] * { h: 3600, m: 60, s: 1 }[x[2][0].toLowerCase()];
+    out.push([+m[1], cd]); }
+  return out;
+}
+// one use can log a cast per target hit or tick (Cloud of Chained Essence): within a minute only the first one counts
+function oneUse(cds, trinkets, trinketCd) {
+  const last = new Map(), drop = new Set();
+  for (const x of cds.slice().sort((a, b) => a[0] - b[0])) { if (!trinkets.has(x[1])) continue; const l = last.get(x[1]), gap = Math.min(60, (trinketCd && trinketCd.get(x[1])) || 60);
+    if (l != null && x[0] - l < gap) drop.add(x); else last.set(x[1], x[0]); }
+  return drop.size ? cds.filter(x => !drop.has(x)) : cds;
+}
+// possible trinket uses: the end of a boss fight resets the cooldown (all our logs show it), so every boss pull starts with the trinket ready
+const trinketPossible = (durs, cd) => durs.reduce((n, d) => n + Math.floor(d / cd) + 1, 0);
 const JUJU_BUFFS = { 16323: 'Juju Power', 16329: 'Juju Might', 16322: 'Juju Flurry', 16326: 'Juju Ember', 16325: 'Juju Chill', 16327: 'Juju Guile', 16321: 'Juju Escape' };
 // friendly fire: damage a player with this debuff causes to others (debuff -> damage spells), and direct player-to-player boss mechanics
 const FF_CARRY = { "Heaven's Wrath": ["Heaven's Wrath"], 'Arcane Bloom': ['Arcane Bloom'], 'Out With a Bang': ['Out With a Bang'] };
@@ -569,9 +587,10 @@ function build(A) {
       if (gear && gear.length > 15) { const e = gear[15][2].split(','); if (e.length > 1 && e[1] && e[1] !== '0') wb = TEMP_ENCH[e[1]] || 'Weapon buff #' + e[1]; }
       const casts = s.casts.get(g) || [];
       const pots = casts.filter(([, sp]) => POTION_RE.test(sp)), engi = casts.filter(([, sp]) => ENGI_RE.test(sp));
-      const cds = casts.filter(([, sp]) => BIG_CDS.has(sp) || A.trinkets.has(sp) || RACIALS.has(sp));
+      let cds = casts.filter(([, sp]) => BIG_CDS.has(sp) || A.trinkets.has(sp) || RACIALS.has(sp));
       for (const [pg, tt, sp] of s.pre || []) { if (pg !== g) continue;
         if (POTION_RE.test(sp)) pots.unshift([tt, sp]); else if (ENGI_RE.test(sp)) engi.unshift([tt, sp]); else if (BIG_CDS.has(sp) || A.trinkets.has(sp) || RACIALS.has(sp)) cds.unshift([tt, sp]); }
+      cds = oneUse(cds, A.trinkets, A.trinketCd);
       const ab = s.takenAb.get(g) || new Map();
       const abTop = [...ab].sort((a, b) => b[1] - a[1]).slice(0, 25);
       rows.set(g, { dmg: s.dmg.get(g) || 0, heal: s.heal.get(g) || 0, taken: s.taken.get(g) || 0,
@@ -867,22 +886,19 @@ function rowsOut(A, pulls) {
   const windows = bossPulls.map(p => [p.startT, p.endT]); const raidStart = windows.length ? Math.min(...windows.map(w => w[0])) : 0;
   const possible = (cd) => { let n = 0, ready = raidStart; for (const [s0, e0] of windows) while (ready <= e0) { const use = Math.max(ready, s0); n++; ready = use + cd; } return n; };
   const pullStart = new Map(pulls.map(p => [String(p.id), p.startT]));
-  const tl = new Map();
-  for (const e of out.events) if (e.kind === 'Trinket') listOf(tl, e.player + '|' + e.spell).push(pullStart.get(e.pull) + e.t);
-  const cd = { ...CD_SECS }, thr = new Set(THROUGHPUT);
-  for (const [k, l] of tl) { l.sort((a, b) => a - b); const sp = k.split('|')[1]; for (let i = 1; i < l.length; i++) { const g = l[i] - l[i - 1]; if (g >= 60) cd[sp] = Math.min(cd[sp] ?? 1e9, Math.floor(g / 30) * 30 || 60); } if (cd[sp]) thr.add(sp); }
+  const cd = { ...CD_SECS }, thr = new Set(THROUGHPUT), tcd = A.trinketCd || new Map();
+  for (const [sp, s] of tcd) if (s) thr.add(sp);
   const used = new Map(), potPulls = new Map(), runeUse = new Map();
   for (const e of out.events) { if (!bossIds.has(e.pull)) continue;
     if (['Cooldown', 'Racial', 'Trinket'].includes(e.kind)) inc(used, e.player + '|' + e.spell);
     if (e.kind === 'Potion') { let s = potPulls.get(e.player); if (!s) { s = new Set(); potPulls.set(e.player, s); } s.add(e.pull); }
     if (e.spell === 'Demonic Rune' || e.spell === 'Dark Rune') inc(runeUse, e.player); }
   const gOf = new Map([...P].map(([g, v]) => [v.name, g]));
-  const possibleFor = (pl, sp) => { const items = A.trinketItem && A.trinketItem.get(sp); if (!items) return possible(cd[sp]); const g = gOf.get(pl);
-    const ws = bossPulls.filter(p => { const gl = p.gear.get(g); if (!gl) return true; return [gl[12], gl[13]].some(x => x && items.has(x[0])); }).map(p => [p.startT, p.endT]);
-    let n = 0, ready = -1e18; for (const [s0, e0] of ws) while (ready <= e0) { const use = Math.max(ready, s0); n++; ready = use + cd[sp]; } return n; };
+  const possibleFor = (pl, sp) => { if (!tcd.get(sp)) return possible(cd[sp]); const items = A.trinketItem.get(sp), g = gOf.get(pl);
+    return trinketPossible(bossPulls.filter(p => { const gl = p.gear.get(g); if (!gl) return true; return [gl[12], gl[13]].some(x => x && items.has(x[0])); }).map(p => p.endT - p.startT), tcd.get(sp)); };
   for (const [k, n] of [...used].sort()) { const [pl, sp] = k.split('|'); if (!thr.has(sp) || sp === 'Reincarnation') continue; const ps = possibleFor(pl, sp);
     if (ps) (out.cdUse = out.cdUse || []).push({ player: pl, spell: sp, n, possible: ps });
-    if (ps && n / ps < 0.6) out.flags.push({ player: pl, area: 'cd', item: sp, text: `${sp}: ${n} von möglichen ${ps} Nutzungen auf Boss-Pulls` }); }
+    if (ps && n / ps < 0.6 && sp !== 'Luffa') out.flags.push({ player: pl, area: 'cd', item: sp, text: `${sp}: ${n} von möglichen ${ps} Nutzungen auf Boss-Pulls` }); }
   const nboss = bossPulls.length;
   for (const r of out.perf) if (r.pull === NIGHT) {
     // at least one potion per boss pull; a potion buff already up at the pull (pre-pull, e.g. Potion of Demon Slaying) counts too
@@ -975,7 +991,7 @@ async function logParts(file) {
       bosses: new Set(enc.map(e => e.id)).size, kills: enc.filter(e => e.kill).length, wipes: enc.filter(e => !e.kill).length, bytes: cut.reduce((s, c) => s + c[1] - c[0], 0), cut }; })
     .filter(p => p.bosses || p.bytes > 1e6) };
 }
-if (typeof module !== 'undefined') module.exports = { analyse, build, rowsOut, rowsOutAll, logParts };
+if (typeof module !== 'undefined') module.exports = { analyse, build, rowsOut, rowsOutAll, logParts, trinketUses };
 if (typeof self !== 'undefined') self.onmessage = async (msg) => {
   try {
     const d = msg.data;
@@ -991,8 +1007,9 @@ if (typeof self !== 'undefined') self.onmessage = async (msg) => {
       const itemIds = [...new Set(A.segs.filter(x => x.kind === 'boss').flatMap(x => [...x.gear.values()]).concat(Object.values(gear)).flatMap(gl => gl.filter((x, i) => i === 12 || i === 13).map(x => x[0])).filter(x => x !== '0'))];
       self.postMessage({ type: 'needTrinkets', itemIds });
     } else if (d.type === 'trinkets') {
+      if (d.items) { d.pairs = d.items.flatMap(([iid, tip]) => trinketUses(tip).map(x => [iid, ...x])); d.spellIds = d.pairs.map(x => x[1]); }
       A.trinkets = new Set([...(d.names || []), ...(d.spellIds || []).map(id => A.names.get(String(id))).filter(Boolean)]);
-      A.trinketItem = new Map(); for (const [iid, sid] of d.pairs || []) { const n = A.names.get(String(sid)); if (!n) continue; let x = A.trinketItem.get(n); if (!x) { x = new Set(); A.trinketItem.set(n, x); } x.add(String(iid)); }
+      A.trinketCd = new Map(); A.trinketItem = new Map(); for (const [iid, sid, cd] of d.pairs || []) { const n = A.names.get(String(sid)); if (!n) continue; if (cd) A.trinketCd.set(n, cd); let x = A.trinketItem.get(n); if (!x) { x = new Set(); A.trinketItem.set(n, x); } x.add(String(iid)); }
       self.postMessage({ type: 'status', text: 'Baue Tabellen …', p: 1 });
       const pulls = build(A);
       const out = rowsOutAll(A, pulls);
