@@ -56,5 +56,10 @@
  "Melee (Darlissa)": "nontank",
  "Melee (Well of Sorrow)": "nontank",
  "Detonate": "all",
- "Melee (Wild Spirit)": "all"
+ "Melee (Wild Spirit)": "all",
+ "Flame Breath": "nontank",
+ "Melee (Onyxia)": "nontank",
+ "Wing Buffet": "nontank",
+ "Blast Nova": "all",
+ "Tail Sweep": "all"
 }
