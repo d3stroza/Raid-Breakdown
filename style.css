@@ -280,3 +280,16 @@ td.talc{white-space:nowrap}.talbtn{background:none;border:1px solid var(--line);
 .rdl{position:absolute;transform:translate(-50%,-50%);text-align:center;font-size:11px;line-height:1.25;white-space:nowrap;cursor:help}.rdl img{width:24px;height:24px;border-radius:4px;box-shadow:0 0 0 1px #000;display:block;margin:0 auto 1px}.rdl small{color:var(--muted);font-size:10px}
 .rdleg{display:flex;justify-content:center;gap:14px;font-size:11px;color:var(--muted);margin:-4px 0 6px}.rdleg i{display:inline-block;width:16px;height:0;margin-right:5px;vertical-align:middle}.rdleg i.b{border-top:2px dashed #e0b84a}.rdleg i.m{border-top:2px solid #d2aa6e}
 .gchip{border:1px solid var(--gc);color:var(--gc);background:#0006;border-radius:12px;padding:0 8px;font-weight:700;font-size:13px;cursor:pointer;margin-left:6px}.gchip small{color:var(--muted);font-weight:400}
+/* phone: compact head, tabs in one row to swipe, long explanations cut to two lines */
+.more{display:none}
+@media (max-width:700px){
+  .rb{padding:12px 14px;gap:12px}
+  header{align-items:center}h1{font-size:19px}h1 .muted{display:none}.hdr-r{flex-wrap:nowrap}
+  #app .lead{font-size:12.5px}
+  .tabs,#pullseg{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .tabs::-webkit-scrollbar,#pullseg::-webkit-scrollbar{display:none}
+  .tab,.segb{flex:none;white-space:nowrap}.tab{padding:11px 12px}
+  #pullseg{padding:3px}
+  .note.long:not(.open){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+  .more{display:block;align-self:flex-start;font:inherit;font-size:12.5px;background:none;border:0;color:var(--acc);padding:4px 0;cursor:pointer}
+}

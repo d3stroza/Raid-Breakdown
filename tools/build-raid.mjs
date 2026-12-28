@@ -1,6 +1,8 @@
 // Builds one raid file from a combat log (used by the "Raid einreichen" GitHub Action and locally).
 // node tools/build-raid.mjs <combatlog.txt> [output name]
 // Without an output name the file is named raid-YYYY-MM-DD-<Zone>.json from the log's first line and its bosses.
+// If that raid is already there from another log it is kept (exit code 3); REPLACE=1 overwrites it. Another group on the same day gets -2, -3 ...
+// LOGNAME = original file name of the log, if <combatlog.txt> is a temporary copy.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -34,7 +36,7 @@ const out = rowsOutAll(A, build(A));
 const gear = {}; for (const s of A.segs) if (s.kind === 'boss') for (const [g, gl] of s.gear) gear[g] = gl; for (const [g, gl] of A.lastGear) if (!gear[g]) gear[g] = gl;
 out.gearRaw = gear; out.playersRaw = Object.fromEntries([...A.players].map(([g, v]) => [g, { name: v.name, cls: v.cls }]));
 const nid = Object.fromEntries(A.nameId); for (const [id, n] of A.names) if (!(n in nid) && /^\d+$/.test(id)) nid[n] = id; out.nameId = nid;
-out.meta = { file: path.basename(LOG).replace(/\.gz$/, ''), built: new Date().toISOString() };
+out.meta = { file: path.basename(process.env.LOGNAME || LOG).replace(/\.gz$/, ''), built: new Date().toISOString() };
 if (!out.pulls.some(p => p.kind === 'boss')) { console.error('Kein Boss-Pull im Log gefunden.'); process.exit(2); }
 
 // name: date of the first boss pull's log line, zone from the bosses
@@ -46,7 +48,22 @@ const bosses = new Set(out.pulls.filter(p => p.kind === 'boss').map(p => p.label
 let zone = 'Raid', best = 0; for (const [z, l] of Object.entries(ZONES)) { const n = l.filter(b => bosses.has(b)).length; if (n > best) { best = n; zone = z; } }
 const enc = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}) [^\n]*ENCOUNTER_START/m) || text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/m);
 const date = enc ? `${enc[3]}-${enc[1].padStart(2, '0')}-${enc[2].padStart(2, '0')}` : new Date().toISOString().slice(0, 10);
-const name = process.argv[3] || `raid-${date}-${zone}.json`;
+// same raid = the logs overlap in time and at least half of the smaller group is the same
+const span = (o) => { const l = o.pulls.filter(p => p.kind === 'boss').map(p => { const [h, m, s] = p.start.split(':').map(Number); return [h * 3600 + m * 60 + s, p.dur]; });
+  const t0 = l[0][0]; const at = l.map(([t, d]) => [t < t0 ? t + 86400 : t, d]); return [t0, Math.max(...at.map(([t, d]) => t + d))]; }; // past midnight counts on
+const crew = (o) => new Set(o.perf.filter(r => r.pull === 'night').map(r => r.player));
+const sameRaid = (a, b) => { const [a0, a1] = span(a), [b0, b1] = span(b), A2 = crew(a), B2 = crew(b); return a0 <= b1 && b0 <= a1 && [...A2].filter(x => B2.has(x)).length >= Math.min(A2.size, B2.size) / 2; };
+function freeName() {
+  for (let i = 1; ; i++) {
+    const n = `raid-${date}-${zone}${i > 1 ? '-' + i : ''}.json`, f = path.join(ROOT, 'raids', n); if (!fs.existsSync(f)) return n;
+    const old = JSON.parse(fs.readFileSync(f, 'utf8')); if (!sameRaid(old, out)) continue;
+    const oldLog = (old.meta || {}).file || '';
+    const stamp = (x) => (x.match(/\d{6}_\d{6}/) || [])[0]; // downloads get renamed ("….1.txt"), the time stamp in the name stays
+    if (process.env.REPLACE === '1' || (stamp(oldLog) && stamp(oldLog) === stamp(out.meta.file))) return n; // the same log again is an update
+    console.error(`Dieser Raid ist schon online (${n}, aus ${oldLog || 'einem anderen Log'}) und wurde nicht überschrieben. Soll dieser Log ihn ersetzen, kann ein Offi das Label "ersetzen" setzen.`); process.exit(3);
+  }
+}
+const name = process.argv[3] || freeName();
 fs.writeFileSync(path.join(ROOT, 'raids', name), JSON.stringify(out));
 const idxF = path.join(ROOT, 'raids/index.json'), idx = JSON.parse(fs.readFileSync(idxF, 'utf8'));
 if (!idx.includes(name)) { idx.push(name); idx.sort(); fs.writeFileSync(idxF, JSON.stringify(idx)); }

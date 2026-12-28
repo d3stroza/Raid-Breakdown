@@ -16,3 +16,4 @@ jobs:
         run: |
           gh label create raid-einreichung --color 1d76db --description "Eingereichter Raid-Log" --force
           gh label create freigeben --color 0e8a16 --description "Offi: Raid freigeben und online stellen" --force
+          gh label create ersetzen --color d93f0b --description "Offi: Raid freigeben und einen vorhandenen vom selben Abend ersetzen" --force

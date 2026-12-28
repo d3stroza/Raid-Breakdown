@@ -5,10 +5,12 @@ const CLS = { WARRIOR: '#C69B6D', PALADIN: '#F48CBA', HUNTER: '#AAD372', ROGUE: 
 const PRETTY_BACK = { 'Mana Potion': 'Restore Mana', 'Thistle Tea': 'Restore Energy', 'Limited Invulnerability Potion': 'Invulnerability',
   'Greater Stoneshield Potion': 'Greater Stoneshield', 'Mighty Rage Potion': 'Mighty Rage', 'Great Rage Potion': 'Great Rage' };
 const NIGHT = 'night', KILLS = 'kills', WIPES = 'wipes', TRASH = 'trash';
-const S = { D: null, pull: NIGHT, sort: {}, cdp: null, cds: null, ccp: null, dp: '', open: new Set(), gp: null, gear: null, data: {} };
+const S = { D: null, pull: NIGHT, sort: {}, cdp: null, cds: null, ccp: null, dp: '', open: new Set(), gp: null, gear: null, data: {}, nav: 0 };
 const fmt = (n) => (n == null || n === '') ? '' : Number(n).toLocaleString('de-DE');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fetchJson = (u) => fetch(u).then(r => r.json());
+// always asks the server whether the file changed, but only downloads it again if it did
+const freshJson = (u) => fetch(u, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(u + ': ' + r.status); return r.json(); });
 
 // ---------- loading ----------
 async function loadData() {
@@ -37,7 +39,7 @@ function run(file) {
       const tips = await pool(d.itemIds, 8, (id) => wh('item', id));
       const spellIds = [], pairs = []; tips.forEach((t, i) => { for (const m2 of String(t.tooltip || '').matchAll(/Use: <!--useEffect:[^>]*--><a href="\/forever\/spell=(\d+)/g)) { spellIds.push(+m2[1]); pairs.push([d.itemIds[i], +m2[1]]); } });
       w.postMessage({ type: 'trinkets', spellIds, pairs });
-    } else if (d.type === 'done') { w.terminate(); S.D = d.out; S.D.meta = { file: file.name, built: new Date().toISOString() }; S.own = true; $('submitbtn').hidden = false; $('progress').hidden = true; start(); }
+    } else if (d.type === 'done') { w.terminate(); S.D = d.out; S.D.meta = { file: file.name, built: new Date().toISOString() }; S.own = true; S.nav++; $('raidlist').classList.remove('busy'); $('submitbtn').hidden = false; $('progress').hidden = true; start(); }
   };
   w.postMessage({ type: 'file', file, cons: { ...S.data.cons, castTimes: S.data.cast, avoid: avList(), talents: S.data.talents } });
 }
@@ -60,14 +62,21 @@ async function listRaids() {
   } catch (e) { $('raidlist').innerHTML = '<li class="muted">Die Raid-Liste konnte gerade nicht geladen werden.</li>'; }
 }
 async function openRaid(name, st) {
-  $('submitbtn').hidden = true; S.file = null;
-  $('raidlist').classList.add('busy');
-  S.wcl = null; try { S.wcl = await fetchJson('data/wcl/' + encodeURIComponent(name) + '?x=' + Date.now()); } catch (e) {}
-  if (!S.top) try { S.top = await fetchJson('data/wcl-top.json?x=' + Date.now()); } catch (e) { S.top = {}; }
-  if (!S.main) try { S.main = await fetchJson('data/mainspells.json?x=' + Date.now()); } catch (e) { S.main = {}; }
-  try { S.D = await fetchJson('raids/' + encodeURIComponent(name)); S.own = false; S.raid = name; start(st); }
-  catch (e) { $('err').textContent = 'Der Raid konnte nicht geladen werden.'; $('err').hidden = false; }
-  $('raidlist').classList.remove('busy');
+  if (!st) S.fromUrl = false;
+  const nav = ++S.nav; // going somewhere else while this loads cancels it
+  $('err').hidden = true; $('raidlist').classList.add('busy');
+  try {
+    const [D, wcl, main] = await Promise.all([freshJson('raids/' + encodeURIComponent(name)), freshJson('data/wcl/' + encodeURIComponent(name)).catch(() => null),
+      S.main || freshJson('data/mainspells.json').catch(() => ({})), S.ready]);
+    if (nav !== S.nav) return;
+    $('submitbtn').hidden = true; S.file = null;
+    S.D = D; S.wcl = wcl; S.main = main; S.own = false; S.raid = name; start(st);
+  } catch (e) { if (nav !== S.nav) return; console.error(e); showStart(); $('err').textContent = 'Der Raid konnte nicht geladen werden.'; $('err').hidden = false; }
+  finally { if (nav === S.nav) $('raidlist').classList.remove('busy'); }
+}
+// the top logs are big and only needed for the grade of a single player, so they load on first use
+function loadTop() {
+  if (!S.topP) S.topP = freshJson('data/wcl-top.json').catch(() => ({})).then(t => { S.top = t; if (S.D && !$('app').hidden) draw(); });
 }
 function saveRaid() {
   const bp = S.D.pulls.filter(r => r.kind === 'boss'); const zone = [...new Set(bp.map(r => r.zone).filter(Boolean))][0] || 'Raid';
@@ -446,7 +455,8 @@ const GRADES = [[95, 'S', '#ff8000'], [85, 'A', '#a335ee'], [75, 'B', '#4f8cff']
 const gradeOf = (v) => GRADES.find(([m]) => v >= m);
 const mainSpells = (cls, spec) => { const M = S.main || {}, k = `${cls}|${spec}`; return (M.manual || {})[k] || (M.auto || {})[k] || []; };
 function topCompare(player, pulls) {
-  const w = S.wcl && S.wcl.players && S.wcl.players[player]; if (!w || !S.top || !S.D.casts) return [];
+  const w = S.wcl && S.wcl.players && S.wcl.players[player]; if (!w || !S.D.casts) return [];
+  if (!S.top) { loadTop(); return []; }
   const T = (S.data.talents || {}).n || {}, actNode = new Map(Object.entries(T).filter(([, v]) => v[7]).map(([id, v]) => [v[6], id])), out = [];
   for (const pl of S.D.pulls.filter(p => p.kind === 'boss' && p.kill && pulls.has(p.pull))) {
     const f = w.fights.find(x => x[0] === pl.boss), top = f && S.top[`${f[6]}|${f[7]}|${f[8]}|${f[3]}`]; if (!top || top.v !== 4) continue;
@@ -486,7 +496,7 @@ function radarLabels(spells) {
     return `<div class="rdl" style="left:${(100 * lx / W).toFixed(1)}%;top:${(100 * ly / H).toFixed(1)}%"${id ? ` data-wowhead="spell=${id}&domain=forever"` : ''}>${ic ? `<img src="https://wow.zamimg.com/images/wow/icons/medium/${ic}.jpg" alt="">` : ''}<div><b style="color:${c}">${Math.round(100 * x.r)} %</b> <span class="muted">${val}</span></div><small>${esc(x.n)}</small></div>`; }).join('');
 }
 function topCompareHtml(player, pulls) {
-  const cmp = topCompare(player, pulls); if (!cmp.length) return '<p class="muted small">Keine Note möglich: Es gibt sie nur für Boss-Kills, die bei Warcraft Logs hochgeladen sind, und erst nach dem nächsten Abgleich.</p>';
+  const cmp = topCompare(player, pulls); if (!cmp.length && S.topP && !S.top) return '<p class="muted small">Lade Top-Logs …</p>'; if (!cmp.length) return '<p class="muted small">Keine Note möglich: Es gibt sie nur für Boss-Kills, die bei Warcraft Logs hochgeladen sind, und erst nach dem nächsten Abgleich.</p>';
   const host = (S.wcl && S.wcl.host) || 'https://forever.warcraftlogs.com', mmss = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`;
   const sc = cmp.filter(c => c.score != null), avg = sc.length ? Math.round(sc.reduce((a, c) => a + c.score, 0) / sc.length) : null;
   const head = avg != null ? (() => { const [, L, col] = gradeOf(avg); return `<div class="rdavg"><span class="grade" style="--gc:${col}"><b>${L}</b></span><div><b>Ø ${avg}/100</b> über ${sc.length} Boss-Kill${sc.length > 1 ? 's' : ''}</div></div>`; })() : '';
@@ -1427,11 +1437,12 @@ DRAW.gear = async () => {
 let tab = 'overview';
 async function draw() {
   for (const b of document.querySelectorAll('.tab')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+  { const nav = document.querySelector('.tabs'), b = nav.querySelector('[aria-selected=true]'); if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft = b.offsetLeft - nav.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2; } // phone: one row that scrolls
   for (const s of document.querySelectorAll('main section')) s.hidden = s.id !== tab;
   const p = S.D.pulls.find(r => r.pull === S.pull);
   if (p) { const m = Math.floor(p.dur / 60), s = Math.round(p.dur % 60); $('pullinfo').textContent = (p.kind === 'night' ? 'Boss-Kampfzeit ' : 'Dauer ') + m + ':' + String(s).padStart(2, '0') + ' min · ' + p.deaths + ' Tode' + (p.boss ? ' · Haupt-Gegner: ' + p.boss : ''); }
   await DRAW[tab]();
-  if (!S.own && S.raid) { const q = new URLSearchParams({ raid: S.raid, tab }); if (S.pull !== (S.D.pulls.some(r => r.pull === KILLS) ? KILLS : NIGHT)) q.set('pull', S.pull); if (S.hl) q.set('p', S.hl); history.replaceState(null, '', '#' + q); }
+  if (!$('app').hidden) syncUrl();
   markSorted(); refreshTips(); hideMarks();
   if (S.flash) { S.flash = false; const r = document.querySelector('main section:not([hidden]) tr.hl'); if (r) { r.scrollIntoView({ block: 'center', behavior: 'smooth' }); for (const x of document.querySelectorAll('main section:not([hidden]) tr.hl')) { x.classList.add('flash'); setTimeout(() => x.classList.remove('flash'), 1600); } } }
 }
@@ -1445,6 +1456,7 @@ function start(st) {
   S.D.nameId = S.D.nameId || {}; for (const [n, id] of [['Demoralizing Shout', '11556'], ['Demoralizing Roar', '9898'], ['Faerie Fire', '9907'], ['Curse of Recklessness', '11717'], ['Holy Binding', '1328570']]) if (!S.D.nameId[n]) S.D.nameId[n] = id;
   S.D.nameId.Bloom = '1328622'; // the heal itself; raids saved earlier have no id for it, or the talent's
   $('start').hidden = true; $('app').hidden = false; $('savebar').hidden = !S.own; tab = 'overview'; S.pull = S.D.pulls.some(r => r.pull === KILLS) ? KILLS : NIGHT; S.me = ''; S.gear = null; S.elixFl = null; S.playFl = null; S.wb = null; S.wpull = null; S.wopen = new Set(); S.wall = false; S.wkill = null;
+  $('offi').hidden = true;
   if (st) { if (st.tab && DRAW[st.tab]) tab = st.tab; if (st.pull && S.D.pulls.some(r => r.pull === st.pull)) S.pull = st.pull; if (st.p) { S.hl = st.p; S.flash = true; if (tab === 'gear') S.gp = st.p; if (tab === 'healers') S.hp = st.p; if (tab === 'deaths') S.dp = st.p; } }
   { const w = S.D.pulls.some(p => p.kind === 'boss' && !p.kill); document.querySelector('.tab[data-tab=wipes]').hidden = !w; if (!w && tab === 'wipes') tab = 'overview'; } // no wipes that night: no wipe tab
   $('pullsel').value = S.pull; pullCls(); $('sharebtn').hidden = S.own; S.gearP = buildGear(); draw();
@@ -1487,9 +1499,32 @@ $('saveraid').onclick = saveRaid;
 // feedback: opens a prefilled GitHub issue with what the person is looking at
 $('fb').onclick = (e) => { const body = ['**Was ist dir aufgefallen?**', '', '', '---', `Raid: ${S.raid || (S.own ? 'eigener Log' : '–')}`, `Tab: ${typeof tab !== 'undefined' ? tab : '–'}`, `Pull: ${S.D ? pullLabel(S.pull) : '–'}`, `Spieler: ${S.hl || '–'}`, `Seite: ${location.href}`, `Version: Beta 2.1`].join('\n');
   e.currentTarget.href = 'https://github.com/d3stroza/Raid-Breakdown/issues/new?labels=feedback&title=' + encodeURIComponent('Feedback: ') + '&body=' + encodeURIComponent(body); };
-$('back').onclick = () => { $('app').hidden = true; $('start').hidden = false; history.replaceState(null, '', location.pathname); };
+$('back').onclick = () => { history.pushState(null, '', location.pathname); showStart(); };
 $('sharebtn').onclick = async () => { const b = $('sharebtn'); try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link kopiert ✓'; } catch (e) { prompt('Link zum Kopieren:', location.href); } setTimeout(() => { b.textContent = 'Link kopieren'; }, 1800); };
-function openFromHash() { const q = new URLSearchParams(location.hash.slice(1)); const r = q.get('raid'); if (r && /^[\w.-]+\.json$/.test(r)) openRaid(r, { tab: q.get('tab'), pull: q.get('pull'), p: q.get('p') }); }
+function openFromHash() { const q = new URLSearchParams(location.hash.slice(1)); const r = q.get('raid'); if (r && /^[\w.-]+\.json$/.test(r)) { S.fromUrl = true; openRaid(r, { tab: q.get('tab'), pull: q.get('pull'), p: q.get('p') }); } }
+// ---------- address bar and back button ----------
+// a new raid or tab is a new entry for the back button; pull and marked player only update the current one
+const hashKey = (h) => { const q = new URLSearchParams(h.replace(/^#/, '')); return q.has('raid') || q.has('own') ? `${q.has('own') ? 'own' : q.get('raid')}|${q.get('tab') || 'overview'}` : ''; };
+const defPull = () => S.D.pulls.some(r => r.pull === KILLS) ? KILLS : NIGHT;
+function syncUrl() {
+  const q = new URLSearchParams(S.own ? { own: 1, tab } : { raid: S.raid, tab }); if (S.pull !== defPull()) q.set('pull', S.pull); if (S.hl) q.set('p', S.hl);
+  const h = '#' + q, push = !S.fromUrl && hashKey(h) !== hashKey(location.hash); S.fromUrl = false;
+  if (h !== location.hash) history[push ? 'pushState' : 'replaceState'](null, '', h);
+}
+function showStart() { S.nav++; S.fromUrl = false; $('raidlist').classList.remove('busy'); $('app').hidden = true; $('offi').hidden = true; $('start').hidden = false; }
+function route() { // back, forward or a changed link
+  const h = location.hash, q = new URLSearchParams(h.slice(1)), r = q.get('raid');
+  if (h === '#offi' && O.data) { S.nav++; return showOffi(); }
+  const open = S.D && (q.has('own') ? S.own : !S.own && r && r === S.raid);
+  if (!open) return r ? openFromHash() : showStart();
+  S.nav++; $('raidlist').classList.remove('busy');
+  $('start').hidden = true; $('offi').hidden = true; $('app').hidden = false;
+  const wipes = S.D.pulls.some(p => p.kind === 'boss' && !p.kill), t = q.get('tab'), p = q.get('pull');
+  tab = DRAW[t] && $(t) && (t !== 'wipes' || wipes) ? t : 'overview';
+  S.pull = p && S.D.pulls.some(x => x.pull === p) ? p : defPull(); S.hl = q.get('p'); S.flash = false; S.open.clear();
+  $('pullsel').value = S.pull; pullCls(); S.fromUrl = true; draw();
+}
+addEventListener('popstate', route);
 listRaids();
 $('avexport').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(avList(), null, 1)], { type: 'application/json' })); a.download = 'vermeidbar.json'; a.click(); };
 $('avimport').onclick = () => $('avfile').click();
@@ -1497,7 +1532,7 @@ const drop = $('drop');
 drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) run(f); });
-loadData().then(openFromHash).catch(() => { $('err').textContent = 'Die Daten der Seite konnten nicht geladen werden.'; $('err').hidden = false; });
+S.ready = loadData(); S.ready.then(openFromHash).catch(() => { $('err').textContent = 'Die Daten der Seite konnten nicht geladen werden.'; $('err').hidden = false; });
 
 // ---------- Offi-Ecke (encrypted raid comparison) ----------
 const OFFI_M = [
@@ -1534,12 +1569,13 @@ function hideMarks() {
     host.dataset.tip = cur && cur.includes(t) ? cur : cur ? cur + '\n' + t : t; }
 }
 new MutationObserver(() => { if (!isOffi() && document.querySelector('#app .flag, #app .ex:not(.pub)')) hideMarks(); }).observe(document.body, { childList: true, subtree: true });
-$('offigo').onclick = () => { $('start').hidden = true; $('app').hidden = true; $('offi').hidden = false; offiDraw(); };
+function showOffi() { $('start').hidden = true; $('app').hidden = true; $('offi').hidden = false; offiDraw(); }
+$('offigo').onclick = () => { if (location.hash !== '#offi') history.pushState(null, '', '#offi'); S.nav++; showOffi(); };
 $('offiout').onclick = () => { $('offilock').click(); };
 $('offiview').onclick = () => { S.offiOff = !S.offiOff; try { sessionStorage.setItem('rb-offioff', S.offiOff ? '1' : ''); } catch (e) {} offiBar(); if (S.D && !$('app').hidden) draw(); };
 try { S.offiOff = sessionStorage.getItem('rb-offioff') === '1'; } catch (e) {}
 // login and logout (login.js): stay on the current page and show or hide the officer parts
-rbLogin.onChange((d) => { const inOffi = !$('offi').hidden; O.data = d; if (!d) { O.extra = null; if (inOffi) { $('offi').hidden = true; $('start').hidden = false; } }
+rbLogin.onChange((d) => { const inOffi = !$('offi').hidden; O.data = d; if (!d) { O.extra = null; if (inOffi) { history.replaceState(null, '', location.pathname); showStart(); } }
   hideMarks(); if (S.D && !$('app').hidden) draw(); });
 $('loginbtn').onclick = () => rbLogin.open();
 rbLogin.resume().then(() => { if (location.hash === '#offi') { history.replaceState(null, '', location.pathname); if (O.data) $('offigo').click(); else rbLogin.open(); } });
@@ -1608,7 +1644,13 @@ function offiDraw() {
     rows.map(r => `<tr><td style="color:${CLS[r.p.cls] || 'inherit'}">${esc(r.n)}</td><td class="muted">${esc(r.p.spec || '')}</td>` + r.vs.map(v => `<td class="n ${cls(v)}">${f(v)}</td>`).join('') +
       `<td class="n"><b class="${cls(r.avg)}">${f(r.avg)}</b></td><td class="n ${r.tr == null || r.tr === 0 ? 'muted' : (r.tr * dir > 0 ? 'ok' : 'bad')}">${r.tr == null ? '—' : (r.tr > 0 ? '▲ +' : '▼ ') + fmt(r.tr) + (unit ? ' ' + unit : '')}</td></tr>`).join('') + '</tbody>';
 }
-$('offiback').onclick = () => { $('offi').hidden = true; $('start').hidden = false; };
+$('offiback').onclick = () => { history.pushState(null, '', location.pathname); showStart(); };
+// phone: long explanations are cut to two lines with a button to open them (style.css hides the button on wide screens)
+for (const n of document.querySelectorAll('main .note')) {
+  if (n.textContent.length < 160) continue;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'more'; b.textContent = 'Mehr anzeigen'; b.setAttribute('aria-expanded', 'false'); n.classList.add('long'); n.after(b);
+  b.onclick = () => { const on = n.classList.toggle('open'); b.textContent = on ? 'Weniger anzeigen' : 'Mehr anzeigen'; b.setAttribute('aria-expanded', String(on)); };
+}
 $('offilock').onclick = () => rbLogin.logout();
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-om],[data-os]'); if (!b || !O.data) return;
   if (b.dataset.om) { O.m = b.dataset.om; O.sort = null; O.dir = null; }
