@@ -1302,27 +1302,46 @@ DRAW.healers = () => {
 const WORD = { Head: 1, Neck: 2, Shoulder: 3, Chest: 5, Waist: 6, Legs: 7, Feet: 8, Wrist: 9, Hands: 10, Finger: 11, Trinket: 12, 'One-Hand': 13, 'Off Hand': 22, Ranged: 15, Back: 16, 'Two-Hand': 17, 'Main Hand': 21, 'Held In Off-hand': 23, Thrown: 15, Relic: 28 };
 const SLOTS = { 0: 'Head', 1: 'Neck', 4: 'Chest', 7: 'Feet', 8: 'Wrist', 9: 'Hands', 14: 'Back', 15: 'Main Hand', 16: 'Off Hand' };
 const SLOTWORD = { 1: ['Necklace'], 4: ['Chest'], 7: ['Boots'], 8: ['Bracer'], 9: ['Gloves'], 14: ['Cloak'], 15: ['Weapon', '2H Weapon'], 16: ['Shield', 'Off-Hand', 'Weapon'] };
-const STATKEY = { str: 'Strength', agi: 'Agility', sta: 'Stamina', int: 'Intellect', spi: 'Spirit', def: 'DefenseRating', armor: 'Armor', heal: 'Healing', spell: 'SpellDamage', crit: 'CritRating', scrit: 'SpellCritRating',
+const STATKEY = { ap: 'Ap', str: 'Strength', agi: 'Agility', sta: 'Stamina', int: 'Intellect', spi: 'Spirit', def: 'DefenseRating', armor: 'Armor', heal: 'Healing', spell: 'SpellDamage', crit: 'CritRating', scrit: 'SpellCritRating',
   haste: 'HasteRating', dodge: 'DodgeRating', block: 'BlockRating', fire: 'FireSpellDamage', frost: 'FrostSpellDamage', shadow: 'ShadowSpellDamage', nature: 'NatureSpellDamage', arcane: 'ArcaneSpellDamage', holy: 'HolySpellDamage', mp5: 'Mp5' };
-const STATNAME = { str: 'Strength', agi: 'Agility', sta: 'Stamina', int: 'Intellect', spi: 'Spirit', def: 'Defense', armor: 'Armor', heal: 'Healing', spell: 'Spell Damage', crit: '% Crit', scrit: '% Spell Crit', haste: '% Haste',
+const STATNAME = { ap: 'Attack Power', str: 'Strength', agi: 'Agility', sta: 'Stamina', int: 'Intellect', spi: 'Spirit', def: 'Defense', armor: 'Armor', heal: 'Healing', spell: 'Spell Damage', crit: '% Crit', scrit: '% Spell Crit', haste: '% Haste',
   dodge: '% Dodge', block: '% Block', dmg: 'Weapon Damage', fire: 'Fire Damage', frost: 'Frost Damage', shadow: 'Shadow Damage', nature: 'Nature Damage', arcane: 'Arcane Damage', holy: 'Holy Damage', mp5: 'MP5', threat: '% Threat' };
 const SPIKES = { 1704: 'Thorium Shield Spike', 43: 'Iron Shield Spike', 463: 'Mithril Shield Spike' };
-const KITS = { 8719: 'Armor Kit (neu, ID 8719)', 8737: '+8 % Laufgeschwindigkeit (Armor Kit)', 8491: 'vermutlich Armor Kit (ID 8491)', 8492: 'Mystic Rugged Armor Kit' };
-// movement speed on the boots (Minor Speed and the newer kit) is at least as good as the otherwise best enchant, for every spec
+// enchant ids without a recipe in enchants.json (names from the Wowhead Forever spell pages)
+const KITS = { 8719: 'Wild Leather Armor Kit (+4 Defense, +10 Stamina)', 8737: 'Enchant Boots - Speed (+8 % Laufgeschwindigkeit)', 8491: 'Forceful Rugged Armor Kit', 8492: 'Mystic Rugged Armor Kit',
+  8490: 'Rugged Armor Kit (+5 Stamina, +40 Armor)', 8489: 'Mystic Thick Armor Kit (+5 Spell Power, +32 Armor)', 8488: 'Forceful Thick Armor Kit (+8 Attack Power, +32 Armor)', 8487: 'Thick Armor Kit (+4 Stamina, +32 Armor)', 2503: 'Core Armor Kit (+3 Defense)',
+  2483: 'Flame Mantle of the Dawn (+5 Fire Resistance)', 2484: 'Frost Mantle of the Dawn (+5 Frost Resistance)', 2485: 'Arcane Mantle of the Dawn (+5 Arcane Resistance)', 2486: 'Nature Mantle of the Dawn (+5 Nature Resistance)', 2487: 'Shadow Mantle of the Dawn (+5 Shadow Resistance)',
+  32: 'Standard Scope (+2 Damage)', 33: 'Accurate Scope (+3 Damage)', 663: 'Deadly Scope (+5 Damage)', 664: 'Sniper Scope (+7 Damage)', 2523: 'Biznicks 247x128 Accurascope (+3 % Hit)', 8720: 'SAF-T Ultra Precision Scope (+2 % Crit)',
+  1888: 'Enchant Cloak - Greater Resistance', 865: 'Enchant Gloves - Skinning' };
+// movement speed on the boots (Minor Speed and Speed) is at least as good as the otherwise best enchant, for every spec
 const SPEED = new Set([911, 8737]);
 // armor kits that count as an enchant: only used where a spec's list below names them
-const KIT_ENCH = { kit8492: { enchant: 8492, class: 4, inv: 1 << 5 | 1 << 20 | 1 << 7 | 1 << 8 | 1 << 10, sub: 0, stats: { spell: 6, armor: 40 }, special: 'kit', name: 'Mystic Rugged Armor Kit', item: 252487 } };
+const KIT_ENCH = { kit8492: { enchant: 8492, class: 4, inv: 1 << 5 | 1 << 20 | 1 << 7 | 1 << 8 | 1 << 10, sub: 0, stats: { spell: 6, armor: 40 }, special: 'kit', name: 'Mystic Rugged Armor Kit', item: 252487 },
+  kit8491: { enchant: 8491, class: 4, inv: 1 << 5 | 1 << 20 | 1 << 7 | 1 << 8 | 1 << 10, sub: 0, stats: { ap: 10, armor: 40 }, special: 'kit', name: 'Forceful Rugged Armor Kit', item: 252488 } };
 const ARCANA = { 2543: 'Arcanum of Rapidity (+1% Haste)', 2544: 'Arcanum of Focus (+8 Spell Damage/Healing)', 2545: 'Arcanum of Protection (+1% Dodge)', 1503: 'Lesser Arcanum of Constitution (+150 HP)',
   1504: 'Lesser Arcanum of Tenacity (+125 Armor)', 1505: 'Lesser Arcanum of Resilience (+20 Fire Resistance)', 1506: 'Lesser Arcanum of Voracity (+8 Strength)', 1507: 'Lesser Arcanum of Voracity (+8 Stamina)',
   1508: 'Lesser Arcanum of Voracity (+8 Agility)', 1509: 'Lesser Arcanum of Voracity (+8 Intellect)', 1510: 'Lesser Arcanum of Voracity (+8 Spirit)', 1483: 'Lesser Arcanum of Rumination (+150 Mana)' };
 const HEAD = { Tank: ['Arcanum of Protection', 18334, '+1% Dodge', [[1, 'Pristine Black Diamond', 18335], [2, 'Large Brilliant Shard', 14344], [1, 'Frayed Abomination Stitching', 12735]]],
   Caster: ['Arcanum of Focus', 18333, '+8 Spell Damage/Healing', [[1, 'Pristine Black Diamond', 18335], [4, 'Large Brilliant Shard', 14344], [2, 'Skin of Shadow', 12753]]],
   Melee: ['Arcanum of Rapidity', 18332, '+1% Haste', [[1, 'Pristine Black Diamond', 18335], [2, 'Large Brilliant Shard', 14344], [1, 'Blood of Heroes', 19726]]] };
+// specs whose guide puts the Agility arcanum before Arcanum of Rapidity
+const HEAD_AGI = ['Lesser Arcanum of Voracity', 11737, '+8 Agility', [[1, 'Black Diamond', 11754], [4, 'Whipper Root Tuber', 11951], [4, 'Crystal Force', 11563]], 30], HEAD_PREF = { 'HUNTER Marksmanship': HEAD_AGI, 'ROGUE Combat': HEAD_AGI, 'ROGUE Assassination': HEAD_AGI };
 const CASTER_SPECS = new Set(['PALADIN Holy Shock', 'SHAMAN Elemental', 'SHAMAN Restoration', 'DRUID Balance', 'DRUID Restoration', 'PALADIN Holy']);
 const FORCE = { '14 PALADIN Protection': 1219587, '14 WARRIOR Protection': 1219587, '16 PALADIN Protection': 1219581, '16 WARRIOR Protection': 1219581, '16': 1220623 };
 // enchants per spec where the stat weights alone pick the wrong one: tiers from best to worst (names as in the recipe), same tier = equally good.
-// Sources: Wowhead Forever enchant guides (Retribution incl. Shockadin, Feral DPS, Balance, Enhancement), guild feedback for Feral weapons.
+// Sources: Wowhead Forever enchant guides (Retribution incl. Shockadin, Feral DPS, Balance, Enhancement, Hunter, Priest, Rogue; Revelation for Shadow is not in the guide and just not marked down), guild feedback for Feral weapons.
+const HUNTER_PREF = { 15: [['Enchant 2H Weapon - Agility', 'Enchant Weapon - Agility']], 16: [['Enchant Weapon - Agility']], 1: [['Enchant Necklace - Agility']], 14: [['Enchant Cloak - Agility']], 4: [['Enchant Chest - Greater Stats']],
+  8: [['Enchant Bracer - Superior Agility']], 9: [['Enchant Gloves - Greater Agility']], 7: [['Enchant Boots - Greater Agility']] };
+const HEALPRIEST_PREF = { 15: [['Enchant Weapon - Insight', 'Enchant 2H Weapon - Mighty Healing Power']], 16: [['Enchant Off-Hand - Excellent Spirit', 'Enchant Off-Hand - Wisdom']], 1: [['Enchant Necklace - Healing Power']],
+  4: [['Enchant Chest - Greater Stats'], ['Mystic Rugged Armor Kit']], 8: [['Enchant Bracer - Healing Power'], ['Enchant Bracer - Lesser Healing Power']], 9: [['Enchant Gloves - Minor Haste'], ['Mystic Rugged Armor Kit']], 7: [['Mystic Rugged Armor Kit']] };
+const ROGUE_PREF = { ...HUNTER_PREF, 15: [['Enchant Weapon - Crusader', 'Enchant Weapon - Agility']], 16: [['Enchant Weapon - Crusader', 'Enchant Weapon - Agility']], 4: [['Enchant Chest - Greater Stats', 'Forceful Rugged Armor Kit']] };
 const ENCH_PREF = {
+  'HUNTER Marksmanship': HUNTER_PREF, 'HUNTER Beast Mastery': HUNTER_PREF,
+  'HUNTER Survival': { ...HUNTER_PREF, 15: [['Enchant 2H Weapon - Agility', 'Enchant Weapon - Fiery Weapon'], ['Enchant Weapon - Agility']], 9: [['Enchant Gloves - Minor Haste'], ['Enchant Gloves - Greater Agility']] },
+  'PRIEST Holy': HEALPRIEST_PREF, 'PRIEST Discipline': HEALPRIEST_PREF,
+  'PRIEST Shadow': { 15: [['Enchant 2H Weapon - Spellblasting', 'Enchant Weapon - Spell Power', 'Enchant Weapon - Revelation'], ['Enchant Weapon - Insight']], 16: [['Enchant Off-Hand - Wisdom']], 1: [['Enchant Necklace - Spell Power']], 4: [['Mystic Rugged Armor Kit']],
+    8: [['Enchant Bracer - Greater Spellpower']], 9: [['Mystic Rugged Armor Kit']], 7: [['Mystic Rugged Armor Kit']] },
+  'ROGUE Combat': ROGUE_PREF, 'ROGUE Assassination': ROGUE_PREF,
   'DRUID Balance': { 15: [['Enchant 2H Weapon - Spellblasting', 'Enchant Weapon - Revelation'], ['Enchant 2H Weapon - Mighty Spell Power', 'Enchant Weapon - Spell Power']],
     1: [['Enchant Necklace - Spell Power']], 4: [['Mystic Rugged Armor Kit'], ['Enchant Chest - Major Intellect', 'Enchant Chest - Greater Stats', 'Enchant Chest - Superior Intellect']], 7: [['Mystic Rugged Armor Kit']],
     8: [['Enchant Bracer - Greater Spellpower']], 9: [['Enchant Gloves - Arcane Power'], ['Enchant Gloves - Natural Power'], ['Mystic Rugged Armor Kit']] },
@@ -1393,6 +1412,7 @@ function gearStats(tt) {
 async function buildGear() {
   const E = S.data.ench, ENCH = { ...E.ench, ...KIT_ENCH }, RN = { ...E.recipeNames }, PRICE = E.price, REAG = { ...E.reag }, pawn = S.data.pawn;
   for (const [k, e] of Object.entries(KIT_ENCH)) { RN[k] = e.name; REAG[k] = [e.item, 1]; }
+  delete ENCH['1217203']; // old duplicate of Superior Agility, named like the +5 enchant
   const byEnch = new Map(); for (const [sid, e] of Object.entries(ENCH)) { const l = byEnch.get(e.enchant) || []; l.push(sid); byEnch.set(e.enchant, l); }
   const night = new Map(S.D.perf.filter(r => r.pull === NIGHT).map(r => [r.player, r]));
   const players = S.D.playersRaw, nBoss = S.D.pulls.filter(r => r.kind === 'boss').length;
@@ -1412,7 +1432,7 @@ async function buildGear() {
     if (!e.inv) return cls === 4 && sub != null && !!((e.sub >> sub) & 1);
     if (e.sub && cls === 4 && sub != null && !((e.sub >> sub) & 1)) return false; return true; };
   const costOf = (sid) => { const r = REAG[sid] || []; let t = 0; for (let k = 0; k + 1 < r.length; k += 2) t += (PRICE[r[k]] || 0) * r[k + 1]; return t; };
-  const rname = (eid, idx, sid) => { if (ENCH[sid] && ENCH[sid].special === 'kit') return RN[sid]; for (const x of byEnch.get(eid) || []) { const n = RN[x] || ''; if ((SLOTWORD[idx] || []).some(w => n.startsWith('Enchant ' + w + ' -'))) return n; } return 'Enchant ' + ((SLOTWORD[idx] || ['Item'])[0]) + ' - ' + ((RN[sid] || 'Enchant').split(' - ').pop()); };
+  const rname = (eid, idx, sid) => { if (ENCH[sid] && ENCH[sid].special === 'kit') return RN[sid]; if ((SLOTWORD[idx] || []).some(w => (RN[sid] || '').startsWith('Enchant ' + w + ' -'))) return RN[sid]; for (const x of byEnch.get(eid) || []) { const n = RN[x] || ''; if ((SLOTWORD[idx] || []).some(w => n.startsWith('Enchant ' + w + ' -'))) return n; } return 'Enchant ' + ((SLOTWORD[idx] || ['Item'])[0]) + ' - ' + ((RN[sid] || 'Enchant').split(' - ').pop()); };
   const gp = (i) => (PRICE[i] || 0) / 10000;
   const headCost = (arc, lib, mats, fee) => { const parts = [[1, arc.replace(/^(Lesser )?Arcanum/, 'Libram'), lib], ...mats]; const buy = parts.filter(p => gp(p[2])), nob = parts.filter(p => !gp(p[2]));
     const tot = buy.reduce((s, p) => s + p[0] * gp(p[2]), 0) + (fee || 0);
@@ -1432,14 +1452,14 @@ async function buildGear() {
         const cands = (byEnch.get(eid) || []).filter(x => fits(ENCH[x], it)); const all = cands.length ? cands : (byEnch.get(eid) || []);
         const cur = all.length ? ENCH[all[0]] : null;
         const curtext = cur ? rname(eid, idx, all[0]) : (SPIKES[eid] || KITS[eid] || ARCANA[eid] || (eid ? `unbekanntes Enchant (ID ${eid})` : ''));
-        const row = { player: pl.name, slot: SLOTNAME[idx], idx, item: it.name || 'Item ' + iid, iid, q: it.q, enchant: ARCANA[eid] || curtext, worn: n, swap: !main, missing: false, enchanter: false, best: '', beststats: '', bestgold: null, note: '', extra: '', nobuy: '' };
+        const row = { player: pl.name, slot: SLOTNAME[idx], idx, item: it.name || 'Item ' + iid, iid, q: it.q, enchant: ARCANA[eid] || (cur && cur.special === 'kit' ? curtext + ' (' + stext(cur.stats) + ')' : curtext), worn: n, swap: !main, missing: false, enchanter: false, best: '', beststats: '', bestgold: null, note: '', extra: '', nobuy: '' };
         if (main) { const st = it.st || {}; for (const k in tot) tot[k] += st[k] || 0;
           if (cur && cur.stats) { const es = cur.stats; tot.sp += es.spell || 0; tot.heal += es.heal || es.spell || 0; /* healing enchants state the full amount, spell damage is not on top */ tot.crit += es.crit || 0; tot.scrit += es.scrit || 0; } if (eid === 2544) { tot.sp += 8; tot.heal += 8; } }
         if (!main || [10, 11, 12, 13, 17, 5, 6, 2].includes(idx) || (idx === 16 && ![13, 14, 22, 23].includes(it.inv))) { slots.push(row); return; }
         row.enchanter = true; row.missing = !eid;
         if (idx === 0) {
           const kind = r.role === 'Tank' ? 'Tank' : (caster || r.role === 'Healer' ? 'Caster' : 'Melee');
-          const [arc, lib, st, mats, fee] = kind === 'Tank' ? TANK_HEAD : [...HEAD[kind], 0]; const c = headCost(arc, lib, mats, fee);
+          const [arc, lib, st, mats, fee] = kind === 'Tank' ? TANK_HEAD : HEAD_PREF[r.cls + ' ' + r.spec] || [...HEAD[kind], 0]; const c = headCost(arc, lib, mats, fee);
           Object.assign(row, { best: arc, beststats: st, bestgold: Math.round(c.tot * 10) / 10, extra: c.extra + '\nTurn-in: ' + (kind === 'Tank' ? 'Mathredis Firestar (Burning Steppes).' : 'Lorekeeper Lydros (Dire Maul).'), nobuy: c.nobuy });
           if (!eid) { headTxt = st + ' (Head)'; missGold += c.tot; miss.push('Head'); extra = true; }
           slots.push(row); return;
@@ -1453,7 +1473,7 @@ async function buildGear() {
         if (forced && ENCH[forced] && fits(ENCH[forced], it)) { best = String(forced); bv = 1e9; }
         const pref = r.role === 'Tank' && idx !== 15 ? null : (ENCH_PREF[r.cls + ' ' + r.spec] || {})[idx], tierOf = (sids) => pref ? pref.findIndex(t => sids.some(x => t.includes(RN[x]))) : -1;
         if (pref && !bv) for (const t of pref) { const c = Object.keys(ENCH).filter(x => t.includes(RN[x]) && fits(ENCH[x], it)).sort((a, b) => t.indexOf(RN[a]) - t.indexOf(RN[b])); if (c.length) { best = c.find(x => all.includes(x)) || c[0]; bv = 1e9; break; } }
-        if (!bv) for (const [sid, e] of Object.entries(ENCH)) { if (e.special || !Object.keys(e.stats || {}).length || !fits(e, it)) continue; const v = prof ? value(prof, e.stats, two) : Object.values(e.stats).reduce((a, b) => a + b, 0); if (v > bv) { best = sid; bv = v; } }
+        if (!bv && prof) for (const [sid, e] of Object.entries(ENCH)) { if (e.special || !Object.keys(e.stats || {}).length || !fits(e, it)) continue; const v = value(prof, e.stats, two); if (v > bv) { best = sid; bv = v; } }
         if (best) { const e = ENCH[best], c = costOf(best);
           Object.assign(row, { best: rname(e.enchant, idx, best) + (idx === 7 ? ' oder +8 % Laufgeschwindigkeit' : ''), beststats: stext(e.stats), bestgold: c ? Math.round(c / 1000) / 10 : null });
           if (!eid) { for (const [k, v] of Object.entries(normStats(e.stats))) missSt[k] = (missSt[k] || 0) + v; missGold += c / 10000; miss.push(SLOTNAME[idx]); }
@@ -1463,7 +1483,7 @@ async function buildGear() {
             const gain = value(prof, e.stats, two) - value(prof, cur.stats, two);
             const ok = cur.enchant === e.enchant || cur.special === 'kit' || PROC.test(curtext) || UTIL.test(curtext) || (idx === 16 && r.spec === 'Protection' && (SPIKES[eid] || 'sta' in cur.stats)) || (r.role === 'Tank' && Object.keys(cur.stats).every(k => TANKSTAT.has(k)));
             if (!ok && gain >= 3) { row.note = `${SLOTNAME[idx]}: ${curtext} (${stext(cur.stats)}) statt ${row.best} (${row.beststats})`; gflags.push({ player: pl.name, area: 'gear', item: SLOTNAME[idx], sub: true, text: row.note }); } } }
-        else if (!eid) row.missing = false;
+        else if (!eid) { if (prof) row.missing = false; else miss.push(SLOTNAME[idx]); }
         slots.push(row);
       });
     }
