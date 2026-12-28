@@ -266,12 +266,6 @@ function playFlags() {
   return out;
 }
 function allFlags(player) { if (!S.elixFl) S.elixFl = elixirFlags(); if (!S.playFl) S.playFl = playFlags(); return [...S.D.flags.filter(f => f.player === player), ...S.elixFl.filter(f => f.player === player), ...S.playFl.filter(f => f.player === player)]; }
-function flagChips(player) {
-  const fl = allFlags(player);
-  return AREAS.map(([a, label]) => { const l = fl.filter(f => f.area === a); if (!l.length) return ''; const bad = l.some(f => !f.sub);
-    return `<button class="chip ${bad ? 'cbad' : 'csub'}" data-player="${esc(player)}" data-go="${AREA_GO[a]}" data-ccp="${a === 'cc' ? esc(player) : ''}" data-dp="${a === 'death' ? esc(player) : ''}" title="${esc(l.map(ftxt).join('\n'))}">${label} ${l.length}</button>`; }).join('') +
-    (a => a)(S.gear ? '' : '<span class="muted small">Gear lädt …</span>');
-}
 // interrupts and stuns as spell icons with count; tooltip lists them
 function ccLate(player) { const bp = bossIds(); let n = 0; for (const c of S.D.cc) if ((allSel() ? selBoss().has(c.pull) : c.pull === S.pull)) for (const [pl] of c.late || []) if (pl === player) n++; return n; }
 function ccIcons(r) {
@@ -358,7 +352,7 @@ function drawMe() {
   let me = S.me || '';
   if (!names.includes(me)) me = ''; S.me = me;
   $('mesel').innerHTML = mePicker(names, me);
-  if (!me) { $('melist').innerHTML = '<span class="muted">Wähl deinen Namen, dann steht hier, was an diesem Abend gut lief und wo noch Potential liegt.</span>'; return; }
+  if (!me) { $('melist').innerHTML = meTiles(); return; }
   const lab = Object.fromEntries(AREAS);
   const fl = allFlags(me).slice().sort((a, b) => (!!a.sub - !!b.sub) || ME_ORDER.indexOf(a.area) - ME_ORDER.indexOf(b.area));
   const good = strengths(me), GL = { top: 'Top im Raid', prep: 'Vorbereitung', cd: 'Cooldowns', debuff: 'Debuffs', buff: 'Buffs', wcl: 'Warcraft Logs', rot: 'Rotation' };
@@ -367,15 +361,62 @@ function drawMe() {
     '<div><h4>Baustellen</h4>' + (fl.length ? '<ul class="melist">' + fl.map(f => li(AREA_GO[f.area], lab[f.area] || '', f.text, f.area, f.list, f.listLabel)).join('') + '</ul>' : '<span class="muted">Nichts gefunden. Sauber gespielt!</span>') + '</div></div>' +
     (S.gear ? '' : '<span class="muted small">Gear wird noch ausgewertet …</span>') + meFights(me);
 }
+// no player chosen: one button per player, grouped by role
+function meTiles() {
+  const rows = S.D.perf.filter(r => r.pull === NIGHT).sort((a, b) => a.player.localeCompare(b.player));
+  return [['Tank', 'Tanks'], ['Healer', 'Heiler'], ['DPS', 'DPS']].map(([k, label]) => { const l = rows.filter(r => r.role === k); if (!l.length) return '';
+    return `<h4>${label}</h4><div class="mtiles">${l.map(r => { const w = wclOf(r.player), fl = isOffi() ? allFlags(r.player) : [], bad = fl.filter(f => !f.sub).length, sub = fl.length - bad, c = clsKey(r.player);
+      return `<button class="mtile" data-me="${esc(r.player)}" style="--cls:${clsOf(r.player) || 'var(--fg)'}">${c ? `<img src="https://wow.zamimg.com/images/wow/icons/small/classicon_${c.toLowerCase()}.jpg" alt="">` : ''}<span><b>${esc(r.player)}</b><small>${esc(r.spec)}</small></span>` +
+        `<em>${w ? `<b style="color:${WCL_COL(w.v)}" title="Warcraft Logs Parse${w.fights.length > 1 ? `, Ø über ${w.fights.length} Kills` : ''}">${w.v}</b>` : ''}${fl.length ? `<small title="Auffälligkeiten am ganzen Abend: ${bad} rot, ${sub} gelb"><span class="bad">${bad}</span> · <span class="warn">${sub}</span></small>` : ''}</em></button>`; }).join('')}</div>`; }).join('');
+}
+// breakdowns of the chosen player for the current selection; each card leads to its tab
+function meBreak(me, r) {
+  const ids = allSel() ? selBoss() : new Set([S.pull]), of = (k) => (S.D[k] || []).filter(x => ids.has(x.pull) && x.player === me), sum = (l, f) => l.reduce((a, x) => a + (x[f] || 0), 0), pc = (a, b) => b ? Math.round(100 * a / b) : 0;
+  const card = (t, go, body, sub = '') => `<div class="mbk"><div class="mbkh"><b>${t}</b>${sub ? ` <span class="muted">${sub}</span>` : ''}${go ? `<button class="melink" data-player="${esc(me)}" ${go}>Details</button>` : ''}</div>${body}</div>`;
+  // rows with a bar: [html name, value, right text, colour]
+  const bars = (l, n = 6) => { const mx = Math.max(1, ...l.map(x => x[1])), rest = l.length - n; return `<div class="mbars">${l.slice(0, n).map(([nm, v, txt, col]) => `<div><span>${nm}</span><span class="n">${txt}</span><i><u style="width:${100 * v / mx}%;background:${col || clsOf(me) || 'var(--acc)'}"></u></i></div>`).join('')}</div>${rest > 0 ? `<small class="muted">+ ${rest} weitere</small>` : ''}`; };
+  const lines = (l) => `<dl class="mlines">${l.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`, nm = (n) => { const m = n.match(/^(.*) \[(.*)\]$/); return m ? `${abLink0(m[1])} <span class="muted">(${esc(m[2])})</span>` : abLink0(n) + (n.startsWith('Melee (') ? ` <span class="muted">${esc(n.slice(7, -1))}</span>` : ''); };
+  const out = [];
+  // healing
+  { const m = new Map(); let eff = 0, over = 0; for (const h of of('heal')) for (const [n, e, o, a] of h.spells || []) { const x = m.get(n) || [0, 0]; x[0] += e + (a || 0); x[1] += o; eff += e; over += o; m.set(n, x); }
+    const l = [...m].filter(([, x]) => x[0] > 0).sort((a, b) => b[1][0] - a[1][0]), t = l.reduce((a, [, x]) => a + x[0], 0);
+    if (r.role === 'Healer' && l.length) out.push(card('Heilung', 'data-go="healers"', bars(l.map(([n, x]) => [nm(n), x[0], `${fmt(Math.round(x[0]))} <span class="muted">${pc(x[0], t)} %</span>`])), `${pc(over, eff + over)} % Overheal`)); }
+  // damage by ability and target
+  { const m = new Map(), tg = new Map(); for (const d of of('dd')) { for (const [n, v, , , , sch] of d.ab) { const x = m.get(n) || [0, sch]; x[0] += v; m.set(n, x); } for (const [n, v] of d.tg) tg.set(n, (tg.get(n) || 0) + v); }
+    const l = [...m].sort((a, b) => b[1][0] - a[1][0]), t = l.reduce((a, [, x]) => a + x[0], 0), tl = [...tg].sort((a, b) => b[1] - a[1]), tt = tl.reduce((a, x) => a + x[1], 0);
+    if (l.length) out.push(card('Schaden', 'data-go="dd"', bars(l.map(([n, x]) => [nm(n), x[0], `${fmt(Math.round(x[0]))} <span class="muted">${pc(x[0], t)} %</span>`, schoolOf(x[1])[1]])), fmt(Math.round(t))));
+    if (r.role !== 'Healer' && tl.length > 1) out.push(card('Ziele', 'data-go="dd"', bars(tl.map(([n, v]) => [esc(n), v, `${fmt(Math.round(v))} <span class="muted">${pc(v, tt)} %</span>`])))); }
+  // uptimes of own debuffs and buffs
+  { const m = new Map(), al = S.D.perf.filter(x => x.player === me && ids.has(x.pull)).reduce((a, x) => a + (x.alive || (S.D.pulls.find(p => p.pull === x.pull) || {}).dur || 0), 0); for (const u of of('up')) for (const [n, s] of u.u) m.set(n, (m.get(n) || 0) + s);
+    const l = [...m].map(([n, s]) => [n, Math.min(100, pc(s, al))]).filter(x => x[1] >= 1).sort((a, b) => b[1] - a[1]); if (l.length) out.push(card('Eigene Uptimes', 'data-go="dd"', bars([...l.map(([n, v]) => [nm(n), v, v + ' %'])]), 'Anteil der Lebenszeit')); }
+  // tanking
+  { const l = of('tank').filter(x => x.role === 'Tank'), sw = sum(l, 'swings'), av = sum(l, 'dodge') + sum(l, 'parry') + sum(l, 'miss'), cr = sum(l, 'crush');
+    if (sw) out.push(card('Als Tank', 'data-go="tanks"', lines([['Schläge', fmt(sw)], ['Ausgewichen', pc(av, sw) + ' %'], ['Geblockt', pc(sum(l, 'block'), sw) + ' %'], ['Crushing Blows', `<span class="${cr ? 'warn' : 'ok'}">${cr}</span>`], ['Melee-Schaden', fmt(Math.round(sum(l, 'melee')))]]))); }
+  // damage taken, avoidable part marked
+  { const A = avList(), m = new Map(); for (const t of of('taken')) { const x = m.get(t.ability) || [0, 0]; x[0] += t.amount; x[1] += avRow(t, A); m.set(t.ability, x); }
+    const l = [...m].sort((a, b) => b[1][0] - a[1][0]), t = l.reduce((a, [, x]) => a + x[0], 0);
+    if (l.length) out.push(card('Damage Taken', 'data-go="damage"', bars(l.map(([n, x]) => [nm(n) + (x[1] > 0 ? ex('bad pub', x[1] >= x[0] * 0.99 ? 'Vermeidbar' : `${fmt(Math.round(x[1]))} davon vermeidbar`) : ''), x[0], `${fmt(Math.round(x[0]))} <span class="muted">${pc(x[0], t)} %</span>`, x[1] > 0 ? 'var(--bad)' : 'var(--muted)'])), fmt(Math.round(t)))); }
+  // potions and cooldowns
+  { const m = new Map(); for (const e of of('events')) m.set(e.spell, (m.get(e.spell) || 0) + 1);
+    const l = [...m].sort((a, b) => b[1] - a[1]); out.push(card('Potions &amp; Cooldowns', 'data-go="cooldowns"', l.length ? `<div class="mchips">${l.map(([n, k]) => `<span>${nm(PRETTY_BACK[n] || n)} <b>${k}×</b></span>`).join('')}</div>` : '<span class="muted">Nichts benutzt.</span>')); }
+  // consumables
+  { const no = '<span class="bad">fehlt</span>', v = (n, p) => n ? `${esc(n)}${p != null && allSel() ? ` <span class="muted">${p} %</span>` : ''}` : no, opt = [['Weapon Buff', r.weapon], ['Scroll', r.scroll], ['World Buffs', r.world], ['Alkohol', r.alcohol]].filter(x => x[1]).map(([a, n]) => [a, esc(n)]);
+    out.push(card('Consumables', 'data-go="consumables"', lines([['Flask', v(r.flask, r.flaskpct)], ['Food', v(r.food, r.foodpct)], ...(r.elixirs ? [['Elixiere', esc(r.elixirs)]] : []), ...opt]))); }
+  // deaths
+  { const l = of('deaths').sort((a, b) => +a.pull - +b.pull); if (l.length) out.push(card('Tode', `data-go="deaths" data-dp="${esc(me)}"`, lines(l.slice(0, 6).map(d => [`${esc(pullLabel(d.pull))} · <b>${mmss(d.t)}</b>`, (() => { const c = deathCause(S.D, d); return c ? nm(c) : 'unbekannt'; })()])) + (l.length > 6 ? `<small class="muted">+ ${l.length - 6} weitere</small>` : ''), String(l.length))); }
+  // for the raid
+  { const ff = Math.round(ffOf(me)), l = []; if (r.cc || ccLate(me)) l.push(['Interrupts &amp; Stuns', ccIcons(r)]); if (r.disp) l.push(['Dispels', r.disp]); if (ff) l.push(['Friendly Fire', `<span class="warn">${fmt(ff)}</span>`]); if (l.length) out.push(card('Für den Raid', '', lines(l))); }
+  return `<div class="mbreak">${out.join('')}</div>`;
+}
 // key figures of the chosen player for the current selection, each leads to its tab
 function meFacts(me) {
   const rows = S.D.perf.filter(inPull), r = rows.find(x => x.player === me); if (!r) return '<p class="muted">In dieser Auswahl war der Spieler nicht dabei.</p>';
-  const same = rows.filter(x => x.role === r.role), RN = { DPS: 'DPS', Healer: 'Heiler', Tank: 'Tanks' }[r.role] || r.role, med = (f) => same.length > 1 ? `Median ${RN}: ${fmt(Math.round(median(same.map(f))))}` : '';
+  const same = rows.filter(x => x.role === r.role), RN = { DPS: 'DPS', Healer: 'Heiler', Tank: 'Tanks' }[r.role] || r.role, med = (f) => same.length > 1 ? `Median ${RN}: ${fmt(Math.round(median(same.map(f))))}` : '', place = (f) => same.length > 1 ? `Platz ${same.filter(x => f(x) > f(r)).length + 1} von ${same.length} · Median ${fmt(Math.round(median(same.map(f))))}` : '';
   const heal = r.role === 'Healer', w = wclOf(me), sc = topCompare(me, allSel() ? selBoss() : new Set([S.pull])).filter(c => c.score != null), ga = sc.length ? Math.round(sc.reduce((a, c) => a + c.score, 0) / sc.length) : null, gg = ga != null && gradeOf(ga);
   const gs = S.gear && S.gear.sum.find(x => x.player === me), av = Math.round(avOf(me));
   const f = (label, val, sub, at, cl = '') => `<button class="fact" ${at} data-player="${esc(me)}"><span>${label}</span><b class="${cl}">${val}</b><small>${sub || '&nbsp;'}</small></button>`;
   return `<div class="mehd"><b style="color:${clsOf(me) || 'inherit'}">${esc(me)}</b> <span class="muted">${esc(r.spec)}</span> ${roleIcon(r.role)} ${r.tal ? talCell(r) : ''}<button class="btn small" data-me="">Auswahl aufheben</button></div><div class="facts">` +
-    (heal ? f('HPS', fmt(r.hps), med(x => x.hps), 'data-go="healers"') : f('DPS', fmt(r.dps), med(x => x.dps), 'data-go="dd"')) +
+    (heal ? f('HPS', fmt(r.hps), place(x => x.hps), 'data-go="healers"') : f('DPS', fmt(r.dps), place(x => x.dps), 'data-go="dd"')) +
     (w ? f('WCL', `<span style="color:${WCL_COL(w.v)}">${w.v}</span>`, w.fights.length > 1 ? `Ø über ${w.fights.length} Kills` : 'Parse', 'data-go="dd"') : '') +
     (gg ? f('Rotation', `<span style="color:${gg[2]}">${gg[1]}</span>`, `${sc.length > 1 ? 'Ø ' : ''}${ga}/100`, 'data-go="dd"') : '') +
     f('Activity', r.act + ' %', med(x => x.act) && med(x => x.act) + ' %', `data-tl="${esc(me)}"`, r.act < 60 ? 'bad' : r.act < 75 ? 'warn' : '') +
@@ -383,7 +424,7 @@ function meFacts(me) {
     f('Vermeidbarer Schaden', fmt(av), med(x => avOf(x.player)), 'data-go="damage"') +
     f('Flask / Food', `${r.flaskpct} / ${r.foodpct} %`, 'der Kämpfe', 'data-go="consumables"') +
     f('Potions', r.pots, r.npulls ? `in ${r.npulls} Kämpfen` : '', 'data-go="cooldowns" data-cdg="__pot"') +
-    (gs ? f('Fehlende Enchants', gs.missing, 'ganzer Abend', 'data-go="gear"', gs.missing ? 'bad' : 'ok') : '') + '</div><h4>Ganzer Abend</h4>';
+    (gs ? f('Fehlende Enchants', gs.missing, 'ganzer Abend', 'data-go="gear"', gs.missing ? 'bad' : 'ok') : '') + '</div>' + meBreak(me, r) + '<h4>Ganzer Abend</h4>';
 }
 // one row per boss fight of the selection: how it went for this player
 function meFights(me) {
@@ -406,7 +447,7 @@ function meTop(me) {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('#mebtn'), o = e.target.closest('[data-me]'), box = $('melistbox');
   if (b) { box.hidden = !box.hidden; b.setAttribute('aria-expanded', String(!box.hidden)); return; }
-  if (o) { S.me = o.dataset.me; S.hl = S.me || null; draw(); if (o.closest('#t_overview')) $('mesel').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+  if (o) { S.me = o.dataset.me; S.hl = S.me || null; draw(); return; }
   if (box && !box.hidden && !e.target.closest('.mepick')) box.hidden = true;
 });
 // Warcraft Logs parses (data/wcl/<raid>, filled by a GitHub Action): average over the boss kills, or the parse of the chosen pull
@@ -418,14 +459,6 @@ function wclOf(player) {
   const enc = selEnc(); if (enc) { const pl = S.D.pulls.find(x => x.kind === 'boss' && x.kill && aggEnc(x) === enc && (allSel() ? selBoss().has(x.pull) : x.pull === S.pull)), f = pl && fightOf(p, pl);
     return f ? { v: f[1], fights: [f], id: p.id } : null; }
   return { v: p.avg, fights: p.fights, id: p.id };
-}
-function wclCell(player) {
-  const w = wclOf(player); if (!w) return '<td class="n muted">–</td>';
-  const tip = `<div class="wtt">${w.fights.length > 1 ? `Ø Parse über ${w.fights.length} Boss-Kills` : 'Parse'}</div><div class="wtg">` +
-    w.fights.map(f => `<span>${esc(f[0])}</span><b style="color:${WCL_COL(f[1])}">${f[1]}</b>`).join('') + (w.fights.length > 1 ? `<span class="wtsum">Durchschnitt</span><b class="wtsum" style="color:${WCL_COL(w.v)}">${w.v}</b>` : '') + '</div><div class="wtf">Klick: bei Warcraft Logs öffnen</div>';
-  const fight = w.fights.length === 1 ? `&fight=${w.fights[0][2]}` : '';
-  const one = w.fights.length === 1 ? w.fights[0] : null, url = `${S.wcl.host}/reports/${encodeURIComponent((one && one[4]) || S.wcl.code)}#${fight ? fight.slice(1) + '&' : ''}source=${(one && one[5]) || w.id}`;
-  return `<td class="n"><a class="wcl hastip" href="${esc(url)}" target="_blank" rel="noopener" style="color:${WCL_COL(w.v)}">${w.v}<span class="tip">${tip}</span></a></td>`;
 }
 // Blizzard role icons (Warcraft Wiki), text if they cannot be loaded
 const ROLE_IMG = { Tank: 'https://warcraft.wiki.gg/images/thumb/Tank-icon-MN.png/20px-Tank-icon-MN.png', Healer: 'https://warcraft.wiki.gg/images/thumb/Healer-icon-MN.png/20px-Healer-icon-MN.png', DPS: 'https://warcraft.wiki.gg/images/thumb/Dps-icon-MN.png/20px-Dps-icon-MN.png' };
@@ -494,17 +527,21 @@ DRAW.dd = () => {
   if (document.activeElement !== $('ddtgq')) $('ddtgq').value = ['boss', 'adds', ''].includes(S.ddtg || '') ? '' : S.ddtg;
   const per = new Map();
   for (const r of rows) { const cls = (S.D.perf.find(x => x.player === r.player) || {}).cls, k = ddShare(r); if (!k) continue;
-    const o = per.get(r.player) || { player: r.player, cls, dmg: 0, sch: {}, engi: 0, proc: 0, pet: 0 }; per.set(r.player, o);
-    for (const [ab, tot, , , , sch] of r.ab) { const v = tot * k; o.dmg += v; o.sch[sch] = (o.sch[sch] || 0) + v; const c = ddCat(ab, cls); if (c) o[c] += v; } }
+    const o = per.get(r.player) || { player: r.player, cls, dmg: 0, sch: {}, engi: 0, proc: 0, pet: 0, ab: new Map(), tg: new Map() }; per.set(r.player, o); for (const [n, v] of r.tg) o.tg.set(n, (o.tg.get(n) || 0) + v);
+    for (const [ab, tot, , , , sch] of r.ab) { const v = tot * k; o.dmg += v; o.sch[sch] = (o.sch[sch] || 0) + v; const x = o.ab.get(ab) || [0, sch]; x[0] += v; o.ab.set(ab, x); const c = ddCat(ab, cls); if (c) o[c] += v; } }
   const all = [...per.values()], raid = all.reduce((a, o) => a + o.dmg, 0) || 1, top = Math.max(1, ...all.map(o => o.dmg));
   for (const o of all) { o.dps = Math.round(o.dmg / dur); o.share = Math.round(1000 * o.dmg / raid) / 10; o.dmg = Math.round(o.dmg); }
   const rsch = {}; for (const o of all) for (const [k, v] of Object.entries(o.sch)) rsch[k] = (rsch[k] || 0) + v;
-  const bar = (sch, tot, w) => Object.entries(sch).sort((a, b) => b[1] - a[1]).map(([k, v]) => { const [n, c] = schoolOf(+k); return `<span style="width:${100 * v / tot * w}%;background:${c}" title="${esc(n)}: ${fmt(Math.round(v))} (${Math.round(100 * v / tot)} %)"></span>`; }).join('');
+  const bar = (sch, tot, w, tip = true) => Object.entries(sch).sort((a, b) => b[1] - a[1]).map(([k, v]) => { const [n, c] = schoolOf(+k); return `<span style="width:${100 * v / tot * w}%;background:${c}"${tip ? ` title="${esc(n)}: ${fmt(Math.round(v))} (${Math.round(100 * v / tot)} %)"` : ''}></span>`; }).join('');
   $('ddschool').innerHTML = `<div class="ddbar big">${bar(rsch, raid, 1)}</div><div class="ddleg">${Object.entries(rsch).sort((a, b) => b[1] - a[1]).map(([k, v]) => { const [n, c] = schoolOf(+k); return `<span><i style="background:${c}"></i>${esc(n)} ${Math.round(100 * v / raid)} %</span>`; }).join('')}</div>`;
+  // the bar shows the player's top abilities and targets on mouse-over
+  const tipOf = (o) => { const l = [...o.ab].sort((a, b) => b[1][0] - a[1][0]), t = o.dmg || 1, mx = l.length ? l[0][1][0] : 1, more = l.slice(8).reduce((a, x) => a + x[1][0], 0), tg = [...o.tg].sort((a, b) => b[1] - a[1]), tt = tg.reduce((a, x) => a + x[1], 0) || 1;
+    return `<div class="wtt" style="color:${clsOf(o.player) || 'inherit'}">${esc(o.player)}</div><div class="ddt">${l.slice(0, 8).map(([n, [v, sch]]) => { const ic = abInfo(n.replace(/ \[.*\]$/, '')).ic; return `<span>${ic ? `<img src="https://wow.zamimg.com/images/wow/icons/small/${ic}.jpg" alt="">` : '<img alt="" hidden>'}${esc(n)}</span><i><u style="width:${100 * v / mx}%;background:${schoolOf(sch)[1]}"></u></i><b>${fmt(Math.round(v))}</b><small>${Math.round(100 * v / t)} %</small>`; }).join('')}${more ? `<span class="muted">+ ${l.length - 8} weitere</span><i></i><b>${fmt(Math.round(more))}</b><small>${Math.round(100 * more / t)} %</small>` : ''}</div>` +
+      `<div class="wtf">Ziele: ${tg.slice(0, 3).map(([n, v]) => `${esc(n)} ${Math.round(100 * v / tt)} %`).join(' · ')}${tg.length > 3 ? ` · + ${tg.length - 3} weitere` : ''}</div>`; };
   const list = sorted('dd', all, (a, b) => b.dmg - a.dmg);
   const ex = (v) => v ? fmt(Math.round(v)) : '<span class="muted">–</span>';
   $('t_dd').innerHTML = head('dd', [['Spieler', 'player'], ['Schaden', 'dmg', 1], ['DPS', 'dps', 1], ['Anteil', 'share', 1], ['Nach Schadensart', null], ['Engineering', 'engi', 1], ['Consumables & Procs', 'proc', 1], ['Pets & Totems', 'pet', 1]]) + '<tbody>' +
-    list.map(o => `${prow(o.player)}<td class="pname">${esc(o.player)}</td><td class="n">${fmt(o.dmg)}</td><td class="n">${fmt(o.dps)}</td><td class="n">${o.share.toLocaleString('de-DE')} %</td><td class="ddbc"><div class="ddbar">${bar(o.sch, o.dmg || 1, o.dmg / top)}</div></td><td class="n">${ex(o.engi)}</td><td class="n">${ex(o.proc)}</td><td class="n">${ex(o.pet)}</td></tr>`).join('') + '</tbody>';
+    list.map(o => `${prow(o.player)}<td class="pname">${esc(o.player)}</td><td class="n">${fmt(o.dmg)}</td><td class="n">${fmt(o.dps)}</td><td class="n">${o.share.toLocaleString('de-DE')} %</td><td class="ddbc hastip"><div class="ddbar">${bar(o.sch, o.dmg || 1, o.dmg / top, false)}</div><div class="tip">${tipOf(o)}</div></td><td class="n">${ex(o.engi)}</td><td class="n">${ex(o.proc)}</td><td class="n">${ex(o.pet)}</td></tr>`).join('') + '</tbody>';
   ddPlayer(rows, dur);
 };
 // casts per minute against the #1 log of the same spec on the same boss (Warcraft Logs, data/wcl-top.json)
@@ -578,31 +615,66 @@ function wasteText(pu, pl) {
   const pct = Math.round(100 * w.w / (w.w + w.a || 1)), tip = [...w.ab.map(([n, v]) => `${n}: ${fmt(v)}`), ...(w.s ? [`Nebenbei, zählt nicht (AoE, laufende DoTs): ${fmt(w.s)}`] : [])].join('\n');
   return `<p class="muted"${tip ? ` data-tip="${esc(tip)}"` : ''}><i class="shl"></i>${add} lebt ${pu.shield.map(([a, b]) => `${clock0(a)}–${clock0(b)}`).join(', ')}: ${w.w ? `<b class="${wasteBad(w) ? 'bad' : 'warn'}">${fmt(w.w)}</b> Schaden auf ${esc(boss)} verschwendet (${pct < 1 ? 'unter 1' : pct} % deines Schadens in der Phase)` : `<span class="ok">kein Schaden auf ${esc(boss)} verschwendet</span>`}</p>`;
 }
-function dpsChart(r, pl) {
-  const col = clsOf(pl) || 'var(--acc)', MK = DD_MK, mmss = clock0;
-  // damage cooldowns, trinkets and potions as markers in the DPS graph
-  const evOf = (pull) => S.D.events.filter(e => e.pull === pull && e.player === pl && (e.kind === 'Trinket' || e.kind === 'Potion' || e.kind === 'Racial' || (e.kind === 'Cooldown' && !DEF_CD[e.spell] && !NON_DMG_CD.has(e.spell))));
-  const mkOf = (e) => e.kind === 'Trinket' ? 'tr' : e.kind === 'Potion' ? 'pot' : 'cd';
-  const pu = S.D.pulls.find(p => p.pull === r.pull) || {}, W = 600, H = 170, n = Math.max(r.tl.length, Math.ceil((pu.dur || 0) / 5)), mx = Math.max(1, ...r.tl.map(v => v || 0)) / 5, pts = r.tl.map((v, i) => `${(i + 0.5) * W / n},${H - 4 - (H - 14) * ((v || 0) / 5) / mx}`).join(' ');
-    const ev = evOf(r.pull).sort((a, b2) => a.t - b2.t);
-    // markers stand above the graph with a line down to their time: events within 4 s form one group, groups that would touch go to the next row (340 px = narrowest card)
-    const grp = []; for (const e of ev) { const g = grp[grp.length - 1]; if (g && e.t - g[0].t <= 4) g.push(e); else grp.push([e]); }
-    const ends = [], LH = 38;
-    const mk = grp.map(g => { const t = g[0].t, x = Math.max(0, Math.min(W - 1, t / 5 * W / n)), w = Math.max(22 * g.length, 34) + 4, m = Math.max(g.length * 11 + 2, Math.min(340 - g.length * 11 - 2, 340 * x / W));
-      let ln = ends.findIndex(e => e <= m - w / 2); if (ln < 0) ln = ends.length; ends[ln] = m + w / 2;
-      return `<i class="dmkl" style="left:${(100 * x / W).toFixed(2)}%;top:${ln * LH + 24}px"></i><div class="dmk" style="left:clamp(${g.length * 11 + 2}px, ${(100 * x / W).toFixed(2)}%, calc(100% - ${g.length * 11 + 2}px));top:${ln * LH}px"><div class="dmki">${g.map(e => { const k = mkOf(e), nm = PRETTY_BACK[e.spell] || e.spell, { id, ic } = abInfo(nm), iid = ICON_ITEM[e.spell];
-        const href = iid ? `item=${iid}` : id ? `spell=${id}` : '', img = DD_MK_ICON[e.spell] || ic ? `https://wow.zamimg.com/images/wow/icons/small/${DD_MK_ICON[e.spell] || ic}.jpg` : '';
-        return `<a ${href ? `href="https://www.wowhead.com/forever/${href}" data-wowhead="${href}&domain=forever"` : ''} target="_blank" rel="noopener" data-wh-icon-added="true" data-wh-rename-link="false" style="--hc:${MK[k][1]}" aria-label="${esc(e.spell + ' · ' + mmss(e.t))}">${img ? `<img src="${img}" alt="">` : `<span class="ph">${esc(e.spell[0])}</span>`}</a>`; }).join('')}</div><span>${mmss(t)}</span></div>`; }).join('');
-    const avg = r.tl.reduce((a, v) => a + (v || 0), 0) / Math.max(1, r.tl.length) / 5, ay = H - 4 - (H - 14) * avg / mx;
-  return `<div class="dhead"><b>DPS-Verlauf</b> <span class="muted">Spitze ${fmt(Math.round(mx))}</span></div><div class="dwrap" style="padding-top:${ends.length * LH}px"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="ddsvg">${(pu.shield || []).map(([a, b]) => `<rect x="${a / 5 * W / n}" width="${(b - a) / 5 * W / n}" y="0" height="${H}" class="shb"/>`).join('')}<line x1="0" x2="${W}" y1="${ay}" y2="${ay}" class="davg"/><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>${mk}</div><div class="dax"><span>0:00</span><span>${mmss(pu.dur || 0)}</span></div>${wasteText(pu, pl)}`;
+// DPS graph: smoothed over 15 s (single 5 s steps jump with every big crit) next to the average of the other DPS, so a dip of the player can be told from a phase where nobody does damage
+const CURVES = new Map();
+function dpsCurve(pull, pl) {
+  const pu = S.D.pulls.find(p => p.pull === pull) || {}, dur = pu.dur || 1, n = Math.max(1, Math.ceil(dur / 5)), P = new Map(S.D.perf.filter(x => x.pull === pull).map(x => [x.player, x]));
+  const T = new Map((S.D.timeline || []).filter(x => x.pull === pull).map(x => [x.player, x])), end = (p) => { const t = T.get(p); return t && t.dead != null ? Math.min(dur, t.dead) : dur; };
+  const secs = (i, e) => Math.max(0, Math.min(5, e - i * 5)), rows = (S.D.dd || []).filter(x => x.pull === pull && x.tl);
+  // damage and seconds alive of a 15 s window around step i
+  const win = (l, i) => { let d = 0, s = 0; for (const [tl, e] of l) for (let j = Math.max(0, i - 1); j <= Math.min(n - 1, i + 1); j++) { const w = secs(j, e); if (w > 0) { d += tl[j] || 0; s += w; } } return s >= 2 ? d / s : null; };
+  const me = rows.filter(x => x.player === pl).map(x => [x.tl, end(pl)]), oth = (P.get(pl) || {}).role === 'DPS' ? rows.filter(x => x.player !== pl && (P.get(x.player) || {}).role === 'DPS').map(x => [x.tl, end(x.player)]) : [];
+  const a = [], b = []; for (let i = 0; i < n; i++) { a.push(i * 5 < end(pl) ? win(me, i) : null); b.push(oth.length ? win(oth, i) : null); }
+  const avg = (l) => { const v = l.filter(x => x != null); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0; }, ma = avg(a), mb = avg(b);
+  // at least 10 s below 60 % of the own average while the others are near or above theirs
+  const dips = []; if (oth.length) a.forEach((v, i) => { if (v == null || b[i] == null || v >= ma * 0.6 || b[i] < mb * 0.8) return; const l = dips[dips.length - 1]; if (l && l[1] === i * 5) l[1] = Math.min(end(pl), i * 5 + 5); else dips.push([i * 5, Math.min(end(pl), i * 5 + 5)]); });
+  const t = T.get(pl) || { gaps: [] };
+  return { pu, dur, a, b, ma, mb, oth: oth.length, dips: dips.filter(([x, y]) => y - x >= 10), gaps: t.gaps || [], dead: t.dead, max: Math.max(1, ...a.map(x => x || 0), ...b.map(x => x || 0)) };
 }
+function dpsChart(cv, pl, mx) {
+  const col = clsOf(pl) || 'var(--acc)', { pu, dur } = cv, W = 600, H = 170, B = 10, id = pu.pull;
+  // damage cooldowns, trinkets and potions as markers in the DPS graph
+  const ev = S.D.events.filter(e => e.pull === id && e.player === pl && (e.kind === 'Trinket' || e.kind === 'Potion' || e.kind === 'Racial' || (e.kind === 'Cooldown' && !DEF_CD[e.spell] && !NON_DMG_CD.has(e.spell)))).sort((a, b) => a.t - b.t);
+  const mkOf = (e) => e.kind === 'Trinket' ? 'tr' : e.kind === 'Potion' ? 'pot' : 'cd', X = (t) => Math.max(0, Math.min(W, W * t / dur)), Y = (v) => H - B - (H - B - 8) * v / mx;
+  CURVES.set(id, { ...cv, ev, pl });
+  // markers stand above the graph with a line down to their time: events within 4 s form one group, groups that would touch go to the next row (340 px = narrowest card)
+  const grp = []; for (const e of ev) { const g = grp[grp.length - 1]; if (g && e.t - g[0].t <= 4) g.push(e); else grp.push([e]); }
+  const ends = [], LH = 38;
+  const mk = grp.map(g => { const t = g[0].t, x = Math.min(W - 1, X(t)), w = Math.max(22 * g.length, 34) + 4, m = Math.max(g.length * 11 + 2, Math.min(340 - g.length * 11 - 2, 340 * x / W));
+    let ln = ends.findIndex(e => e <= m - w / 2); if (ln < 0) ln = ends.length; ends[ln] = m + w / 2;
+    return `<i class="dmkl" style="left:${(100 * x / W).toFixed(2)}%;top:${ln * LH + 24}px"></i><div class="dmk" style="left:clamp(${g.length * 11 + 2}px, ${(100 * x / W).toFixed(2)}%, calc(100% - ${g.length * 11 + 2}px));top:${ln * LH}px"><div class="dmki">${g.map(e => { const k = mkOf(e), nm = PRETTY_BACK[e.spell] || e.spell, { id, ic } = abInfo(nm), iid = ICON_ITEM[e.spell];
+      const href = iid ? `item=${iid}` : id ? `spell=${id}` : '', img = DD_MK_ICON[e.spell] || ic ? `https://wow.zamimg.com/images/wow/icons/small/${DD_MK_ICON[e.spell] || ic}.jpg` : '';
+      return `<a ${href ? `href="https://www.wowhead.com/forever/${href}" data-wowhead="${href}&domain=forever"` : ''} target="_blank" rel="noopener" data-wh-icon-added="true" data-wh-rename-link="false" style="--hc:${DD_MK[k][1]}" aria-label="${esc(e.spell + ' · ' + clock0(e.t))}">${img ? `<img src="${img}" alt="">` : `<span class="ph">${esc(e.spell[0])}</span>`}</a>`; }).join('')}</div><span>${clock0(t)}</span></div>`; }).join('');
+  // line through the middle of each step, drawn to the edges of the time alive
+  const line = (l, e) => { const p = l.map((v, i) => v == null ? null : [Math.min(i * 5 + 2.5, e), v]).filter(Boolean); if (!p.length) return []; return [[0, p[0][1]], ...p, [e, p[p.length - 1][1]]].map(([t, v]) => [X(t).toFixed(1), Y(v).toFixed(1)]); };
+  const str = (l) => l.map(p => p.join(',')).join(' '), e = cv.dead != null ? Math.min(dur, cv.dead) : dur, me = line(cv.a, e), ot = line(cv.b, dur), rect = (x, y, c, top = 0, h = H) => `<rect x="${X(x).toFixed(1)}" width="${Math.max(0, X(y) - X(x)).toFixed(1)}" y="${top}" height="${h}" class="${c}"/>`;
+  const raw = mx / 3, mag = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 5, 10].map(k => k * mag).find(k => k >= raw) || raw, ys = []; for (let v = st; v < mx * 0.97; v += st) ys.push(v);
+  const ts = dur > 420 ? 120 : dur > 150 ? 60 : 30, xs = []; for (let t = 0; t < dur - ts * 0.35; t += ts) xs.push(t);
+  const idle = cv.gaps.reduce((s, [x, y]) => s + y - x, 0), span = ([x, y]) => `${clock0(x)}–${clock0(y)}`, big = cv.dips.slice().sort((p, q) => (q[1] - q[0]) - (p[1] - p[0])).slice(0, 3).sort((p, q) => p[0] - q[0]);
+  const txt = [big.length ? `<span class="warn">Eingebrochen, während die anderen weiter Schaden machten:</span> ${big.map(span).join(', ')}` : cv.oth ? 'Keine längeren Einbrüche gegenüber den anderen.' : '', idle >= 5 ? `Untätig: ${Math.round(idle)} s` : ''].filter(Boolean).join(' · ');
+  return `<div class="dhead"><b>DPS-Verlauf</b> <span class="muted">${cv.oth ? `andere DPS im Schnitt ${fmt(Math.round(cv.mb))}` : ''}</span></div><div class="dwrap" style="padding-top:${ends.length * LH}px"><div class="dplot" data-cv="${esc(id)}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="ddsvg">${(pu.shield || []).map(([a, b]) => rect(a, b, 'shb')).join('')}${cv.dips.map(([a, b]) => rect(a, b, 'ddip', 0, H - B)).join('')}` +
+    `${ys.map(v => `<line x1="0" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" class="dgrid"/>`).join('')}${me.length ? `<polygon points="${me[0][0]},${H - B} ${str(me)} ${me[me.length - 1][0]},${H - B}" fill="${col}" fill-opacity=".16"/>` : ''}${ot.length ? `<polyline points="${str(ot)}" class="doth"/>` : ''}<polyline points="${str(me)}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` +
+    `${cv.gaps.map(([a, b]) => rect(a, b, 'didle', H - 6, 6)).join('')}${cv.dead != null ? rect(e, dur, 'ddead') : ''}</svg>${ys.map(v => `<span class="dyl" style="top:${(100 * Y(v) / H).toFixed(1)}%">${fmt(v)}</span>`).join('')}${cv.dead != null && dur - e > dur * 0.08 ? `<span class="dtot" style="left:${(100 * e / dur).toFixed(1)}%">tot</span>` : ''}<i class="dhov" hidden></i><div class="dread" hidden></div></div>${mk}</div>` +
+    `<div class="dax">${xs.map(t => `<span style="left:${(100 * t / dur).toFixed(2)}%">${clock0(t)}</span>`).join('')}<span class="end">${clock0(dur)}</span></div>${txt ? `<p class="muted">${txt}</p>` : ''}${wasteText(pu, pl)}`;
+}
+// values under the mouse or finger
+const curveOut = (keep) => { for (const x of document.querySelectorAll('.dplot .dhov:not([hidden]),.dplot .dread:not([hidden])')) if (x.parentNode !== keep) x.hidden = true; };
+for (const n of ['pointermove', 'pointerdown']) document.addEventListener(n, (ev) => {
+  const el = ev.target.closest && ev.target.closest('.dplot'), c = el && CURVES.get(el.dataset.cv); curveOut(el); if (!c) return;
+  const r = el.getBoundingClientRect(), f = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), t = f * c.dur, i = Math.min(c.a.length - 1, Math.floor(t / 5)), h = el.querySelector('.dhov'), d = el.querySelector('.dread'), v = (x) => x == null ? '–' : fmt(Math.round(x));
+  const near = c.ev.filter(e => Math.abs(e.t - t) <= Math.max(3, c.dur * 0.012)).map(e => e.spell), idle = c.gaps.some(([a, b]) => t >= a && t <= b);
+  h.style.left = d.style.left = 100 * f + '%'; d.classList.toggle('l', f > 0.5);
+  d.innerHTML = `<b>${clock0(t)}</b><br>${esc(c.pl)}: ${c.dead != null && t > c.dead ? 'tot' : v(c.a[i]) + ' DPS'}${c.oth ? `<br><span class="muted">Andere: ${v(c.b[i])} DPS</span>` : ''}${idle ? '<br><span class="bad">untätig</span>' : ''}${near.length ? '<br>' + esc([...new Set(near)].join(', ')) : ''}`;
+  h.hidden = d.hidden = false; });
+document.addEventListener('pointerleave', () => curveOut(null));
 function bossCards(player, rows) {
   const pulls = ddPulls(), cmp = topCompare(player, pulls), host = (S.wcl && S.wcl.host) || 'https://forever.warcraftlogs.com', by = new Map(cmp.map(c => [c.pull.pull, c])), tl = new Map(rows.filter(r => r.tl && r.tl.length).map(r => [r.pull, r]));
   const sc = cmp.filter(c => c.score != null), avg = sc.length ? Math.round(sc.reduce((a, c) => a + c.score, 0) / sc.length) : null, list = S.D.pulls.filter(p => p.kind === 'boss' && pulls.has(p.pull) && (by.has(p.pull) || tl.has(p.pull)));
   if (!list.length) return '<p class="muted">Rotation und DPS-Verlauf gibt es nur für Boss-Kämpfe.</p>';
   const top = avg != null ? (() => { const [, L, col] = gradeOf(avg); return `<div class="rdavg"><span class="grade" style="--gc:${col}"><b>${L}</b></span><div><b>Ø ${avg}/100</b> über ${sc.length} Boss-Kill${sc.length > 1 ? 's' : ''}</div></div>`; })() : S.topP && !S.top ? '<p class="muted">Lade Top-Logs …</p>' : '';
-  const leg = `<div class="ddleg">${sc.length ? '<span><i class="b"></i>Median der Top-Logs</span><span><i class="m"></i>Du</span>' : ''}<span><i class="a"></i>Ø DPS</span><span>Icon-Rand:</span>${Object.values(DD_MK).map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>`;
-  return `<div class="rdtop">${top}${leg}</div><div class="rdgrid">` + list.map(p => { const c = by.get(p.pull), t = tl.get(p.pull), chart = t ? dpsChart(t, player) : '', pr = S.D.perf.find(x => x.pull === p.pull && x.player === player) || {};
+  const cvs = new Map(list.filter(p => tl.has(p.pull)).map(p => [p.pull, dpsCurve(p.pull, player)])), top5 = (p) => Math.max(...list.filter(x => cvs.has(x.pull) && aggEnc(x) === aggEnc(p)).map(x => cvs.get(x.pull).max)); // same scale for all tries on a boss
+  const leg = `<div class="ddleg"><span><i class="l" style="border-color:${clsOf(player) || 'var(--acc)'}"></i>${esc(player)}</span><span><i class="a"></i>Andere DPS im Schnitt</span><span><i class="dl1"></i>Eingebrochen</span><span><i class="dl2"></i>Untätig</span></div><div class="ddleg">${sc.length ? '<span><i class="b"></i>Median der Top-Logs</span><span><i class="m"></i>Du</span>' : ''}<span>Icon-Rand:</span>${Object.values(DD_MK).map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>`;
+  return `<div class="rdtop">${top}<div>${leg}</div></div><div class="rdgrid">` + list.map(p => { const c = by.get(p.pull), t = tl.get(p.pull), chart = t ? dpsChart(cvs.get(p.pull), player, top5(p)) : '', pr = S.D.perf.find(x => x.pull === p.pull && x.player === player) || {};
     const wipe = p.kill ? 'Kill' : `Wipe${p.bossHp != null ? ` bei ${fmt(p.bossHp)} %` : ''}`, more = list.filter(x => aggEnc(x) === aggEnc(p)).length > 1 ? ' #' + tryNo(p) : '';
     const hd = (g = '') => `<div class="rdh"><div><h3>${esc(aggEnc(p))}${more}</h3><div class="muted"><span class="${p.kill ? 'ok' : 'bad'}">${wipe}</span> · ${clock0(p.dur || 0)}${pr.dps ? ` · ${fmt(pr.dps)} DPS` : ''}</div></div>${g}</div>`;
     if (!c || c.none) return `<div class="rdcard">${hd()}${c ? '<p class="muted">Keine Note: Unter den besten 40 Logs der Spec hat keins deine Kern-Talente (aktive Talente, die du benutzt, z. B. Holy Shock).</p>' : p.kill && S.top ? '<p class="muted">Keine Note: Für diesen Kill fehlen noch Vergleichsdaten von Warcraft Logs.</p>' : ''}${chart}</div>`;
@@ -635,18 +707,7 @@ function ddPlayer(rows, dur) {
 document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-ddtg],[data-ddtgname]'); if (!b) return;
   if (b.dataset.ddtgname != null) S.ddtg = S.ddtg === b.dataset.ddtgname ? '' : b.dataset.ddtgname; else S.ddtg = b.dataset.ddtg; DRAW.dd(); });
 document.addEventListener('change', (ev) => { if (ev.target.id === 'ddtgq') { S.ddtg = ev.target.value.trim(); DRAW.dd(); } });
-DRAW.overview = () => {
-  drawMe(); drawTimeline(); const all = !!S.ovall; $('ovmore').textContent = all ? 'Weniger Spalten' : 'Mehr Spalten'; $('ovmore').setAttribute('aria-pressed', String(all));
-  const rows = sorted('ov', S.D.perf.filter(inPull).map(r => ({ ...r, tal: r.tal || (S.D.perf.find(x => x.pull === NIGHT && x.player === r.player) || {}).tal, wcl: wclOf(r.player) ? wclOf(r.player).v : -1, ffd: ffOf(r.player), avd: Math.round(avOf(r.player)) })), (a, b) => S.wcl ? b.wcl - a.wcl || b.dps - a.dps : b.dps - a.dps);
-  const maxd = Math.max(1, ...rows.map(r => r.dps)), maxh = Math.max(1, ...rows.map(r => r.hps));
-  const bar = (v, m, c) => `<td class="n barcell"><span>${fmt(v)}</span><div class="bartrack"><div class="barfill" style="width:${Math.max(0, Math.min(100, 100 * v / m))}%;background:${c}"></div></div></td>`;
-  $('t_overview').innerHTML = head('ov', [['Spieler', 'player'], ['Rolle', 'role'], ...(all ? [['Talente', 'tal']] : []), ['DPS', 'dps', 1], ['HPS', 'hps', 1], ...(S.wcl ? [['WCL', 'wcl', 1]] : []), ['Activity', 'act', 1], ['Tode', 'deaths', 1], ['Vermeidbar', 'avd', 1], ...(all ? [['Taken', 'taken', 1], ['Friendly Fire', 'ffd', 1]] : []), ['Potions', 'pots', 1], ['CDs', 'cds', 1], ['Interrupts & Stuns', 'cc', 1], ...(all ? [['Dispels', 'disp', 1]] : []), ...(isOffi() ? [['Auffälligkeiten', null]] : [])]) + '<tbody>' +
-    rows.map(r => prow(r.player) + `<td><button class="cnt pn" data-me="${esc(r.player)}" title="Alles zu ${esc(r.player)} zeigen">${esc(r.player)}</button><small class="spec">${esc(r.spec)}</small></td><td class="rolec">${roleIcon(r.role)}</td>${all ? `<td class="talc">${talCell(r)}</td>` : ''}` +
-      bar(r.dps, maxd, clsOf(r.player) || 'var(--acc)') + bar(r.hps, maxh, clsOf(r.player) || 'var(--ok)') + (S.wcl ? wclCell(r.player) : '') + `<td class="n"><button class="cnt ${r.act < 60 ? 'bad' : r.act < 75 ? 'warn' : ''}" data-tl="${esc(r.player)}" title="Zeitleiste: wann war der Spieler untätig?">${r.act} %</button></td><td class="n">${r.deaths ? `<button class="cnt bad" data-go="deaths" data-dp="${esc(r.player)}">${r.deaths}</button>` : '0'}</td><td class="n">${r.avd ? `<button class="cnt" data-go="damage" data-player="${esc(r.player)}" title="Zu Damage Taken: vermeidbarer Schaden">${fmt(r.avd)}</button>` : '<span class="muted">0</span>'}</td>` + (all ? `<td class="n"><button class="cnt" data-go="damage" data-player="${esc(r.player)}" title="Zu Damage Taken">${fmt(r.taken)}</button></td>` + `<td class="n">${r.ffd ? `<button class="cnt" data-go="damage" data-player="${esc(r.player)}" data-ff="1" title="Zu Friendly Fire">${fmt(Math.round(r.ffd))}</button>` : '<span class="muted">0</span>'}</td>` : '') +
-      `<td class="n">${r.pots ? `<button class="cnt" data-go="cooldowns" data-player="${esc(r.player)}" data-cdg="__pot" title="Zu Potions & Cooldowns">${r.pots}</button>` : '<span class="muted">0</span>'}</td><td class="n">${r.cds ? `<button class="cnt" data-go="cooldowns" data-player="${esc(r.player)}" data-cdg="__cd" title="Zu Potions & Cooldowns">${r.cds}</button>` : '<span class="muted">0</span>'}</td><td class="n">${r.cc || ccLate(r.player) ? ccIcons(r) : '<span class="muted">0</span>'}</td>${all ? `<td class="n">${r.disp}</td>` : ''}${isOffi() ? `<td class="chips">${flagChips(r.player)}</td>` : ''}</tr>`).join('') + '</tbody>';
-};
-$('ovmore').onclick = () => { S.ovall = !S.ovall; try { localStorage.setItem('rb-ovall', S.ovall ? '1' : ''); } catch (e) { /* private mode */ } DRAW.overview(); refreshTips(); };
-try { S.ovall = !!localStorage.getItem('rb-ovall'); } catch (e) { /* private mode */ }
+DRAW.overview = () => { if (S.tl !== S.me) S.tl = null; drawMe(); drawTimeline(); };
 // elixir columns: ok = no remark, low = weaker version (orange !)
 const ELIX = {
   hp: { name: 'Health', best: 'Elixir of Greater Fortitude', ok: ['Elixir of Greater Fortitude', 'Elixir of the Phalanx'], low: ['Elixir of Fortitude', 'Elixir of Lesser Fortitude', 'Elixir of Minor Fortitude'] },
@@ -820,93 +881,11 @@ function avAmount(t, a, role) { if (!a) return 0; if (a === 'all') return t.amou
 const avRow = (t, A) => avAmount(t, A[t.ability], tankIn(S.D, t.player, t.pull) ? 'Tank' : '');
 // prim: the hit was on the primary target, which can't avoid abilities set to "not for the primary target"
 function isAvoid(player, ability, prim, pull) { return avoidIn(S.D, player, ability, prim, pull); }
-// ---------- wipe analysis ----------
-// all tries on one boss together: what kills the raid, when, how the kill was different, and who died with a defensive left
-const encOf = (p) => p.label.replace(/ #\d+.*$/, ''), tryNo = (p) => (p.label.match(/#(\d+)/) || [])[1] || '';
-const WIPE_MIN = 20, EARLY = 5; // shorter pulls are resets; the first 5 deaths of a wipe count, after that everything falls apart anyway
+const tryNo = (p) => (p.label.match(/#(\d+)/) || [])[1] || '';
 const hitsOf = (D, d) => D.deathhits.filter(h => h.pull === d.pull && h.player === d.player && h.death === d.t);
 function avoidIn(D, player, ability, prim, pull) { const a = avList()[ability]; return !a ? false : a === 'nonprimary' ? !prim : a === 'nontank' ? !tankIn(D, player, pull) : true; }
 // what a death is put down to: the ability that did the most damage in the last 10 s (the killing blow is often just a small tick)
 function deathCause(D, d) { const m = new Map(); for (const h of hitsOf(D, d)) m.set(h.ability, (m.get(h.ability) || 0) + h.amount); const t = [...m].sort((a, b) => b[1] - a[1])[0]; return t ? t[0] : d.killer === 'unknown' ? null : d.killer; }
-const deathsOf = (D, p) => D.deaths.filter(x => x.pull === p.pull).sort((a, b) => a.t - b.t);
-const pspan = (n, D = S.D) => { const p = D.perf.find(x => x.player === n); return `<span style="color:${(p && CLS[p.cls]) || 'inherit'}">${esc(n)}</span>`; };
-// times that lie close together as one spot: "0:54–1:12 (4×)"
-function timeSpots(ts) { const g = []; for (const t of [...ts].sort((a, b) => a - b)) { const l = g[g.length - 1]; if (l && t - l[l.length - 1] <= 12) l.push(t); else g.push([t]); }
-  const top = g.sort((a, b) => b.length - a.length || a[0] - b[0]).slice(0, 3).sort((a, b) => a[0] - b[0]), rest = g.length - top.length;
-  return top.map(l => { const a = mmss(l[0]), b = mmss(l[l.length - 1]); return `<span class="nw"><b>${a === b ? a : a + '–' + b}</b> <span class="muted">(${l.length}×)</span></span>`; }).join(', ') + (rest > 0 ? ` <span class="muted">+ ${rest} weitere</span>` : ''); }
-const HEALTHY = 60; // a defensive only counts as left unused if the player was at or below this % HP at least 1.5 s before dying, so not after a one-shot
-const hadTime = (D, d) => hitsOf(D, d).some(h => h.hp != null && h.hp > 0 && h.hp <= HEALTHY && h.dt <= -1.5);
-function drawWipes() {
-  const all = S.D.pulls.filter(p => p.kind === 'boss'), encs = [...new Set(all.filter(p => !p.kill).map(encOf))]; if (!encs.length) return;
-  const cur = all.find(p => p.pull === S.pull), se = aggParse(S.pull); if (se && encs.includes(se.enc) && S.wpull !== S.pull) { S.wpull = S.pull; S.wb = se.enc; }
-  if (cur && !cur.kill && S.wpull !== cur.pull) { S.wpull = cur.pull; S.wb = encOf(cur); S.wopen = new Set([cur.pull]); }
-  const real = (e) => all.filter(p => encOf(p) === e && !p.kill && p.dur >= WIPE_MIN).length;
-  if (!encs.includes(S.wb)) S.wb = encs.slice().sort((a, b) => real(b) - real(a))[0];
-  S.wopen = S.wopen || new Set();
-  $('wipesel').innerHTML = encs.map(e => { const n = all.filter(p => encOf(p) === e && !p.kill).length; return `<button class="opt" data-wb="${esc(e)}" aria-pressed="${e === S.wb}">${esc(e)} <span class="muted">${n}</span></button>`; }).join('');
-  const tries = all.filter(p => encOf(p) === S.wb), wp = tries.filter(p => !p.kill && p.dur >= WIPE_MIN), resets = tries.filter(p => !p.kill && p.dur < WIPE_MIN), kill = tries.find(p => p.kill);
-  const early = wp.flatMap(p => deathsOf(S.D, p).slice(0, EARLY).map((d, i) => ({ ...d, i, cause: deathCause(S.D, d) })));
-  const best = wp.filter(p => p.bossHp != null).sort((a, b) => a.bossHp - b.bossHp)[0];
-  $('wipesum').innerHTML = `<b>${esc(S.wb)}</b>: ${wp.length} Wipe${wp.length === 1 ? '' : 's'}${kill ? `, danach Kill nach ${mmss(kill.dur)}` : ', kein Kill an diesem Abend'}${best ? `. Bester Wipe: #${tryNo(best)} mit ${fmt(best.bossHp)} % Boss-HP` : ''}.${resets.length ? ` <span class="muted">${resets.length} Reset${resets.length > 1 ? 's' : ''} unter ${WIPE_MIN} s nicht gewertet.</span>` : ''}`;
-  $('wipebody').hidden = !wp.length; if (!wp.length) return;
-  // main causes
-  const c = new Map(); for (const d of early) { if (!d.cause) continue; const o = c.get(d.cause) || { n: 0, pulls: new Set(), first: 0, ts: [], who: new Map(), av: 0 };
-    o.n++; o.pulls.add(d.pull); if (!d.i) o.first++; o.ts.push(d.t); o.who.set(d.player, (o.who.get(d.player) || 0) + 1);
-    if (hitsOf(S.D, d).some(h => h.ability === d.cause && isAvoid(d.player, h.ability, h.prim, d.pull))) o.av++; c.set(d.cause, o); }
-  const top = [...c].sort((a, b) => b[1].pulls.size - a[1].pulls.size || b[1].n - a[1].n || b[1].first - a[1].first);
-  const shown = top.slice(0, S.wall ? 99 : 5);
-  $('t_wcause').innerHTML = '<thead><tr><th class="nosort">Ursache</th><th class="n nosort">In Wipes</th><th class="n nosort">Frühe Tode</th><th class="n nosort" title="Wie oft war es der erste Tod des Wipes">Erster Tod</th><th class="nosort">Wann</th><th class="nosort">Wen es traf</th></tr></thead><tbody>' +
-    shown.map(([k, o]) => `<tr><td>${abLink0(k)}${k.startsWith('Melee (') ? ` <span class="muted">${esc(k.slice(7, -1))}</span>` : ''}${tipIcon(k)}${o.av ? ex('bad pub', o.av === o.n ? 'Vermeidbar' : `Bei ${o.av} von ${o.n} Toden vermeidbar`) : ''}</td>` +
-      `<td class="n"><b>${o.pulls.size}</b> <span class="muted">von ${wp.length}</span><div class="wbar"><i style="width:${100 * o.pulls.size / wp.length}%"></i></div></td><td class="n">${o.n} <span class="muted">von ${early.length}</span></td><td class="n${o.first ? '' : ' muted'}">${o.first ? o.first + '×' : '—'}</td><td>${timeSpots(o.ts)}</td>` +
-      `<td class="wwho">${[...o.who].sort((a, b) => b[1] - a[1]).map(([n, x]) => pspan(n) + (x > 1 ? ` <span class="muted">${x}×</span>` : '')).join(', ')}</td></tr>`).join('') +
-    (top.length > 5 ? `<tr><td colspan="6"><button class="btn small" data-wall>${S.wall ? 'Weniger zeigen' : `${top.length - 5} weitere zeigen`}</button></td></tr>` : '') + '</tbody>';
-  // time line: one bar per try, one dot per death
-  const max = Math.max(...tries.map(p => p.dur)), step = max > 420 ? 120 : max > 150 ? 60 : 30, ticks = []; for (let t = 0; t <= max; t += step) ticks.push(t);
-  const grid = ticks.map(t => `<i class="wtick" style="left:${100 * t / max}%"></i>`).join('');
-  $('wipeline').innerHTML = `<div class="wtl wax"><span></span><div class="wtrack">${ticks.map(t => `<span style="left:${100 * t / max}%">${mmss(t)}</span>`).join('')}</div><span></span></div>` +
-    tries.filter(p => p.kill || p.dur >= WIPE_MIN).map(p => { const ds = deathsOf(S.D, p), open = S.wopen.has(p.pull);
-      const dots = ds.map((d, i) => { const hs = hitsOf(S.D, d), tot = hs.reduce((a, h) => a + h.amount, 0), av = tot ? Math.round(100 * hs.filter(h => isAvoid(d.player, h.ability, h.prim, d.pull)).reduce((a, h) => a + h.amount, 0) / tot) : 0, cs = deathCause(S.D, d);
-        return `<i class="wdot${av ? ' av' : ''}${i >= EARLY && !p.kill ? ' late' : ''}" style="left:${100 * Math.min(d.t, p.dur) / max}%;background:${clsOf(d.player) || 'var(--fg)'}" data-tip="${esc(`${mmss(d.t)} · ${d.player}\n${cs || 'Ursache unbekannt'}${av ? `\n${av} % vermeidbarer Schaden` : ''}`)}"></i>`; }).join('');
-      const det = !open ? '' : `<div class="wdet"><div class="wrap"><table><thead><tr><th class="n nosort">Zeit</th><th class="nosort">Spieler</th><th class="nosort">Ursache</th><th class="n nosort">Schaden 10 s</th><th class="nosort">Noch bereit</th></tr></thead><tbody>` +
-        (ds.slice(0, 8).map(d => { const r = defReady(d).filter(x => x[1]).map(x => x[0]), cs = deathCause(S.D, d), hs = hitsOf(S.D, d);
-          return `<tr><td class="n">${mmss(d.t)}</td><td>${pspan(d.player)}${tankIn(S.D, d.player, d.pull) ? ' <span class="muted">(Tank)</span>' : ''}</td><td>${cs ? abLink(cs) : '<span class="muted">unbekannt</span>'}${hs.some(h => h.ability === cs && isAvoid(d.player, h.ability, h.prim, d.pull)) ? ex('bad pub', 'Vermeidbar') : ''}</td><td class="n">${fmt(d.dmg10)}</td><td>${r.length ? r.map(k => k === 'Potion' ? 'Potion' : abLink(k)).join(', ') + (hadTime(S.D, d) ? '' : ' <span class="muted small">(zu schnell gestorben)</span>') : '<span class="muted">—</span>'}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">Keine Tode.</td></tr>') +
-        `</tbody></table></div><button class="btn small" data-wdeaths="${esc(p.pull)}">Alle Tode dieses Pulls im Detail</button></div>`;
-      return `<div class="wtl${p.kill ? ' kill' : ''}" data-wo="${esc(p.pull)}" role="button" tabindex="0" aria-expanded="${open}"><span class="wlab">${p.kill ? 'Kill' : 'Wipe'} #${tryNo(p)}</span><div class="wtrack">${grid}<div class="wfill" style="width:${100 * p.dur / max}%"></div>${dots}</div><span class="wend">${p.kill ? '<b class="ok">Kill</b>' : p.bossHp != null ? `<b>${fmt(p.bossHp)} %</b> HP` : '—'} <span class="muted">${mmss(p.dur)}</span></span></div>${det}`; }).join('');
-  // wipes against the kill
-  const other = !kill && S.wkill && S.wkill.enc === S.wb && S.wkill.of === S.raid ? S.wkill : null, K = kill ? { D: S.D, p: kill } : other && other.D ? other : null;
-  if (!K) $('t_wvk').innerHTML = `<tbody><tr><td class="muted">${other && other.busy ? 'Suche in den anderen Raids …' : other ? 'In den anderen Raids der Gilde gibt es noch keinen Kill von diesem Boss.' : `An diesem Abend gab es keinen Kill. <button class="btn small" data-wfind>Kill aus einem anderen Raid suchen</button>`}</td></tr></tbody>`;
-  else { const T = Math.min(K.p.dur, ...wp.map(p => p.dur)); // same time window for everyone, otherwise long pulls always look worse
-    const m = (D, p) => { const pf = D.perf.filter(x => x.pull === p.pull), ds = deathsOf(D, p), ev = D.events.filter(e => e.pull === p.pull && e.t <= T);
-      return { n: pf.length, dps: pf.reduce((a, x) => a + x.dps, 0), first: ds[0] ? ds[0].t : null, dead: ds.filter(d => d.t <= T).length, av: D.avhits.filter(h => h.pull === p.pull && avoidIn(D, h.player, h.ability, false, h.pull)).reduce((a, h) => a + h.hits.filter(x => x[0] <= T).reduce((s, x) => s + x[1], 0), 0),
-        pot: ev.filter(e => e.kind === 'Potion').length, cd: ev.filter(e => e.kind === 'Cooldown' || e.kind === 'Racial' || e.kind === 'Trinket').length }; };
-    const W = wp.map(p => m(S.D, p)), k = m(K.D, K.p), b = best ? m(S.D, best) : null, avg = (f) => { const v = W.map(x => x[f]).filter(x => x != null); return v.length ? v.reduce((a, x) => a + x, 0) / v.length : null; };
-    const until = `bis ${mmss(T)}`, rows = [['Spieler', 'n', 0, 0], ['Raid-DPS', 'dps', 1, 0], ['Erster Tod nach', 'first', 1, 1], [`Tode ${until}`, 'dead', -1, 0], [`Vermeidbarer Schaden ${until}`, 'av', -1, 0], [`Potions ${until}`, 'pot', 1, 0], [`Cooldowns, Racials, Trinkets ${until}`, 'cd', 1, 0]];
-    const f = (v, time) => v == null ? '—' : time ? mmss(v) : fmt(Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 10) / 10);
-    const when = K.D === S.D ? '' : ` <span class="muted small">${esc(K.date)}</span>`;
-    $('t_wvk').innerHTML = `<thead><tr><th class="nosort"></th><th class="n nosort">Ø Wipes</th>${b ? `<th class="n nosort">Bester Wipe (#${tryNo(best)})</th>` : ''}<th class="n nosort">Kill${when}</th><th class="n nosort">Kill gegen Ø Wipes</th></tr></thead><tbody>` +
-      rows.map(([l, key, dir, time]) => { const a = avg(key), v = k[key]; let diff = '—', cl = 'muted';
-        if (key === 'first' && v == null) { diff = 'kein Tod'; cl = 'ok'; } else if (a != null && v != null) { const d = v - a, big = Math.abs(d) >= Math.max(Math.abs(a) * 0.05, time ? 5 : 0.5); diff = (d > 0 ? '+' : d < 0 ? '−' : '') + f(Math.abs(d), time); if (dir && big) cl = d * dir > 0 ? 'ok' : 'bad'; }
-        return `<tr><td>${esc(l)}</td><td class="n">${f(a, time)}</td>${b ? `<td class="n">${f(b[key], time)}</td>` : ''}<td class="n"><b>${key === 'first' && v == null ? 'kein Tod' : f(v, time)}</b></td><td class="n ${cl}">${diff}</td></tr>`; }).join('') + '</tbody>'; }
-  // died with a defensive left
-  const un = new Map(); for (const d of early) { const o = un.get(d.player) || { n: 0, un: 0, k: new Map(), at: [] }; o.n++;
-    if (hadTime(S.D, d)) { const r = defReady(d).filter(x => x[1]).map(x => x[0]); if (r.length) { o.un++; for (const x of r) o.k.set(x, (o.k.get(x) || 0) + 1); o.at.push(`#${tryNo(S.D.pulls.find(p => p.pull === d.pull))} ${mmss(d.t)}`); } } un.set(d.player, o); }
-  const ul = [...un].filter(([, o]) => o.un).sort((a, b) => b[1].un - a[1].un || a[0].localeCompare(b[0]));
-  $('t_wunused').innerHTML = '<thead><tr><th class="nosort">Spieler</th><th class="n nosort">Frühe Tode</th><th class="n nosort">Davon mit Rettung bereit</th><th class="nosort">Was bereit war</th><th class="nosort">Wipe und Zeit</th></tr></thead><tbody>' +
-    (ul.map(([n, o]) => `<tr><td>${pspan(n)}</td><td class="n">${o.n}</td><td class="n"><b>${o.un}</b></td><td>${[...o.k].sort((a, b) => b[1] - a[1]).map(([k, x]) => (k === 'Potion' ? 'Potion' : abLink(k)) + (x > 1 ? ` <span class="muted">${x}×</span>` : '')).join(', ')}</td><td class="muted">${esc(o.at.join(', '))}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Niemand: Bei den frühen Toden war entweder alles auf Cooldown oder es ging zu schnell.</td></tr>') + '</tbody>';
-}
-// no kill that night: newest kill of the same boss in the guild's other raids
-async function findKill() {
-  const enc = S.wb, of = S.raid; S.wkill = { enc, of, busy: true }; drawWipes(); let hit = null;
-  try { const l = (await fetchJson('raids/index.json')).filter(n => n !== S.raid).sort().reverse();
-    for (const n of l) { const D = await fetchJson('raids/' + encodeURIComponent(n)), p = D.pulls.find(x => x.kind === 'boss' && x.kill && encOf(x) === enc), m = n.match(/^raid-(\d{4})-(\d\d)-(\d\d)/); if (p) { hit = { D, p, date: m ? `${m[3]}.${m[2]}.${m[1]}` : n }; break; } } } catch (e) { /* shown as not found */ }
-  if (S.wkill && S.wkill.enc === enc && S.wkill.of === of) { S.wkill = { enc, of, ...(hit || {}) }; if (tab === 'wipes') drawWipes(); }
-}
-document.addEventListener('click', (e) => { const t = e.target.closest('[data-wb],[data-wo],[data-wall],[data-wfind],[data-wdeaths]'); if (!t || e.target.closest('a')) return;
-  if (t.dataset.wdeaths != null) { S.pull = t.dataset.wdeaths; S.wpull = S.pull; drawPulls(); S.dp = ''; S.open.clear(); tab = 'deaths'; return draw(); }
-  if (t.dataset.wfind != null) return findKill();
-  if (t.dataset.wall != null) S.wall = !S.wall; else if (t.dataset.wb != null) { S.wb = t.dataset.wb; S.wall = false; } else { const k = t.dataset.wo; S.wopen.has(k) ? S.wopen.delete(k) : S.wopen.add(k); }
-  drawWipes(); });
-document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset && e.target.dataset.wo) { e.preventDefault(); const k = e.target.dataset.wo; e.target.click(); const n = document.querySelector(`[data-wo="${CSS.escape(k)}"]`); if (n) n.focus(); } });
 // death recap: hits and heals of the last 10 s on one time line, own actions of the last 15 s, defensives that were ready
 const DD_MK_ICON = { 'Mana Potion': 'inv_potion_76', 'Healing Potion': 'inv_potion_131', 'Thistle Tea': 'inv_drink_milk_05' };
 const NON_DMG_CD = new Set(['Innervate', 'Mana Tide Totem', 'Evocation', 'Rebirth', 'Tranquility', 'Divine Favor', "Nature's Swiftness", 'Frenzied Regeneration', 'Death Coil', 'Insight', 'Inner Focus']);
@@ -939,7 +918,6 @@ function deathRecap(r, hits) {
     `<div class="rsum"><b>Eigene Aktionen (letzte 15 s):</b> ${casts.length ? casts.map(c => `${abLink(c.spell)} <span class="muted">${fmt(c.dt)} s</span>`).join(' · ') : '<span class="muted">keine</span>'}</div>` +
     (ready.length ? `<div class="rsum"><b>Defensive:</b> ${ready.map(([k, ok, ago]) => ok ? `<span class="chip cbad" title="War bereit">${k === 'Potion' ? 'Potion' : abLink(k)} bereit</span>` : `<span class="chip" title="Vor ${ago} s benutzt">${k === 'Potion' ? 'Potion' : abLink(k)} auf CD</span>`).join(' ')} <span class="muted small">nur was der Spieler an dem Abend überhaupt benutzt hat</span></div>` : '') + '</div>';
 }
-DRAW.wipes = () => drawWipes();
 DRAW.deaths = () => {
   const names = [...new Set(S.D.perf.filter(r => r.pull === NIGHT).map(r => r.player))].sort();
   { const it = (n) => { const c = clsOf(n), k = clsKey(n); return `<span class="pname" style="color:${c || 'inherit'}">${k ? `<img src="https://wow.zamimg.com/images/wow/icons/small/classicon_${k.toLowerCase()}.jpg" alt="">` : ''}${esc(n)}</span>`; };
@@ -947,7 +925,7 @@ DRAW.deaths = () => {
       `<div class="melistbox" id="dplist" role="listbox" hidden><button role="option" data-dpick="" aria-selected="${!S.dp}" style="grid-column:1/-1">Alle Spieler</button>${names.map(n => `<button role="option" data-dpick="${esc(n)}" aria-selected="${n === S.dp}">${it(n)}</button>`).join('')}</div></div>`; }
   const rows = sorted('de', S.D.deaths.filter(r => inPullEv(r) && (!S.dp || r.player === S.dp)), (a, b) => +a.pull - +b.pull || a.t - b.t);
   let html = head('de', [['Sekunde', 't', 1], ['% des Pulls', 'pct', 1], ['Spieler', 'player'], ['Letzter Treffer', 'killer'], ['Quelle', 'source'], ['Schaden 10 s', 'dmg10', 1], ['Größte Anteile', null], ['Pull', 'pull']]) + '<tbody>';
-  for (const r of rows) { const k = r.pull + '|' + r.player + '|' + r.t, open = S.open.has(k) || (S.dp && rows.length <= 6);
+  for (const r of rows) { const k = r.pull + '|' + r.player + '|' + r.t, open = S.open.has(k) || (S.dp && rows.length === 1 && !S.open.size);
     html += prow(r.player, 'click', `data-death="${esc(k)}" tabindex="0" aria-expanded="${open}"`) + `<td class="n">${fmt(r.t)}</td><td class="n ${r.kill ? 'bad' : r.pct < 80 ? 'warn' : 'muted'}">${r.pct} %</td><td>${esc(r.player)}</td><td>${abLink(r.killer)}${(() => { const hs = S.D.deathhits.filter(h => h.pull === r.pull && h.player === r.player && h.death === r.t); const tot = hs.reduce((a, h) => a + h.amount, 0);
       const share = tot ? Math.round(100 * hs.filter(h => isAvoid(r.player, h.ability, h.prim, r.pull)).reduce((a, h) => a + h.amount, 0) / tot) : 0;
       return (isAvoid(r.player, r.killer, r.prim, r.pull) ? ex('bad pub', `Letzter Treffer war vermeidbar. ${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : share > 0 ? ex('bad pub', `Letzter Treffer war nicht vermeidbar, aber ${share} % des Schadens der letzten 10 s kamen aus vermeidbaren Fähigkeiten.`) : '') + (share > 0 ? `<span class="muted small"> ${share} %</span>` : ''); })()}</td><td class="muted">${esc(r.source)}</td><td class="n">${fmt(r.dmg10)}</td><td class="muted">${esc(r.top10)}</td><td class="muted">${esc(pullLabel(r.pull))}</td></tr>`;
@@ -1544,10 +1522,9 @@ function start(st) {
   // icons for group parts that did not happen in this log
   S.D.nameId = S.D.nameId || {}; for (const [n, id] of [['Demoralizing Shout', '11556'], ['Demoralizing Roar', '9898'], ['Faerie Fire', '9907'], ['Curse of Recklessness', '11717'], ['Holy Binding', '1328570']]) if (!S.D.nameId[n]) S.D.nameId[n] = id;
   S.D.nameId.Bloom = '1328622'; // the heal itself; raids saved earlier have no id for it, or the talent's
-  $('start').hidden = true; $('app').hidden = false; $('savebar').hidden = !S.own; tab = 'overview'; S.pull = S.D.pulls.some(r => r.pull === KILLS) ? KILLS : NIGHT; S.me = ''; S.gear = null; S.elixFl = null; S.playFl = null; S.wb = null; S.wpull = null; S.wopen = new Set(); S.wall = false; S.wkill = null;
+  $('start').hidden = true; $('app').hidden = false; $('savebar').hidden = !S.own; tab = 'overview'; S.pull = S.D.pulls.some(r => r.pull === KILLS) ? KILLS : NIGHT; S.me = ''; S.gear = null; S.elixFl = null; S.playFl = null;
   $('offi').hidden = true;
   if (st) { if (st.tab && DRAW[st.tab]) tab = st.tab; if (st.me) S.me = st.me; if (st.pull && aggAdd(S.D, st.pull)) S.pull = st.pull; if (st.p) { S.hl = st.p; S.flash = true; if (tab === 'gear') S.gp = st.p; if (tab === 'healers') S.hp = st.p; if (tab === 'deaths') S.dp = st.p; } }
-  { const w = S.D.pulls.some(p => p.kind === 'boss' && !p.kill); document.querySelector('.tab[data-tab=wipes]').hidden = !w; if (!w && tab === 'wipes') tab = 'overview'; } // no wipes that night: no wipe tab
   S.pmode = selMode() || 'a'; drawPulls(); $('sharebtn').hidden = S.own; S.gearP = buildGear(); draw();
   S.gearP.then(() => { if (tab === 'overview') draw(); }).catch(() => {});
 }
@@ -1571,7 +1548,10 @@ document.addEventListener('click', (e) => {
   if (t.dataset.go && DRAW[t.dataset.go]) { tab = t.dataset.go; S.hl = t.dataset.player; S.flash = true; if (tab === 'healers' && t.dataset.player) S.hp = t.dataset.player; return draw(); }
   if (t.dataset.cdp) { const on = S.cdp === t.dataset.cdp && S.cds === t.dataset.cds; S.cdp = on ? null : t.dataset.cdp; S.cds = on ? null : t.dataset.cds; return draw(); }
   if (t.dataset.ccp) { S.ccp = S.ccp === t.dataset.ccp ? null : t.dataset.ccp; return draw(); }
-  if (t.dataset.death) { const k = t.dataset.death; S.open.has(k) ? S.open.delete(k) : S.open.add(k); return draw(); }
+  if (t.dataset.death) { // one open at a time; the clicked row stays where it is on the screen
+    const k = t.dataset.death, y = t.getBoundingClientRect().top, was = t.getAttribute('aria-expanded') === 'true'; S.open.clear(); S.open.add(was ? '-' : k);
+    const fix = () => { const n = document.querySelector(`[data-death="${CSS.escape(k)}"]`); if (n) { scrollBy(0, n.getBoundingClientRect().top - y); n.focus({ preventScroll: true }); } };
+    draw().then(() => { fix(); setTimeout(fix, 60); }); return fix(); } // again once the spell icons are in
   if (t.dataset.gp) { S.gp = S.gp === t.dataset.gp ? null : t.dataset.gp; return draw(); }
 });
 document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[tabindex],th[data-sort]')) { e.preventDefault(); e.target.click(); } });
@@ -1608,8 +1588,8 @@ function route() { // back, forward or a changed link
   if (!open) return r ? openFromHash() : showStart();
   S.nav++; $('raidlist').classList.remove('busy');
   $('start').hidden = true; $('offi').hidden = true; $('app').hidden = false;
-  const wipes = S.D.pulls.some(p => p.kind === 'boss' && !p.kill), t = q.get('tab'), p = q.get('pull');
-  tab = DRAW[t] && $(t) && (t !== 'wipes' || wipes) ? t : 'overview';
+  const t = q.get('tab'), p = q.get('pull');
+  tab = DRAW[t] && $(t) ? t : 'overview';
   S.pull = p && aggAdd(S.D, p) ? p : defPull(); S.hl = q.get('p'); S.me = q.get('me') || ''; S.flash = false; S.open.clear();
   drawPulls(); S.fromUrl = true; draw();
 }

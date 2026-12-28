@@ -67,30 +67,29 @@
       <div class="tabg" role="presentation"><span class="tabgl">Leistung</span><button class="tab" role="tab" data-tab="overview" aria-selected="true">Übersicht</button><button class="tab" role="tab" data-tab="dd">Damage Done</button><button class="tab" role="tab" data-tab="healers">Heiler</button><button class="tab" role="tab" data-tab="tanks">Tanks</button></div>
       <div class="tabg" role="presentation"><span class="tabgl">Vorbereitung</span><button class="tab" role="tab" data-tab="consumables">Consumables</button><button class="tab" role="tab" data-tab="gear">Gear &amp; Enchants</button></div>
       <div class="tabg" role="presentation"><span class="tabgl">Im Kampf</span><button class="tab" role="tab" data-tab="cooldowns">Potions &amp; Cooldowns</button><button class="tab" role="tab" data-tab="cc">Interrupts &amp; Stuns</button><button class="tab" role="tab" data-tab="debuffs">Buffs &amp; Debuffs</button></div>
-      <div class="tabg" role="presentation"><span class="tabgl">Überleben</span><button class="tab" role="tab" data-tab="deaths">Tode</button><button class="tab" role="tab" data-tab="damage">Damage Taken &amp; Friendly Fire</button><button class="tab" role="tab" data-tab="wipes">Wipe-Analyse</button></div>
+      <div class="tabg" role="presentation"><span class="tabgl">Überleben</span><button class="tab" role="tab" data-tab="deaths">Tode</button><button class="tab" role="tab" data-tab="damage">Damage Taken &amp; Friendly Fire</button></div>
     </nav>
 
     <section id="dd" hidden>
      <div class="card">
       <h2>Schaden pro Spieler</h2>
-      <p class="note">Klick auf einen Spieler zeigt seine Fähigkeiten und für jeden Boss Rotation und DPS-Verlauf.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Für die oben gewählten Pulls.</li><li>Der Balken ist nach Schadensart eingefärbt.</li><li>Engineering, Consumables &amp; Procs und Pets &amp; Totems sind im Gesamtschaden enthalten und zusätzlich einzeln aufgeführt.</li><li>Klick auf einen Spieler zeigt seine Fähigkeiten, sein Melee-Trefferbild und für jeden Boss Rotation und DPS-Verlauf.</li></ul></details>
+      <p class="note">Mouse-over auf einen Balken zeigt die wichtigsten Fähigkeiten und Ziele. Klick auf einen Spieler zeigt für jeden Boss Rotation und DPS-Verlauf.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Für die oben gewählten Pulls.</li><li>Der Balken ist nach Schadensart eingefärbt.</li><li>Engineering, Consumables &amp; Procs und Pets &amp; Totems sind im Gesamtschaden enthalten und zusätzlich einzeln aufgeführt.</li><li>Klick auf einen Spieler zeigt seine Fähigkeiten, sein Melee-Trefferbild und für jeden Boss Rotation und DPS-Verlauf.</li></ul></details>
       <div class="ddtg"><label for="ddtgq">Ziel:</label> <input id="ddtgq" list="ddtglist" placeholder="Alle Ziele, oder Ziel suchen …" autocomplete="off"><datalist id="ddtglist"></datalist> <button class="segb" id="ddtgb" data-ddtg="boss">Nur Boss</button> <button class="segb" id="ddtga" data-ddtg="adds">Nur Adds</button> <button class="segb" id="ddtgx" data-ddtg="">Alle</button></div>
       <div id="ddschool" class="ddschool"></div>
       <div class="wrap"><table id="t_dd"></table></div>
      </div>
      <div class="card" id="ddpcard" hidden>
       <h2 id="ddptitle"></h2>
-      <div class="ddgrid"><div class="wrap"><table id="t_ddab"></table></div><div><h3>Ziele</h3><div class="wrap"><table id="t_ddtg"></table></div><h3>Melee-Trefferbild</h3><div id="ddmt"></div></div></div>
-      <h3>Boss-Kämpfe: Rotation und DPS-Verlauf</h3><p class="note">Deine Hauptzauber im Vergleich mit den besten Logs deiner Spec auf demselben Boss, darunter dein DPS-Verlauf mit Cooldowns, Trinkets und Potions.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Pro Boss-Kill werden die Hauptzauber deiner Spec mit dem Median der 5 besten Logs bei Warcraft Logs verglichen, die deine Kern-Talente haben (aktive Talente, die im Kampf benutzt werden, z. B. Holy Shock).</li><li>Die Hauptzauber sind pro Spec festgelegt: DoTs, Debuffs und Slice and Dice zählen nach Uptime, alles andere nach Casts pro Minute.</li><li>Raid-Debuffs, die meist einer für alle übernimmt (z. B. Faerie Fire), und lange Cooldowns zählen nicht.</li><li>Sonya Darkhallow: Solange ihr Avatar lebt (graue Fläche), nimmt sie 99 % weniger Schaden. Verschwendet ist, was gezielte Angriffe auf sie in dieser Zeit ohne diese Reduktion gemacht hätten, inklusive Crits und Rüstung.</li><li>Nicht verschwendet: AoE, Treffer, die gleichzeitig ein anderes Ziel treffen, DoTs von vor der Phase und alles, solange der Spieler Sonya tankt.</li><li>Sunder Armor zählt nicht, wenn ihn auf diesem Boss ein anderer Spieler länger gehalten hat.</li><li>Heroic Strike und Cleave zählen bei Protection und Fury zusammen als ein Zauber, denn je nach Boss ist mal der eine, mal der andere richtig; wie viele es sein sollten, geben die Top-Logs für diesen Boss vor.</li><li>Pro Zauber zählt deine Leistung bis 100 %, mehr gleicht keinen anderen Zauber aus.</li><li>Note: S ab 95, A ab 85, B ab 75, C ab 65, D ab 50, darunter F.</li><li>Deine Werte zählen nur, solange du gelebt hast.</li></ul></details><div id="ddtop"></div>
+      <details class="tsdet ddall"><summary>Alle Fähigkeiten, Ziele und Trefferbild</summary><div class="ddgrid"><div class="wrap"><table id="t_ddab"></table></div><div><h3>Ziele</h3><div class="wrap"><table id="t_ddtg"></table></div><h3>Melee-Trefferbild</h3><div id="ddmt"></div></div></div></details>
+      <h3>Boss-Kämpfe: Rotation und DPS-Verlauf</h3><p class="note">Deine Hauptzauber im Vergleich mit den besten Logs deiner Spec auf demselben Boss, darunter dein DPS-Verlauf mit Cooldowns, Trinkets und Potions. Mouse-over auf die Kurve zeigt die Werte.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>DPS-Verlauf: Durchschnitt über jeweils 15 Sekunden, damit einzelne Crits keine Zacken machen. Alle Versuche an einem Boss haben dieselbe Höhe und lassen sich direkt vergleichen.</li><li>Gestrichelt: Durchschnitt der anderen DPS, solange sie leben. Fallen beide Kurven, liegt es am Kampf; fällt nur deine, liegt es an dir.</li><li>Gelbe Fläche: mindestens 10 Sekunden unter 60 % deines Schnitts, während die anderen mindestens 80 % von ihrem hatten.</li><li>Rote Striche unten: mindestens 2,5 Sekunden ohne Aktion. Dunkel: tot.</li><li>Pro Boss-Kill werden die Hauptzauber deiner Spec mit dem Median der 5 besten Logs bei Warcraft Logs verglichen, die deine Kern-Talente haben (aktive Talente, die im Kampf benutzt werden, z. B. Holy Shock).</li><li>Die Hauptzauber sind pro Spec festgelegt: DoTs, Debuffs und Slice and Dice zählen nach Uptime, alles andere nach Casts pro Minute.</li><li>Raid-Debuffs, die meist einer für alle übernimmt (z. B. Faerie Fire), und lange Cooldowns zählen nicht.</li><li>Sonya Darkhallow: Solange ihr Avatar lebt (graue Fläche), nimmt sie 99 % weniger Schaden. Verschwendet ist, was gezielte Angriffe auf sie in dieser Zeit ohne diese Reduktion gemacht hätten, inklusive Crits und Rüstung.</li><li>Nicht verschwendet: AoE, Treffer, die gleichzeitig ein anderes Ziel treffen, DoTs von vor der Phase und alles, solange der Spieler Sonya tankt.</li><li>Sunder Armor zählt nicht, wenn ihn auf diesem Boss ein anderer Spieler länger gehalten hat.</li><li>Heroic Strike und Cleave zählen bei Protection und Fury zusammen als ein Zauber, denn je nach Boss ist mal der eine, mal der andere richtig; wie viele es sein sollten, geben die Top-Logs für diesen Boss vor.</li><li>Pro Zauber zählt deine Leistung bis 100 %, mehr gleicht keinen anderen Zauber aus.</li><li>Note: S ab 95, A ab 85, B ab 75, C ab 65, D ab 50, darunter F.</li><li>Deine Werte zählen nur, solange du gelebt hast.</li></ul></details><div id="ddtop"></div>
      </div>
     </section>
 
     <section id="overview" class="card">
-      <h2>Leistung pro Spieler</h2>
-      <p class="note">Klick auf eine Überschrift sortiert, Klick auf eine Zahl springt zu den Details.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Klick auf eine Spaltenüberschrift sortiert.</li><li>Klick auf Tode oder Interrupts &amp; Stuns springt zu den Details.</li><li>Spec ist aus den benutzten Fähigkeiten geschätzt.</li><li>Activity: Anteil der eigenen Lebenszeit, in dem der Spieler beschäftigt war – Casts mit Cast-Zeit vom Start bis zum Ende, sonst 1,5 s pro Aktion; eigene Auto-Attacks und Wand-Schüsse bis zum nächsten Schlag (max. 3,8 s), Ticks kanalisierter Spells, Pet-Angriffe je 1,5 s.</li><li>HPS = effektive Heilung plus Absorbs.</li></ul></details>
-      <div class="mebox"><div class="mehead"><b>Mein Abend</b> <span id="mesel"></span></div><div id="melist"></div></div>
-      <div class="bar-row"><button class="btn small" id="ovmore" aria-pressed="false">Mehr Spalten</button></div>
-      <div class="wrap"><table id="t_overview"></table></div>
+      <h2>Mein Abend</h2>
+      <p class="note">Spieler wählen, dann stehen hier alle wichtigen Zahlen für die oben gewählten Kämpfe. Klick auf eine Kachel springt zu den Details.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Spec ist aus den benutzten Fähigkeiten geschätzt.</li><li>Platz und Median vergleichen nur Spieler mit derselben Rolle.</li><li>Activity: Anteil der eigenen Lebenszeit, in dem der Spieler beschäftigt war – Casts mit Cast-Zeit vom Start bis zum Ende, sonst 1,5 s pro Aktion; eigene Auto-Attacks und Wand-Schüsse bis zum nächsten Schlag (max. 3,8 s), Ticks kanalisierter Spells, Pet-Angriffe je 1,5 s. Klick zeigt die Zeitleiste.</li><li>HPS = effektive Heilung plus Absorbs.</li><li>„Ganzer Abend“ zählt immer alle Boss-Kämpfe, egal was oben gewählt ist.</li></ul></details>
+      <div><span id="mesel"></span></div>
+      <div id="melist"></div>
       <div id="tlbox" class="tlbox" hidden><div class="bar-row"><h3 id="tltitle"></h3><button class="btn small" id="tlclose">Schließen</button></div>
         <p class="note">Ein Balken pro Boss-Pull. Rot = mindestens 2,5 s ohne Aktion (kein Cast, kein Auto-Attack, kein Channel-Tick), dunkel = tot. Mouse-over zeigt Länge und Zeitpunkt.</p>
         <div id="tlbody"></div></div>
@@ -119,27 +118,6 @@
       <div class="wrap"><table id="t_ccsum"></table></div>
       <h3 id="cc_title"></h3>
       <div class="wrap"><table id="t_ccdetail"></table></div>
-    </section>
-
-    <section id="wipes" class="card" hidden>
-      <h2>Wipe-Analyse</h2>
-      <p class="note">Woran scheitern die Versuche an einem Boss? Gewertet werden die ersten 5 Tode pro Wipe.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Alle Versuche an einem Boss zusammen, unabhängig davon, ob oben Kills oder Wipes gewählt sind.</li><li>Gewertet werden pro Wipe die ersten 5 Tode, danach bricht meistens ohnehin alles zusammen.</li></ul></details>
-      <div class="pick" id="wipesel" role="group" aria-label="Boss"></div>
-      <p class="lead" id="wipesum"></p>
-      <div id="wipebody">
-        <h3>Hauptursachen</h3>
-        <p class="note">Was hat die Spieler getötet? Rotes ! = vermeidbar.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Ursache = die Fähigkeit, die in den letzten 10 s vor dem Tod am meisten Schaden gemacht hat.</li><li>Sortiert danach, in wie vielen Wipes sie vorkam.</li><li>Rotes ! = vermeidbar.</li></ul></details>
-        <div class="wrap"><table id="t_wcause"></table></div>
-        <h3>Alle Versuche</h3>
-        <p class="note wleg">Jeder Punkt ist ein Tod in der Klassenfarbe des Spielers: <i class="wdot av" style="background:#C69B6D"></i> roter Ring = mit vermeidbarem Schaden, <i class="wdot" style="background:#C69B6D"></i> ohne. Blass = ab dem 6. Tod. Klick auf einen Versuch zeigt die ersten Tode.</p>
-        <div id="wipeline"></div>
-        <h3>Was war beim Kill anders?</h3>
-        <p class="note">Grün = beim Kill besser als bei den Wipes, rot = schlechter.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Tode, vermeidbarer Schaden, Potions und Cooldowns zählen bei allen nur bis zur Länge des kürzesten Versuchs, damit es vergleichbar bleibt.</li><li>Grün = beim Kill besser, rot = schlechter.</li></ul></details>
-        <div class="wrap"><table id="t_wvk"></table></div>
-        <h3>Ungenutzte Rettung</h3>
-        <p class="note">Früh gestorben, obwohl Healthstone, Potion oder ein Defensive bereit war.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Früh gestorben, obwohl Healthstone, Potion oder ein Defensive bereit war.</li><li>Zählt nur, wenn der Spieler mindestens 1,5 s vor dem Tod schon bei höchstens 60 % HP war, also Zeit zum Reagieren hatte.</li><li>Berücksichtigt wird nur, was der Spieler an dem Abend überhaupt benutzt hat.</li></ul></details>
-        <div class="wrap"><table id="t_wunused"></table></div>
-      </div>
     </section>
 
     <section id="deaths" hidden>
