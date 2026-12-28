@@ -28,7 +28,7 @@ code{background:var(--panel);padding:0 4px;border-radius:var(--rs)}
 .btn{font:inherit;background:var(--acc);color:var(--bg);border:0;border-radius:var(--r);padding:8px 14px;cursor:pointer;font-weight:600}
 .progress{flex-basis:100%;height:20px;background:var(--panel);border-radius:var(--r);position:relative;overflow:hidden}
 .progress .bar{height:100%;background:var(--acc);width:0}
-.progress span{position:absolute;left:8px;top:1px;font-size:var(--f2);color:var(--bg);mix-blend-mode:difference}
+.progress span{position:absolute;left:8px;top:1px;font-size:var(--f2);color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 1px 2px #000}
 .bar-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 select{font:inherit;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:var(--r);padding:5px 8px;max-width:100%}
 select.small{font-size:var(--f2);padding:2px 4px}

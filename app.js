@@ -26,11 +26,14 @@ async function wh(kind, id) {
 async function pool(items, n, fn) { const out = []; let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } })); return out; }
 
 // a log with several raids or dungeons asks first which one to read
-let scanW = null, loadW = null;
-function run(file) {
-  if (scanW) scanW.terminate(); if (loadW) loadW.terminate(); loadW = null; $('parts').hidden = true;
+let scanW = null, loadW = null, runNo = 0;
+// always the current parser.js: browsers may keep an old copy for a while even after Ctrl+F5, and that one does not know the newer messages
+const parserUrl = () => fetch('parser.js', { cache: 'no-cache' }).then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => URL.createObjectURL(new Blob([t], { type: 'text/javascript' }))).catch(() => 'parser.js');
+async function run(file) {
+  if (scanW) scanW.terminate(); if (loadW) loadW.terminate(); scanW = loadW = null; $('parts').hidden = true; const no = ++runNo;
   $('err').hidden = true; $('progress').hidden = false; $('ptext').textContent = 'Lese Datei …'; $('bar').style.width = '0%';
-  const w = scanW = new Worker('parser.js'), whole = () => { w.terminate(); scanW = null; load(file); };
+  const url = await parserUrl(); if (no !== runNo) return; // another file was picked meanwhile
+  const w = scanW = new Worker(url), whole = () => { w.terminate(); scanW = null; load(file); };
   w.onerror = whole;
   w.onmessage = (m) => { if (m.data.type !== 'parts') return whole(); const r = m.data.res; if (r.parts.length < 2) return whole(); w.terminate(); scanW = null; $('progress').hidden = true; showParts(file, r); };
   w.postMessage({ type: 'scan', file });
@@ -47,11 +50,12 @@ function cutPart(file, head, p) {
   const same = [p.name, p.t0.replace(/\D+/g, '').slice(8, 12)].join('-').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return new File([`${p.t0}  COMBAT_LOG_VERSION,${head}\r\n`, ...p.cut.map(([a, b]) => file.slice(a, b))], file.name.replace(/(\.[a-z]+)?$/i, `-${same}$1`), { type: 'text/plain' });
 }
-function load(file) {
-  if (loadW) loadW.terminate();
+async function load(file) {
+  if (loadW) loadW.terminate(); loadW = null; const no = ++runNo;
   S.file = file; S.wcl = null;
   $('err').hidden = true; $('progress').hidden = false;
-  const w = loadW = new Worker('parser.js');
+  const url = await parserUrl(); if (no !== runNo) return;
+  const w = loadW = new Worker(url);
   const status = (t, p) => { $('ptext').textContent = t; $('bar').style.width = Math.round(100 * p) + '%'; };
   w.onmessage = async (m) => {
     const d = m.data;
