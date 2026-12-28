@@ -4,6 +4,12 @@
 const aggEnc = (p) => p.label.replace(/ #\d+.*$/, '');
 function aggParse(id) { const m = /^@(.+)~([akw])$/.exec(id || ''); return m ? { enc: m[1], mode: m[2] } : null; }
 function aggPulls(D, enc, mode) { return D.pulls.filter(p => p.kind === 'boss' && !p.agg && aggEnc(p) === enc && (mode === 'a' || !!p.kill === (mode === 'k'))); }
+// tank on a pull: tank of the whole night, or on at least one try of this boss (someone who only tanks a boss with a swap is a DPS over the night)
+const TANK_AT = new WeakMap();
+function tankIn(D, player, pull) { let c = TANK_AT.get(D);
+  if (!c) { const key = new Map(D.pulls.filter(p => p.kind === 'boss' && !p.agg).map(p => [p.pull, aggEnc(p)])), t = D.perf.filter(r => r.role === 'Tank' && String(r.pull)[0] !== '@');
+    c = { key, night: new Set(t.filter(r => r.pull === 'night').map(r => r.player)), at: new Set(t.map(r => r.player + '|' + (key.get(r.pull) || r.pull))) }; TANK_AT.set(D, c); }
+  return c.night.has(player) || c.at.has(player + '|' + (c.key.get(pull) || pull)); }
 // all rows of the given pulls as one row each per player, debuff ...; returns { perf: [...], taken: [...], ... }
 function aggRows(D, id, pulls) {
   const ids = new Set(pulls.map(p => p.pull)), dur = new Map(pulls.map(p => [p.pull, p.dur])), out = {};
@@ -53,4 +59,4 @@ function aggAdd(D, id) {
 }
 // a raid without the added rows (for saving it as a file)
 function aggStrip(D) { const o = { ...D }; for (const [k, v] of Object.entries(o)) if (Array.isArray(v)) o[k] = v.filter(r => !(r && typeof r.pull === 'string' && r.pull[0] === '@')); return o; }
-if (typeof module !== 'undefined') module.exports = { aggRows, aggAdd, aggStrip, aggParse, aggPulls };
+if (typeof module !== 'undefined') module.exports = { tankIn, aggRows, aggAdd, aggStrip, aggParse, aggPulls };
