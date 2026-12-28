@@ -1,12 +1,12 @@
 {
- "zeit": "2026-12-28T14:37:33.345Z",
+ "zeit": "2026-12-28T16:42:51.773Z",
  "uptimeAbfrage": "Tabelle, Gegner, Filter Name",
  "buffAbfrage": "Buff-Tabelle, Quelle",
- "mitBuffs": 35,
+ "mitBuffs": 36,
  "limitErreicht": false,
- "kombinationen": 310,
- "geholt": 310,
- "mitUptime": 310,
+ "kombinationen": 352,
+ "geholt": 352,
+ "mitUptime": 352,
  "tests": [
   {
    "variante": "Tabelle, Gegner, Filter Name",
@@ -14,12 +14,24 @@
    "ok": true,
    "debuffs": [
     [
-     "Stun",
-     2
+     "Corruption",
+     63
+    ],
+    [
+     "Siphon Life",
+     51
     ],
     [
      "Bane of Agony",
      90
+    ],
+    [
+     "Wrack",
+     25
+    ],
+    [
+     "Stun",
+     2
     ],
     [
      "Subjugate Demon",
@@ -32,18 +44,6 @@
     [
      "Shadow Vulnerability",
      10
-    ],
-    [
-     "Corruption",
-     63
-    ],
-    [
-     "Siphon Life",
-     51
-    ],
-    [
-     "Wrack",
-     25
     ]
    ]
   }
