@@ -706,7 +706,8 @@
    },
    {
     "n": "Slice and Dice",
-    "m": "cpm"
+    "m": "up",
+    "buff": true
    },
    {
     "n": "Eviscerate",
@@ -724,7 +725,8 @@
    },
    {
     "n": "Slice and Dice",
-    "m": "cpm"
+    "m": "up",
+    "buff": true
    },
    {
     "n": "Eviscerate",

@@ -80,6 +80,8 @@ const SPLIT_NAMES = { 1271414: ['Collapsing Star', 'Collapsing Star (Debuff)'] }
 const NEAR_PRIM = new Set(['Fan of Knives']);
 const COST_POT = /^(?!Create ).*(?:Potion|^Restore Mana$|Stoneshield|Mighty Rage|Great Rage|^Rage$|Invulnerability|Free Action|Living Action|Healthstone|Demonic Rune|Dark Rune|Restore Energy|Purging|Nightmare|Shadow Protection|Beast Slaying|Spellblasting|Frenzy|Healing Potion|Thistle Tea)|Sapper|Dynamite|Grenade|Bomb|Target Dummy|Explosive Sheep|Repair Bot|Oil of Immolation|Fire Shield/;
 
+// own buffs that count with their uptime in the rotation grade (data/mainspells-manual.json: "buff")
+const SELF_UP = new Set(['Slice and Dice']);
 // --- line splitting: commas outside quotes; brackets are only in COMBATANT_INFO (handled apart)
 function split(s) {
   const out = []; let cur = '', q = false;
@@ -243,6 +245,7 @@ function analyse(text, progress, CONS) {
       else { const o = dbState.get(k) || [1, null]; if (/^\d+$/.test(p[13] || '') && ev.endsWith('_DOSE')) o[0] = +p[13]; if (ev === 'SPELL_AURA_APPLIED') o[0] = 1; const w = isP(src) ? src : (owner.get(src) || null); if (w) o[1] = w; dbState.set(k, o); } }
     if (ev === 'UNIT_DIED' && !isP(dst)) for (const k of [...dbState.keys()]) if (k.startsWith(dst + '|')) dbState.delete(k);
     if (p[12] === 'DEBUFF' && isP(src) && !isP(dst) && (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH' || ev === 'SPELL_AURA_APPLIED_DOSE' || ev === 'SPELL_AURA_REMOVED')) pdbSet(src + '|' + p[10], dst, ev !== 'SPELL_AURA_REMOVED', t);
+    if (p[12] === 'BUFF' && src === dst && isP(src) && SELF_UP.has(p[10]) && ev.startsWith('SPELL_AURA_')) pdbSet(src + '|' + p[10], dst, ev !== 'SPELL_AURA_REMOVED', t);
     if (ev === 'UNIT_DIED' && !isP(dst) && pdbRev.has(dst)) { for (const k of pdbRev.get(dst)) pdbSet(k, dst, false, t); pdbRev.delete(dst); }
     if (isP(dst) && BUFF_GROUP[p[10]] && p[12] === 'BUFF' && ev.startsWith('SPELL_AURA_')) { const k = dst + '|' + BUFF_GROUP[p[10]];
       if (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') { if (!buffOn.has(k)) buffOn.set(k, ev === 'SPELL_AURA_REFRESH' && !(buffIv.get(k) || []).length ? t0 : t); /* a refresh without an apply: it was already on when logging started */ if (isP(src)) { const b = listOf(buffBy, BUFF_GROUP[p[10]]); b.push(src); } }

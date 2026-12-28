@@ -525,16 +525,19 @@ function topCompare(player, pulls) {
     const cr = S.D.casts.find(x => x.pull === pl.pull && x.player === player), pr = S.D.perf.find(x => x.pull === pl.pull && x.player === player); if (!cr || !pr) continue;
     const alive = pr.alive || pl.dur || 60, min = alive / 60, mine = Object.fromEntries(cr.c.map(([n, k]) => [n, Math.round(100 * k / min) / 100]));
     const upr = ((S.D.up || []).find(x => x.pull === pl.pull && x.player === player) || { u: [] }).u, myUp = Object.fromEntries(upr.map(([n, sec]) => [n, Math.min(100, Math.round(100 * sec / alive))]));
+    for (const [n, sec] of Object.entries(f[9] || {})) if (myUp[n] == null) myUp[n] = Math.min(100, Math.round(100 * sec / alive)); // own buffs of older raids: uptime from Warcraft Logs
     const sets = (S.D.talents || {})[player] || [], myb = ((sets.find(x => x.pulls.includes(pl.pull)) || sets[0]) || {}).nodes || [], myCore = coreTal(myb, mine), sig = [...myCore].sort().join(',');
     const bn = new Set(myb.map(([id]) => String(id)));
     const bench = (top.bench || []).filter(b => b.n).find(b => b.sig === sig) || (top.bench || []).filter(b => b.n).find(b => { const l = b.logs[0], ln = new Set(l.nodes.map(([id]) => String(id))); return myCore.every(id => ln.has(id)) && coreTal(l.nodes, b.cpm).every(id => bn.has(id)); });
     if (!bench) { out.push({ pull: pl, top, none: true }); continue; }
     // Sunder Armor is shared work: it does not count if another player kept it up longer on this boss
     const oth = (S.D.up || []).filter(x => x.pull === pl.pull && x.player !== player).map(x => [x.player, Math.round(100 * Math.max(0, ...x.u.filter(([n]) => n === 'Sunder Armor' || n === 'Sundered Armor').map(([, sec]) => sec)) / (pl.dur || 1))]).sort((a, b) => b[1] - a[1])[0];
-    const sund = oth && oth[1] >= 30 && oth[1] > (myUp['Sunder Armor'] || 0) ? oth : null, bval = (b, { n, m, sum }) => sum ? sum.reduce((a, x) => a + (b.cpm[x] || 0), 0) : (m === 'up' ? b.up : b.cpm)[n] || 0;
+    const sund = oth && oth[1] >= 30 && oth[1] > (myUp['Sunder Armor'] || 0) ? oth : null, bval = (b, { n, m, sum }) => sum ? sum.reduce((a, x) => a + (b.cpm[x] || 0), 0) : ((m === 'up' ? b.up : b.cpm) || {})[n] || 0;
     // main spells: talents the player does not have are left out, as are spells the benchmark does not use
-    const spells = mainSpells(top.cls, top.spec).filter((x) => (!actNode.has(x.n) || bn.has(String(actNode.get(x.n)))) && bval(bench, x) >= (x.m === 'up' ? 5 : 0.5) && !(sund && x.n === 'Sunder Armor'))
-      .map((x) => { const { n, m, sum } = x, b = Math.round(100 * bval(bench, x)) / 100, y = bval({ up: myUp, cpm: mine }, x); return { n, m, b, y, r: b ? y / b : 0, ic: sum ? [...sum].sort((p, q) => (bench.cpm[q] || 0) - (bench.cpm[p] || 0))[0] : n }; });
+    // own buffs (Slice and Dice) count with their uptime; as long as one side has no uptime they count with casts per minute
+    const bup = { ...bench.up, ...bench.bu }, asUp = (x) => !x.buff ? x : (bench.bu || {})[x.n] != null && (myUp[x.n] != null || !mine[x.n]) ? { ...x, m: 'up' } : { ...x, m: 'cpm' };
+    const spells = mainSpells(top.cls, top.spec).map(asUp).filter((x) => (!actNode.has(x.n) || bn.has(String(actNode.get(x.n)))) && bval({ up: bup, cpm: bench.cpm }, x) >= (x.m === 'up' ? 5 : 0.5) && !(sund && x.n === 'Sunder Armor'))
+      .map((x) => { const { n, m, sum } = x, b = Math.round(100 * bval({ up: bup, cpm: bench.cpm }, x)) / 100, y = bval({ up: myUp, cpm: mine }, x); return { n, m, b, y, r: b ? y / b : 0, ic: sum ? [...sum].sort((p, q) => (bench.cpm[q] || 0) - (bench.cpm[p] || 0))[0] : n }; });
     const score = spells.length ? Math.round(100 * spells.reduce((a, x) => a + Math.min(1, x.r), 0) / spells.length) : null;
     const tc = bench.cpm, rows = [...new Set([...Object.keys(tc), ...Object.keys(mine)])].filter(n => !NO_CPM.has(n) && ((tc[n] || 0) >= 1 || (mine[n] || 0) >= 1))
       .map(n => { const t = tc[n] || 0, m = mine[n] || 0, d = t ? Math.round(100 * (m - t) / t) : null, low = t >= 1 && d <= -15 && t - m >= 0.5; return { n, t, m, d, low, dc: Math.round((m - t) * min) }; }).sort((a, b) => b.t - a.t || b.m - a.m);

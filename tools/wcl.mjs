@@ -50,6 +50,8 @@ for (const file of raids) {
   if (codes.length) (cfg.reports = cfg.reports || {})[file] = codes.length === 1 ? codes[0] : codes;
   if (!codes.length) { console.log(file, ': kein Report gefunden'); continue; }
   const code = codes[0], players = {};
+  // buff uptimes of our kills never change: keep the ones already fetched
+  const oldBu = new Map(); try { for (const p of Object.values(JSON.parse(fs.readFileSync(path.join(ROOT, 'data/wcl', file), 'utf8')).players || {})) for (const f of p.fights) if (f[9]) oldBu.set(`${f[4]}|${f[2]}|${f[5]}|${f[8]}`, f[9]); } catch (e) { /* first time */ }
   for (const c0 of codes) {
   const d = await gql('query($c:String){reportData{report(code:$c){startTime fights(killType:Encounters){id name kill} rankings(compare:Parses)}}}', { c: c0 });
   const rep = d.reportData.report; const rk = (rep.rankings && rep.rankings.data) || [];
@@ -57,7 +59,8 @@ for (const file of raids) {
     for (const role of ['tanks', 'healers', 'dps']) for (const c of ((f.roles || {})[role] || {}).characters || []) {
       if (c.rankPercent == null) continue; const nm = String(c.name).split(/[ -]/)[0]; // WCL names carry the realm ("Dy La"), the site uses the bare name
       const p = players[nm] || (players[nm] = { id: c.id, fights: [] });
-      p.fights.push([boss, Math.round(c.rankPercent), f.fightID, role === 'healers' ? 'hps' : 'dps', c0, c.id, (f.encounter && f.encounter.id) || 0, c.class || '', c.spec || '']); } }
+      p.fights.push([boss, Math.round(c.rankPercent), f.fightID, role === 'healers' ? 'hps' : 'dps', c0, c.id, (f.encounter && f.encounter.id) || 0, c.class || '', c.spec || '']);
+      const bu = oldBu.get(`${c0}|${f.fightID}|${c.id}|${c.spec || ''}`); if (bu) p.fights[p.fights.length - 1].push(bu); } }
   }
   for (const p of Object.values(players)) p.avg = Math.round(p.fights.reduce((a, x) => a + x[1], 0) / p.fights.length);
   fs.writeFileSync(path.join(ROOT, 'data/wcl', file), JSON.stringify({ host: cfg.host, code, players, fetched: new Date().toISOString() }));
@@ -114,23 +117,24 @@ const UP_VARIANTS = [
   ['Ereignisse, Gegner, Quelle', 'events', 'hostilityType:Enemies,sourceID:$s', null],
   ['Ereignisse, Gegner, Filter Name', 'events', 'hostilityType:Enemies,filterExpression:$x', nameX]];
 const abilOf = new Map();
-async function upBy([, kind, args, x], e) {
+async function upBy([, kind, args, x], e, buff = false) { // buff: buffs on the player instead of debuffs on enemies
+  const DT = buff ? 'Buffs' : 'Debuffs';
   const decl = 'query($c:String,$f:[Int]' + (args.includes('$s') ? ',$s:Int' : '') + (args.includes('$x') ? ',$x:String' : ''), vars = { c: e.code, f: [e.fight] };
   if (args.includes('$s')) vars.s = e.actor; if (args.includes('$x')) vars.x = x(e);
   const up = {};
   if (kind === 'table') {
-    const r = await gql(`${decl}){reportData{report(code:$c){table(dataType:Debuffs,fightIDs:$f,${args})}}}`, vars), tb = r.reportData.report.table, d = (tb && (tb.data || tb)) || {}, tot = d.totalTime || e.ms || 1;
+    const r = await gql(`${decl}){reportData{report(code:$c){table(dataType:${DT},fightIDs:$f,${args})}}}`, vars), tb = r.reportData.report.table, d = (tb && (tb.data || tb)) || {}, tot = d.totalTime || e.ms || 1;
     for (const a of d.auras || []) if (a.name && a.totalUptime) { const k = bare(a.name); up[k] = Math.min(100, Math.max(up[k] || 0, Math.round(100 * a.totalUptime / tot))); }
     return up;
   }
   if (!abilOf.has(e.code)) { const r = await gql('query($c:String){reportData{report(code:$c){masterData{abilities{gameID name}}}}}', { c: e.code }); abilOf.set(e.code, new Map((r.reportData.report.masterData.abilities || []).map(a => [a.gameID, bare(a.name)]))); }
   const names = abilOf.get(e.code), on = new Map(), iv = {}; let from = null, t0 = 0, t1 = 0;
   for (let page = 0; page < 5; page++) {
-    const r = await gql(`${decl}${from ? ',$t:Float' : ''}){reportData{report(code:$c){fights(fightIDs:$f){startTime endTime} events(dataType:Debuffs,fightIDs:$f,limit:10000,${args}${from ? ',startTime:$t' : ''}){data nextPageTimestamp}}}}`, from ? { ...vars, t: from } : vars), rep = r.reportData.report;
+    const r = await gql(`${decl}${from ? ',$t:Float' : ''}){reportData{report(code:$c){fights(fightIDs:$f){startTime endTime} events(dataType:${DT},fightIDs:$f,limit:10000,${args}${from ? ',startTime:$t' : ''}){data nextPageTimestamp}}}}`, from ? { ...vars, t: from } : vars), rep = r.reportData.report;
     if (rep.fights && rep.fights[0]) { t0 = rep.fights[0].startTime; t1 = rep.fights[0].endTime; }
-    for (const ev of rep.events.data || []) { const n = names.get(ev.abilityGameID); if (!n || ev.sourceID !== e.actor || ev.targetID === e.actor) continue; const k = `${n}|${ev.targetID}|${ev.targetInstance || 0}`;
-      if (/^(apply|refresh)debuff/.test(ev.type)) { if (!on.has(k)) on.set(k, ev.type === 'refreshdebuff' ? t0 : ev.timestamp); }
-      else if (ev.type === 'removedebuff') { (iv[n] = iv[n] || []).push([on.has(k) ? on.get(k) : t0, ev.timestamp]); on.delete(k); } }
+    for (const ev of rep.events.data || []) { const n = names.get(ev.abilityGameID); if (!n || ev.sourceID !== e.actor || (ev.targetID === e.actor) !== buff) continue; const k = `${n}|${ev.targetID}|${ev.targetInstance || 0}`;
+      if (/^(apply|refresh)(de)?buff/.test(ev.type)) { if (!on.has(k)) on.set(k, ev.type.startsWith('refresh') ? t0 : ev.timestamp); }
+      else if (/^remove(de)?buff$/.test(ev.type)) { (iv[n] = iv[n] || []).push([on.has(k) ? on.get(k) : t0, ev.timestamp]); on.delete(k); } }
     from = rep.events.nextPageTimestamp; if (!from) break;
   }
   for (const [k, t] of on) { const n = k.split('|')[0]; (iv[n] = iv[n] || []).push([t, t1]); }
@@ -138,6 +142,39 @@ async function upBy([, kind, args, x], e) {
   return up;
 }
 let upVar = null; const upTest = [];
+// own buffs that count with their uptime (Slice and Dice; "buff" in data/mainspells-manual.json): for the benchmark logs and for our own kills.
+// Like above the query is found by trying: it must return a listed buff for a log in which it was cast
+const BUV = 1, BUFFS = new Map(); try { for (const [k, l] of Object.entries(JSON.parse(fs.readFileSync(path.join(ROOT, 'data/mainspells-manual.json'), 'utf8')))) { const b = l.filter(x => x.buff).map(x => x.n); if (b.length) BUFFS.set(k, b); } } catch (e) { /* none */ }
+const BU_VARIANTS = [
+  ['Buff-Tabelle, Quelle', 'table', 'sourceID:$s', null],
+  ['Buff-Tabelle, Ziel', 'table', 'targetID:$s', null],
+  ['Buff-Tabelle, Filter Name', 'table', 'filterExpression:$x', nameX],
+  ['Buff-Ereignisse, Quelle', 'events', 'sourceID:$s', null]];
+let buVar = null; const buTest = [];
+const pickBu = (up, l) => Object.fromEntries(l.map(n => [n, up[n] || 0]));
+async function findBuVariant() {
+  const tests = []; for (const t of Object.values(top)) { const l = BUFFS.get(`${t.cls}|${t.spec}`), b = t.v === 4 && l && (t.bench || []).find(y => y.logs.length && l.some(n => y.cpm[n] >= 1)); if (b) tests.push({ l, e: { ...b.logs[0], ms: b.logs[0].min * 60000 } }); if (tests.length === 2) break; }
+  for (const v of BU_VARIANTS) for (const { l, e } of tests) {
+    try { const up = pickBu(await upBy(v, e, true), l), ok = Object.values(up).some(u => u >= 10); buTest.push({ variante: v[0], log: `${e.code}#${e.fight}`, ok, buffs: up }); if (ok) { buVar = v; console.log('Buff-Abfrage:', v[0]); return; } }
+    catch (err) { buTest.push({ variante: v[0], log: `${e.code}#${e.fight}`, ok: false, fehler: String(err.message).slice(0, 200) }); }
+  }
+  if (tests.length) console.log('Buff-Abfrage: keine Variante liefert die Buffs, es zählen weiter Casts pro Minute');
+}
+async function fillBu() {
+  if (!BUFFS.size) return; if (!buVar) { if (buTest.length || await pointsLeft() < 400) return; await findBuVariant(); if (!buVar) return; }
+  for (const [key, t] of Object.entries(top)) { const l = BUFFS.get(`${t.cls}|${t.spec}`); if (!l || t.v !== 4 || t.buOk === BUV) continue; if (await pointsLeft() < 400) { stop = true; return; }
+    try { for (const b of t.bench) { const got = []; for (const x of b.logs) { const ck = `${x.code}:${x.fight}:${x.name}`, e = LC[ck] || { ...x, ms: x.min * 60000 };
+        if (e.buv !== BUV) { try { e.bu = pickBu(await upBy(buVar, e, true), l); } catch (err) { if (!isPrivate(err)) throw err; e.bu = null; } e.buv = BUV; } if (e.bu) got.push(e.bu); }
+        if (got.length) b.bu = Object.fromEntries(l.map(n => [n, Math.round(median(got.map(u => u[n] || 0)))])); }
+      t.buOk = BUV; console.log('Buffs', key, t.bench.map(b => JSON.stringify(b.bu || null)).join(' / ')); } catch (e) { console.log('Buffs', key, 'Fehler:', e.message); } }
+  // our own kills: seconds per buff as 10th value of the fight
+  for (const file of raids) { const f0 = path.join(ROOT, 'data/wcl', file); let w; try { w = JSON.parse(fs.readFileSync(f0, 'utf8')); } catch (e) { continue; } let ch = false; const dur = new Map();
+    for (const [nm, p] of Object.entries(w.players || {})) for (const f of p.fights) { const l = BUFFS.get(`${f[7]}|${f[8]}`); if (!l || f[9]) continue; if (await pointsLeft() < 400) { stop = true; break; }
+      try { if (!dur.has(f[4])) { const r = await gql('query($c:String){reportData{report(code:$c){fights(killType:Encounters){id startTime endTime}}}}', { c: f[4] }); dur.set(f[4], new Map(r.reportData.report.fights.map(x => [x.id, x.endTime - x.startTime]))); }
+        const ms = dur.get(f[4]).get(f[2]); if (!ms) continue; const up = pickBu(await upBy(buVar, { code: f[4], fight: f[2], actor: f[5], name: nm, ms }, true), l);
+        f[9] = Object.fromEntries(Object.entries(up).map(([n, u]) => [n, Math.round(u * ms / 1e5)])); ch = true; } catch (e) { console.log('Buffs', file, nm, f[0], 'Fehler:', e.message); } }
+    if (ch) { fs.writeFileSync(f0, JSON.stringify(w)); console.log('Buffs', file, 'eigene Kills ergänzt'); } }
+}
 async function findUpVariant() {
   const tests = []; for (const [cls, spec] of [['Warlock', 'Affliction'], ['Shaman', 'Elemental'], ['Warrior', 'Protection']]) { const t = Object.values(top).find(x => x.v === 4 && x.cls === cls && x.spec === spec && (x.bench || []).some(b => b.logs.length)); if (t) { const b = t.bench.find(y => y.logs.length); tests.push({ e: { ...b.logs[0], ms: b.logs[0].min * 60000 }, cast: new Set(Object.keys(b.cpm)) }); } }
   for (const v of UP_VARIANTS) for (const { e, cast } of tests) {
@@ -156,6 +193,7 @@ async function pointsLeft() { try { const r = await gql('query{rateLimitData{lim
 // rotation benchmark per boss and spec: for each of our builds, the median of the 5 best logs (up to rank 40) with the same core talents
 let fetched = 0, stop = false;
 if (Object.values(top).some(t => t.v === 4) && await pointsLeft() >= 400) await findUpVariant();
+await fillBu();
 // benchmarks without uptimes: only fetch the uptimes of their logs. First one boss per spec (for the main spell lists), the rest after the missing bosses
 async function fillUp(list) {
   if (upVar) for (const [key, t] of list) { if (stop || t.v !== 4 || t.upOk === UPV) continue; if (await pointsLeft() < 400) { stop = true; break; }
@@ -193,10 +231,11 @@ for (const [key, [enc, cls, spec, metric, boss]] of want) {
     fetched++; console.log('Top-Log', key, bench.map(x => `${x.n} Logs`).join(' / '));
   } catch (e) { console.log('Top-Log', key, 'Fehler:', e.message); }
 }
+await fillBu();
 await fillUp(Object.entries(top));
 fs.writeFileSync(TOP_F, JSON.stringify(top));
 // which uptime query worked, and how far the benchmarks are (to check a run without its log)
-{ const v4 = Object.values(top).filter(t => t.v === 4); fs.writeFileSync(path.join(ROOT, 'data/wcl-status.json'), JSON.stringify({ zeit: new Date().toISOString(), uptimeAbfrage: upVar && upVar[0], limitErreicht: stop, kombinationen: want.size, geholt: v4.length, mitUptime: v4.filter(t => t.upOk === UPV).length, tests: upTest }, null, 1) + '\n'); }
+{ const v4 = Object.values(top).filter(t => t.v === 4); fs.writeFileSync(path.join(ROOT, 'data/wcl-status.json'), JSON.stringify({ zeit: new Date().toISOString(), uptimeAbfrage: upVar && upVar[0], buffAbfrage: buVar && buVar[0], mitBuffs: v4.filter(t => t.buOk === BUV).length, limitErreicht: stop, kombinationen: want.size, geholt: v4.length, mitUptime: v4.filter(t => t.upOk === UPV).length, tests: upTest, buffTests: buTest }, null, 1) + '\n'); }
 // keep the logs of all current benchmarks (also those not looked at in this run)
 // and every log looked at in the last 30 days (also those without the right core talents, so they are not checked again)
 for (const t of Object.values(top)) for (const b of t.bench || []) for (const l of b.logs) usedLC.add(`${l.code}:${l.fight}:${l.name}`);
