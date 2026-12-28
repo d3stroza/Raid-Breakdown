@@ -1308,7 +1308,9 @@ const STATKEY = { str: 'Strength', agi: 'Agility', sta: 'Stamina', int: 'Intelle
 const STATNAME = { str: 'Strength', agi: 'Agility', sta: 'Stamina', int: 'Intellect', spi: 'Spirit', def: 'Defense', armor: 'Armor', heal: 'Healing', spell: 'Spell Damage', crit: '% Crit', scrit: '% Spell Crit', haste: '% Haste',
   dodge: '% Dodge', block: '% Block', dmg: 'Weapon Damage', fire: 'Fire Damage', frost: 'Frost Damage', shadow: 'Shadow Damage', nature: 'Nature Damage', arcane: 'Arcane Damage', holy: 'Holy Damage', mp5: 'MP5', threat: '% Threat' };
 const SPIKES = { 1704: 'Thorium Shield Spike', 43: 'Iron Shield Spike', 463: 'Mithril Shield Spike' };
-const KITS = { 8719: 'Armor Kit (neu, ID 8719)', 8737: 'Armor Kit (neu, ID 8737)', 8491: 'vermutlich Armor Kit (ID 8491)', 8492: 'Mystic Rugged Armor Kit' };
+const KITS = { 8719: 'Armor Kit (neu, ID 8719)', 8737: '+8 % Laufgeschwindigkeit (Armor Kit)', 8491: 'vermutlich Armor Kit (ID 8491)', 8492: 'Mystic Rugged Armor Kit' };
+// movement speed on the boots (Minor Speed and the newer kit) is as good as the best enchant, for every spec
+const SPEED = new Set([911, 8737]);
 // armor kits that count as an enchant: only used where a spec's list below names them
 const KIT_ENCH = { kit8492: { enchant: 8492, class: 4, inv: 1 << 5 | 1 << 20 | 1 << 7 | 1 << 8 | 1 << 10, sub: 0, stats: { spell: 6, armor: 40 }, special: 'kit', name: 'Mystic Rugged Armor Kit', item: 252487 } };
 const ARCANA = { 2543: 'Arcanum of Rapidity (+1% Haste)', 2544: 'Arcanum of Focus (+8 Spell Damage/Healing)', 2545: 'Arcanum of Protection (+1% Dodge)', 1503: 'Lesser Arcanum of Constitution (+150 HP)',
@@ -1436,6 +1438,7 @@ async function buildGear() {
           if (cur && cur.stats) { const es = cur.stats; tot.sp += es.spell || 0; tot.heal += es.heal || es.spell || 0; /* healing enchants state the full amount, spell damage is not on top */ tot.crit += es.crit || 0; tot.scrit += es.scrit || 0; } if (eid === 2544) { tot.sp += 8; tot.heal += 8; } }
         if (!main || [10, 11, 12, 13, 17, 5, 6, 2].includes(idx) || (idx === 16 && ![13, 14, 22, 23].includes(it.inv))) { slots.push(row); return; }
         row.enchanter = true; row.missing = !eid;
+        if (idx === 7 && SPEED.has(eid)) { Object.assign(row, { best: curtext, beststats: '+8% Laufgeschwindigkeit' }); slots.push(row); return; }
         if (idx === 0) {
           const kind = r.role === 'Tank' ? 'Tank' : (caster || r.role === 'Healer' ? 'Caster' : 'Melee');
           const [arc, lib, st, mats, fee] = kind === 'Tank' ? TANK_HEAD : [...HEAD[kind], 0]; const c = headCost(arc, lib, mats, fee);
