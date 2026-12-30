@@ -228,6 +228,15 @@ const median = (l) => { const s = [...l].sort((x, y) => x - y); return s.length 
 // good sundering: 15 s with one player who can sunder, 1.5 s less for each further one, at least 9 s (rogues count once Expose Armor applies Sundered Armor)
 function sunderLimit(pull) { const rog = S.D.debuffs.some(r => r.debuff === 'Sundered Armor'), n = S.D.perf.filter(r => r.pull === pull && (r.cls === 'WARRIOR' || (rog && r.cls === 'ROGUE'))).length;
   return Math.max(9, 15 - 1.5 * Math.max(0, n - 1)); }
+// Sunder Armor of one warrior: how often he used it and on how many boss pulls (from 20 s on) he was there
+const SUNDER_DAY = '2026-12-28', sunderNew = () => { const d = raidDay(); return !d || d >= SUNDER_DAY; };
+function sunderUse(player, ids = bossIds()) {
+  const long = new Set(S.D.pulls.filter(p => ids.has(p.pull) && p.kind === 'boss' && p.dur >= 20 && p.act !== 0).map(p => p.pull)), pulls = S.D.perf.filter(x => x.player === player && long.has(x.pull)).length; let cast = 0, hit = 0;
+  for (const x of S.D.casts || []) if (x.player === player && ids.has(x.pull)) for (const [n, c] of x.c || []) if (n === 'Sunder Armor') cast += c;
+  for (const x of S.D.debuffs) if (ids.has(x.pull) && x.debuff === 'Sunder Armor') for (const [p, c] of x.by || []) if (p === player) hit += c;
+  return { n: Math.max(cast, hit), pulls };
+}
+const sunderSlack = (u) => u.pulls > 0 && u.n < u.pulls; // less than once per boss pull
 function playFlags() {
   const out = [], bp = bossIds(), night = S.D.perf.filter(r => r.pull === NIGHT);
   // interrupts and stuns: only classes that have them (no ferals)
@@ -265,7 +274,9 @@ function playFlags() {
     const slowL = sundRows.filter(r => r.five == null || r.five > sunderLimit(r.pull)), night5 = Math.max(0, ...S.D.debuffs.filter(r => r.pull === NIGHT && (r.debuff === 'Sunder Armor' || r.debuff === 'Sundered Armor')).map(r => r.full ?? 0));
     const rogues = S.D.debuffs.some(r => r.debuff === 'Sundered Armor'), cls = rogues ? ['WARRIOR', 'ROGUE'] : ['WARRIOR'], who = night.filter(r => cls.includes(r.cls)).map(r => r.player);
     const parts = []; if (slowL.length * 3 >= sundRows.length) parts.push(`auf ${slowL.length} von ${sundRows.length} Boss-Pulls langsamer als erlaubt bis 5 Stacks (Grenze je nach Anzahl Warrior 9–15 s)`); if (night5 < lim('debHint')[0]) parts.push(`5 Stacks nur ${night5} % der Zeit`);
-    if (parts.length) for (const p of who) out.push({ player: p, area: 'debuff', sub: true, text: `Sunder Armor (Gruppenaufgabe): ${parts.join(', ')}` });
+    const slack = new Set(!sunderNew() || !(S.D.casts || []).length ? [] : night.filter(r => r.cls === 'WARRIOR' && sunderSlack(sunderUse(r.player))).map(r => r.player));
+    for (const p of slack) { const u = sunderUse(p); out.push({ player: p, area: 'debuff', item: 'Sunder Armor', text: `Sunder Armor ${u.n ? `nur ${u.n}×` : 'kein einziges Mal'} benutzt auf ${u.pulls} Boss-Pulls (mindestens 1× pro Pull)` }); }
+    if (parts.length) for (const p of who) if (!slack.has(p)) out.push({ player: p, area: 'debuff', sub: true, text: `Sunder Armor (Gruppenaufgabe): ${parts.join(', ')}` });
   }
   // required debuffs below 85 % uptime: on the main debuffer of the night (groups count together)
   const REQ = [['Curse of the Elements', ['Curse of the Elements']], ['Minor Armor Reduction (Faerie Fire / Curse of Recklessness)', ['Minor Armor Reduction']], ["Hunter's Mark", ["Hunter's Mark"]],
@@ -336,7 +347,7 @@ function strengths(me) {
     const up = Math.max(...rows.map(x => x.up)); if (main && main[0] === me && up >= lim('praise')[0]) out.push({ area: 'debuff', go: 'debuffs', text: `${lab}: ${up} % Uptime auf Bossen als Haupt-Debuffer` }); }
   for (const r of (S.D.buffs || []).filter(x => x.pull === NIGHT)) if (r.by && r.by[0] && r.by[0][0] === me && r.up >= lim('praise')[0]) out.push({ area: 'buff', go: 'debuffs', text: `${r.buff}: ${r.up} % Uptime im Raid als Haupt-Buffer` });
   { const sun = S.D.debuffs.filter(x => x.pull === NIGHT && (x.debuff === 'Sunder Armor' || x.debuff === 'Sundered Armor')), full = Math.max(0, ...sun.map(x => x.full ?? 0));
-    if (sun.length && full >= lim('praise')[0] && (r.cls === 'WARRIOR' || (r.cls === 'ROGUE' && sun.some(x => x.debuff === 'Sundered Armor')))) out.push({ area: 'debuff', go: 'debuffs', text: `Sunder Armor als Team: 5 Stacks ${full} % der Zeit` }); }
+    if (sun.length && full >= lim('praise')[0] && !(sunderNew() && r.cls === 'WARRIOR' && sunderSlack(sunderUse(me))) && (r.cls === 'WARRIOR' || (r.cls === 'ROGUE' && sun.some(x => x.debuff === 'Sundered Armor')))) out.push({ area: 'debuff', go: 'debuffs', text: `Sunder Armor als Team: 5 Stacks ${full} % der Zeit` }); }
   { const mx = Math.max(0, ...night.map(x => x.disp || 0)), md = Math.max(0, ...night.filter(x => x.role === 'DPS').map(x => x.disp || 0));
     if (r.disp >= 5 && r.disp === mx) out.push({ area: 'top', go: 'overview', text: `Meiste Dispels im Raid (${r.disp})` });
     else if (r.role === 'DPS' && r.disp >= 3 && r.disp === md) out.push({ area: 'top', go: 'overview', text: `Meiste Dispels unter den DPS (${r.disp})` }); }
@@ -1158,6 +1169,8 @@ DRAW.debuffs = () => {
       return `<tr title="${esc(r.by.map(([p, c]) => `${p}: ${c}×`).join('\n'))}"><td>${esc(r.label)}</td><td class="n muted">${mmss(r.dur)}</td><td class="n">${r.inact ? '<span class="muted">nie angreifbar</span>' : r.first != null ? fmt(r.first) : '<span class="bad">nie</span>'}</td>` +
         `<td class="n ${r.inact ? 'muted' : fc(r.five, r.lim)}">${r.inact ? '—' : r.five != null ? fmt(r.five) : 'nie'}</td><td class="n muted" data-tip="${esc('15 s bei einem Warrior, je weiterem Warrior 1,5 s weniger, mindestens 9 s')}">${fmt(r.lim)}</td><td class="n ${r.full == null ? 'muted' : limCls('deb', r.full)}">${r.full != null ? r.full + ' %' : '—'}</td>` +
         `<td>${r.main ? `<span style="color:${clsOf(r.main) || 'inherit'}">${esc(r.main)}</span> <span class="muted">${Math.round(100 * r.by[0][1] / tot)} %</span>` : ''}</td></tr>`; }).join('') + '</tbody>';
+  { const ids = allSel() ? selBoss() : new Set([S.pull]), l = (S.D.casts || []).length ? S.D.perf.filter(r => r.pull === NIGHT && r.cls === 'WARRIOR').map(r => ({ p: r.player, ...sunderUse(r.player, ids) })).filter(x => x.pulls).sort((a, b) => b.n - a.n) : [];
+    if ($('sunderuse')) $('sunderuse').innerHTML = l.length ? 'Sunder Armor benutzt: ' + l.map(x => `<span style="white-space:nowrap"><span style="color:${clsOf(x.p) || 'inherit'}">${esc(x.p)}</span> <b class="${sunderNew() && sunderSlack(x) ? 'bad' : ''}">${fmt(x.n)}×</b> auf ${x.pulls} Pull${x.pulls === 1 ? '' : 's'}</span>`).join(' · ') : ''; }
   $('t_debuffboss').innerHTML = '<thead><tr><th>Debuff</th>' + cols.map(b => `<th class="n${b.boss === sel ? ' selc' : ''}${b.dim ? ' dim' : ''}" title="${esc((b.part ? b.part + ' (' + b.boss + '), ' + b.share + ' % des Schadens auf den Council' + (b.dim ? ', kaum angegriffen und deshalb ausgegraut' : '') : b.boss) + ': ' + b.ids.length + ' Pulls, ' + b.kill + ' Kill, Kampfzeit ' + mmss(b.dur))}">${esc(b.part || b.boss)}<br>${b.part ? `<span class="muted small">${esc(b.boss)} · ${b.share} % Schaden</span><br>` : ''}<span class="muted small">${mmss(b.dur)}${b.act === 'grp' ? ' Boss-Zeit' : b.act === 'shield' ? ' ohne Avatar' : b.act ? ' angreifbar' : ''} · ${b.ids.length} Pull${b.ids.length > 1 ? 's' : ''}</span></th>`).join('') + '</tr></thead><tbody>' +
     names.map(n => `<tr><td>${dbLink(n)}</td>${cols.map(b => cell(n, b)).join('')}</tr>`).join('') + '</tbody>';
   // buffs: whole night, main buffer, per boss
