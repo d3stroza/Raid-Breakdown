@@ -153,10 +153,12 @@ const OP_TAUNT = new Set(['Taunt', 'Growl', 'Challenging Shout', 'Challenging Ro
 const THR_TAL = { 'Burning Soul': [-30, 4], 'Frost Channeling': [-30, 16], 'Silent Resolve': [-30, 34], 'Suppression': [-20, 127], 'Natural Grace': [-30, 126], 'Spirit Weapons': [-30, 127], 'Subtlety': [-30, 72], 'Arcane Subtlety': [-30, 64] };
 // procs and shields that hit back: a miss there says nothing about the opener
 const OP_PASSIVE = /Shield Spike|Bulwark|Thorns|Touch of the Grave|Dragonbreath|Retribution Aura|Windfury|Proc|Stun$|Fiery Weapon|Lifestealing|Holy Shield/i;
+// first contact with the boss: these do not pull
+const NO_PULL = new Set(['Distract', "Hunter's Mark", 'Mind Soothe', 'Soothe Animal', 'Mind Vision', 'Detect Magic']);
 const ADD_TANK = { Onyxia: ['Onyxian Lair Guard'] };
 function analyse(text, progress, CONS) {
   CONS = CONS || { cons: {}, food: {}, temp: {} };
-  const fixated = new Map();
+  const fixated = new Map(), touch = []; // touch: who touched which enemy in the last seconds (the pulling hit is often logged just before the encounter starts)
   const hpSamples = new Map(), meleeTarget = new Map(), carriers = new Map(), carryAt = new Map(), trapTrig = new Map(), lastPos = new Map();
   const talents = new Map(), talSeen = new Map(), uses = new Map(), blasted = new Map(), casted = new Map(), firstSeen = new Set(), foodPrev = new Map(), foodLast = new Map(), lastGear = new Map();
   const addUse = (g, t, name, price, spell) => listOf(uses, g).push([t, COST_POT.test(spell || '') || COST_POT.test(name) ? 'pot' : 'cons', name, price]);
@@ -237,6 +239,7 @@ function analyse(text, progress, CONS) {
       if (trash) { trash.end = trash.lastev; segs.push(trash); trash = null; }
       cur = newSeg('boss', p[2], t); cur.zone = zone;
       for (const [k, [st, who]] of dbState) { const i = k.lastIndexOf('|'); cur.debuffs.push([t, k.slice(0, i), k.slice(i + 1), 'SPELL_AURA_APPLIED', st, who]); }
+      cur.touch = touch.filter(x => t - x[0] <= 5);
       cur.tracked = new Map([...buffs].map(([g, b]) => [g, new Set(b)]));
       cur.pre = precast.filter(x => t - x[0] <= PRE).map(x => [x[1], Math.round((x[0] - t) * 10) / 10, x[2]]);
       continue;
@@ -247,6 +250,10 @@ function analyse(text, progress, CONS) {
     if (isP(src) && !players.has(src)) players.set(src, { name: short(sname), full: sname, cls: null });
     if (isP(dst) && !players.has(dst)) players.set(dst, { name: short(dname), full: dname, cls: null });
     if (ev === 'SPELL_SUMMON' && isP(src)) owner.set(dst, src);
+    if (!cur || t - cur.start <= OPENER) { let x = null; const who = isP(src) ? src : owner.get(src);
+      if (who && dst && /^(Creature|Vehicle)/.test(dst) && !owner.has(dst) && (ev.endsWith('_DAMAGE') || ev.endsWith('_MISSED') || (ev === 'SPELL_AURA_APPLIED' && p[12] === 'DEBUFF'))) { const sp = ev.startsWith('SWING') ? 'Melee' : (p[10] || '').replace(/^(Charge|Intercept) Stun$/, '$1'); if (!NO_PULL.has(sp)) x = [t, who, sp, dst, dname, who === src ? 0 : 1]; }
+      else if (isP(dst) && /^(Creature|Vehicle)/.test(src) && !who && (ev === 'SWING_DAMAGE' || ev === 'SWING_MISSED')) x = [t, dst, '', src, sname, 0];
+      if (x) { if (cur) cur.touch.push(x); else { touch.push(x); while (touch.length && t - touch[0][0] > 5) touch.shift(); } } }
     if (cur && t - cur.start <= OPENER_LOG && ((isP(src) && !isP(dst)) || (isP(dst) && !isP(src) && (ev === 'SWING_DAMAGE' || ev === 'SWING_MISSED')))) (cur.op || (cur.op = [])).push([t - cur.start, ev, p]);
     const dmgEv = ev === 'SPELL_DAMAGE' || ev === 'SWING_DAMAGE' || ev === 'RANGE_DAMAGE' || ev === 'SPELL_PERIODIC_DAMAGE' || ev === 'SWING_MISSED' || ev === 'SPELL_MISSED';
     const combat = dmgEv && (((isP(src) || owner.has(src)) && hostile(dflags)) || (isP(dst) && hostile(sflags)));
@@ -636,7 +643,7 @@ function build(A) {
     if (s.kind === 'boss') { bossSeen.set(s.name, (bossSeen.get(s.name) || 0) + 1); label = s.name + ' #' + bossSeen.get(s.name); }
     // per big add the player who took most of its swings
     const addTanks = new Set(); for (const m of (s.addSw || new Map()).values()) { const [g, n] = [...m].sort((a, b) => b[1] - a[1])[0]; if (n >= 10) addTanks.add(g); }
-    pulls.push({ id: pulls.length, addTanks, op: s.op || [], opAuras: s.auras, kind: s.kind, name: s.name, label, kill: s.kill, zone: s.zone || '', startT: s.start, endT: s.end, start: clock(s.start),
+    pulls.push({ id: pulls.length, addTanks, touch: s.touch || [], op: s.op || [], opAuras: s.auras, kind: s.kind, name: s.name, label, kill: s.kill, zone: s.zone || '', startT: s.start, endT: s.end, start: clock(s.start),
       dur: Math.round(dur * 10) / 10, boss: boss ? s.npcNames.get(boss) : null,
       debuffs: !boss ? {} : BOSS_ACTIVE[s.npcNames.get(boss)] ? (s.actAt.has(boss) ? uptime(s.debuffs, boss, s.actAt.get(boss), Math.min(s.end, npcLast.get(boss) ?? s.end)) : {}) : uptime(s.debuffs, boss, s.start, Math.min(s.end, npcLast.get(boss) ?? s.end)),
       actDur: boss && BOSS_ACTIVE[s.npcNames.get(boss)] ? (s.actAt.has(boss) ? Math.round((Math.min(s.end, npcLast.get(boss) ?? s.end) - s.actAt.get(boss)) * 10) / 10 : 0) : null,
@@ -970,6 +977,12 @@ function rowsOut(A, pulls) {
   // friendly fire
   // opener per boss pull and tank
   out.opener = []; for (const p of bossPulls) out.opener.push(...openers(A, p, (g) => P.has(g) ? nm(g) : null, new Set(out.perf.filter(r => (r.pull === String(p.id) || r.pull === NIGHT) && r.role === 'Tank').map(r => r.player))));
+  // who touched the boss first: everyone up to the first tank, and the first other player after him
+  out.firsthit = []; for (const p of bossPulls) { const enc = p.label.replace(/ #\d+.*$/, ''), names = BOSS_GROUP[enc] || COUNCIL[enc] || [enc], tk = new Set(out.perf.filter(r => (r.pull === String(p.id) || r.pull === NIGHT) && r.role === 'Tank').map(r => r.player)), seen = new Set(), l = [];
+    const isB = (m) => !!m && (names.includes(m) || m === p.boss || enc.includes(m)), fb = p.touch.find(x => isB(x[4])), late = !fb || fb[0] - p.startT > 3; // the boss joins later: the first enemy of the encounter counts
+    for (const [t, g, sp, , mob, pet] of p.touch) { if (!P.has(g) || (late ? t < p.startT - 0.5 : !isB(mob)) || seen.has(g)) continue; seen.add(g); l.push([t, nm(g), sp, mob, tk.has(nm(g)) ? 1 : 0, pet]); }
+    l.sort((a, b) => a[0] - b[0]); if (!l.length) continue; const t0 = l[0][0], k = l.findIndex(x => x[4]); let end = k < 0 ? 4 : k + 1; while (end < l.length && k >= 0 && l[end][4]) end++;
+    out.firsthit.push({ pull: String(p.id), hits: l.slice(0, Math.min(l.length, end + 1)).map(([t, n, sp, mob, a, pet]) => [Math.round((t - t0) * 100) / 100, n, sp, mob, a, pet]) }); }
   // tank swap raw data per boss pull (evaluated on the page, so the settings there apply)
   out.tankswap = bossPulls.map(p => ({ pull: String(p.id), ev: p.tsev.filter(e => e[4] === 'START' || P.has(e[1])).map(e => [Math.round(e[0] * 10) / 10, e[4] === 'START' ? '' : nm(e[1]), e[2], e[3], e[4]]), taunts: p.taunts.filter(e => P.has(e[1])).map(e => [Math.round(e[0] * 10) / 10, nm(e[1]), e[2]]) })).filter(x => x.ev.length || x.taunts.length);
   out.ff = [];

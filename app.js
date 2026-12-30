@@ -1303,6 +1303,23 @@ function openerOf(r) {
   const st = notes.some(n => n.c === 'bad') ? 'bad' : notes.length ? 'warn' : 'ok';
   return { ...r, seen, miss, near, notes, st, tps: r.line[4][0] / 5 };
 }
+// who touched the boss first: times are relative to the first tank
+function firstHits() {
+  return (S.D.firsthit || []).filter(r => allSel() ? selBoss().has(r.pull) : r.pull === S.pull).map(r => { const k = r.hits.findIndex(h => h[4]), tank = k < 0 ? null : r.hits[k], early = k < 0 ? [] : r.hits.slice(0, k), next = k < 0 ? null : r.hits.slice(k + 1).find(h => !h[4]) || null, lead = early.length ? tank[0] - early[0][0] : 0;
+    return { ...r, tank, early, next, lead, st: !tank ? 'off' : !early.length ? 'ok' : lead < 0.3 ? 'warn' : 'bad' }; });
+}
+function drawFirstHits() {
+  const l = firstHits(), box = $('firstbox'); box.hidden = !l.length; if (!l.length) return;
+  const sec = (x) => x < 0.05 ? '< 0,1' : fmt(Math.round(x * 10) / 10), what = (h) => h[2] ? icoFirst(h[2]) + `<span class="muted small">${esc(h[2])}${h[5] ? ' (Pet)' : ''}</span>` : '<span class="muted small">Boss kam von selbst</span>', who = (h) => `<b style="color:${clsOf(h[1]) || 'inherit'}">${esc(h[1])}</b>`;
+  const rated = l.filter(r => r.tank), cnt = new Map(); for (const r of rated) if (r.early.length && r.lead >= 0.3) { const n = r.early[0][1]; cnt.set(n, (cnt.get(n) || 0) + 1); }
+  $('fh_sum').innerHTML = `<div class="tkop-sum"><span class="ok">${rated.filter(r => !r.early.length).length} von ${rated.length} vom Tank gepullt</span>${rated.some(r => r.st === 'warn') ? `<span class="warn">${rated.filter(r => r.st === 'warn').length}× fast gleichzeitig</span>` : ''}${[...cnt].sort((a, b) => b[1] - a[1]).map(([n, c]) => `<span><b style="color:${clsOf(n) || 'inherit'}">${esc(n)}</b> <span class="bad">${c}× zu früh</span></span>`).join('')}</div>`;
+  $('t_first').innerHTML = '<thead><tr><th class="nosort">Boss</th><th class="nosort">Erster Hit</th><th class="nosort">Vor dem Tank</th><th class="nosort">Tank</th><th class="nosort">Nächster nach dem Tank</th></tr></thead><tbody>' + l.map(r => { const f = r.hits[0], lab = pullLabel(r.pull);
+    const more = r.early.slice(1), tip = r.early.map(h => `${h[1]}: ${h[2] || 'Boss kam von selbst'}, ${sec(r.tank[0] - h[0])} s vor dem Tank`).join('\n');
+    return `<tr class="fh-${r.st}"><td>${esc(lab.replace(/ #\d+ – (Kill|Wipe).*$/, ''))}${/ – Wipe/.test(lab) ? ' <span class="muted small">Wipe</span>' : ''}</td><td class="fhw">${who(f)} ${what(f)}</td>` +
+      `<td>${!r.tank ? '<span class="muted">nicht gewertet, kein Tank am Boss</span>' : !r.early.length ? '<span class="ok">Tank zuerst</span>' : `<span class="${r.st}" data-tip="${esc(tip)}">${sec(r.lead)} s zu früh${more.length ? ` <span class="muted small">+${more.length} weitere</span>` : ''}</span>`}</td>` +
+      `<td class="fhw">${r.tank ? (r.tank === f ? '<span class="muted">–</span>' : `${who(r.tank)} ${what(r.tank)}`) : '<span class="muted">–</span>'}</td><td class="fhw">${r.next ? `${who(r.next)} <span class="muted small">nach ${sec(r.next[0] - r.tank[0])} s</span>` : '<span class="muted">–</span>'}</td></tr>`; }).join('') + '</tbody>';
+}
+const icoFirst = (n) => n === 'Melee' ? '' : icoOnly(n).replace(/^<span class="it">.*<\/span>$/, '');
 function drawOpeners() {
   const box = $('openbox'), all = (S.D.opener || []).filter(r => allSel() ? selBoss().has(r.pull) : r.pull === S.pull).map(openerOf); box.hidden = !all.length; if (!all.length) return;
   const by = new Map(); for (const r of all) { if (!by.has(r.tank)) by.set(r.tank, []); by.get(r.tank).push(r); }
@@ -1321,6 +1338,7 @@ function drawOpeners() {
 }
 DRAW.tanks = () => {
   drawOpeners();
+  drawFirstHits();
   drawTankSwaps();
   const rows = sorted('tk', S.D.tank.filter(r => inPull(r) && (!allSel() || r.role === 'Tank')), (a, b) => b.swings - a.swings);
   $('t_tank').innerHTML = head('tk', [['Tank', 'player'], ['Schläge', 'swings', 1], ['Avoid %', 'avoid', 1], ['Avoid+Block %', 'mitig', 1], ['Dodge', 'dodge', 1], ['Parry', 'parry', 1], ['Miss', 'miss', 1], ['Blocks', 'block', 1], ['Crushing', 'crush', 1], ['Melee Taken', 'melee', 1], ['Total Taken', 'taken', 1]]) + '<tbody>' +
