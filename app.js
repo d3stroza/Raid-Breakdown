@@ -1568,6 +1568,12 @@ function enchOptions(key, idx) {
   if (idx === 7) n.add(KITS[8737]); if (idx === 9) n.add(KITS[865]); if (idx === 16 && kinds.some(k => k.inv === 14)) for (const x of Object.values(SPIKES)) n.add(x);
   return [...n].sort((a, b) => a.localeCompare(b));
 }
+// who played both tank and DPS on boss pulls wears much of the same gear for both, so the lists of the other role count too
+const DUAL = { DRUID: [['DRUID Bear'], ['DRUID Feral']], WARRIOR: [['WARRIOR Protection'], ['WARRIOR Fury', 'WARRIOR Arms']], PALADIN: [['PALADIN Protection'], ['PALADIN Retribution', 'PALADIN Holy Shock']] };
+function dualKeys(r) {
+  const bp = new Set(S.D.pulls.filter(p => p.kind === 'boss' && !p.agg).map(p => p.pull)), roles = new Set(S.D.perf.filter(x => x.player === r.player && bp.has(x.pull)).map(x => x.role));
+  return DUAL[r.cls] && roles.has('Tank') && roles.has('DPS') ? DUAL[r.cls][r.role === 'Tank' ? 1 : 0].filter(k => k !== specKey(r)) : [];
+}
 async function buildGear() {
   const { ENCH, RN, PRICE, REAG, byEnch, fits, value } = enchDb();
   const night = new Map(S.D.perf.filter(r => r.pull === NIGHT).map(r => [r.player, r]));
@@ -1590,7 +1596,7 @@ async function buildGear() {
   const slots = [], sum = [], gflags = [];
   for (const [g, wl] of Object.entries(worn)) {
     const pl = players[g]; if (!pl) continue; const r = night.get(pl.name); if (!r) continue;
-    const prof = profOf(r), caster = isCaster(r), two2 = enchNew(), key2 = specKey(r), troll = {};
+    const prof = profOf(r), caster = isCaster(r), two2 = enchNew(), key2 = specKey(r), dual = two2 ? dualKeys(r) : [], troll = {};
     const miss = [], missSt = {}; let missGold = 0, headTxt = '', extra = false; const tot = { sp: 0, heal: 0, ap: 0, crit: 0, scrit: 0, hit: 0, shit: 0, exp: 0 };
     for (const idx of ORDER) {
       const list = (wl[idx] || []).slice().sort((a, b) => b[2] - a[2]); if (!list.length) continue;
@@ -1606,9 +1612,9 @@ async function buildGear() {
         if (!main || [10, 11, 12, 13, 17, 5, 6, 2].includes(idx) || (idx === 16 && ![13, 14, 22, 23].includes(it.inv))) { slots.push(row); return; }
         row.enchanter = true; row.missing = !eid;
         if (two2) { const two = it.inv === 17; // two lists per spec and slot: best, suboptimal; everything else counts as missing
-          const { b, s } = enchLists(key2, idx === 15 && two && enchOptions(key2, 18).length ? 18 : idx, cfg()), nm = enchNames(eid), slot = SLOTNAME[idx], unknown = eid && !cur && !KITS[eid] && !SPIKES[eid] && !ARCANA[eid];
+          const listOf2 = (k) => enchLists(k, idx === 15 && two && enchOptions(k, 18).length ? 18 : idx, cfg()), { b, s } = listOf2(key2), alt = dual.map(listOf2), nm = enchNames(eid), slot = SLOTNAME[idx], unknown = eid && !cur && !KITS[eid] && !SPIKES[eid] && !ARCANA[eid];
           if (!b.length && !s.length) { Object.assign(row, { enchanter: false, missing: false, best: 'keins nötig' }); slots.push(row); return; }
-          const inB = b.some(n => nm.has(n)), inS = s.some(n => nm.has(n)), sids = Object.keys(ENCH).filter(x => b.includes(RN[x]) && fits(ENCH[x], it)).sort((x, y) => b.indexOf(RN[x]) - b.indexOf(RN[y]));
+          const inB = [b, ...alt.map(l => l.b)].some(l => l.some(n => nm.has(n))), inS = [s, ...alt.map(l => l.s)].some(l => l.some(n => nm.has(n))), sids = Object.keys(ENCH).filter(x => b.includes(RN[x]) && fits(ENCH[x], it)).sort((x, y) => b.indexOf(RN[x]) - b.indexOf(RN[y]));
           let sid = sids[0], names = b.filter(n => sids.some(x => RN[x] === n) || !Object.values(RN).includes(n)), gold = 0; if (!names.length) { sid = bestEnch(r, idx, it, all).best; names = sid ? [RN[sid]] : b; } // nothing on the list fits this item
           row.best = names.join(' oder ');
           if (idx === 0) { const h = HEAD_ALL[names[0]]; if (h) { const [, lib, st, mats, fee] = h[1], c = headCost(h[1][0], lib, mats, fee); gold = c.tot; Object.assign(row, { beststats: st, bestgold: Math.round(gold * 10) / 10, extra: c.extra + '\nTurn-in: ' + (h[1] === TANK_HEAD ? 'Mathredis Firestar (Burning Steppes).' : 'Lorekeeper Lydros (Dire Maul).'), nobuy: c.nobuy }); } }
