@@ -201,7 +201,7 @@ function refreshTips() { try { window.$WowheadPower && window.$WowheadPower.refr
 // big icon above the name for column heads; hover shows the Wowhead tooltip, a click sorts
 const ICONS = new Map(); let iconWait = null;
 function consId(name) { if (!S.consRev) { S.consRev = new Map(); for (const [sid, l] of Object.entries(S.data.cons.cons)) for (const [n] of l) if (!S.consRev.has(n)) S.consRev.set(n, sid); } return S.consRev.get(name); }
-const ELIX_ITEM = { 'Dragonbreath Chili': 12217, 'Holy Power': 21546, 'Luffa': 19141, 'Demonic Rune': 12662, 'Juju Power': 12451, 'Juju Might': 12460, 'Juju Flurry': 12450, 'Juju Ember': 12455, 'Juju Chill': 12457, 'Juju Escape': 12459, 'Juju Guile': 12458 };
+const ELIX_ITEM = { 'R.O.I.D.S.': 8410, 'Lung Juice Cocktail': 8411, 'Ground Scorpok Assay': 8412, 'Cerebral Cortex Compound': 8423, 'Gizzard Gum': 8424, 'Dragonbreath Chili': 12217, 'Holy Power': 21546, 'Luffa': 19141, 'Demonic Rune': 12662, 'Juju Power': 12451, 'Juju Might': 12460, 'Juju Flurry': 12450, 'Juju Ember': 12455, 'Juju Chill': 12457, 'Juju Escape': 12459, 'Juju Guile': 12458 };
 const ICON_ITEM = { 'Mana Potion': 13444, 'Healing Potion': 13446, 'Thistle Tea': 7676, 'Major Healthstone': 9421, 'Whipper Root Tuber': 11951, "Night Dragon's Breath": 11952 };
 // consumables and other items: item icon and item page (the spell would show the buff icon)
 const itemIdOf = (name) => ICON_ITEM[name] || ELIX_ITEM[name] || (S.data.items || {})[name] || (S.D && S.D.trinketItems || {})[name] || null;
@@ -842,11 +842,11 @@ function elixirFlags() {
 }
 DRAW.consumables = () => {
   const upCat = (r, c, fb) => { const rs = upRows(r.player).filter(x => x.cup); return rs.length ? upPct(rs, x => x.cup[c] || 0) : r[fb]; };
-  const rows = sorted('cons', S.D.perf.filter(inPull).map(r => ({ ...r, flaskpct: upCat(r, 'flask', 'flaskpct'), foodpct: upCat(r, 'food', 'foodpct'), alcpct: upCat(r, 'alcohol', 'alcpct'), cost: cost(r.player, 'cons').gold })), (a, b) => a.flaskpct - b.flaskpct || a.player.localeCompare(b.player));
+  const rows = sorted('cons', S.D.perf.filter(inPull).map(r => ({ ...r, blasted: (blastedOf(r.player) || []).reduce((a, x) => a + x[1], 0), flaskpct: upCat(r, 'flask', 'flaskpct'), foodpct: upCat(r, 'food', 'foodpct'), alcpct: upCat(r, 'alcohol', 'alcpct'), cost: cost(r.player, 'cons').gold })), (a, b) => a.flaskpct - b.flaskpct || a.player.localeCompare(b.player));
   const cell = (k, text, pct, none, noneCls) => `<td><span class="pct ${limCls(k, pct ?? 0)}">${pct ?? 0} %</span>${text ? links(String(text).replace(/ \(\d+\)/g, '')) : `<span class="${noneCls}">${none}</span>`}</td>`; // pull counts left out, the % next to it says enough
-  $('t_cons').innerHTML = head('cons', [['Spieler', 'player'], ['Flask', 'flaskpct', 1], ['Food', 'foodpct', 1], ['Alkohol', 'alcpct', 1], ['Weapon Buff', 'wbpct', 1], ['Scrolls', 'scroll'], ...(isOffi() ? [['<span class="coin"></span>Kosten', 'cost', 1]] : []), ...(isOffi() ? [['Auffällig (ganzer Abend)', null]] : [])]) + '<tbody>' +
+  $('t_cons').innerHTML = head('cons', [['Spieler', 'player'], ['Flask', 'flaskpct', 1], ['Food', 'foodpct', 1], ['Alkohol', 'alcpct', 1], ['Weapon Buff', 'wbpct', 1], ...(S.D.blasted ? [['Blasted Lands', 'blasted', 1]] : []), ['Scrolls', 'scroll'], ...(isOffi() ? [['<span class="coin"></span>Kosten', 'cost', 1]] : []), ...(isOffi() ? [['Auffällig (ganzer Abend)', null]] : [])]) + '<tbody>' +
     rows.map(r => { const fl = consFlags(r.player); return prow(r.player) + `<td>${esc(r.player)}${flagMark(fl)}</td>` + cell('flask', r.flask, r.flaskpct, 'keine', 'bad') +
-      cell('food', r.food, r.foodpct, 'keins', 'warn') + cell('alc', r.alcohol, r.alcpct, 'keiner', 'muted') + cell('wb', r.weapon, r.wbpct, 'keiner', 'bad') + `<td>${links(r.scroll)}</td>` +
+      cell('food', r.food, r.foodpct, 'keins', 'warn') + cell('alc', r.alcohol, r.alcpct, 'keiner', 'muted') + cell('wb', r.weapon, r.wbpct, 'keiner', 'bad') + (S.D.blasted ? `<td>${(blastedOf(r.player) || []).map(([n, k]) => `<span class="nowrap">${k}× ${link(n)}</span>`).join(' ') || '<span class="bad">keiner</span>'}</td>` : '') + `<td>${links(r.scroll)}</td>` +
       (isOffi() ? goldCell(cost(r.player, 'cons')) : '') + (isOffi() ? `<td class="remarks">${fl.map(f => `<div class="${f.sub ? 'warn' : 'bad'}"${f.list && f.list.length ? ` data-tip="${esc(f.listLabel + ':\n' + f.list.join('\n'))}"` : ''}>${esc(f.text)}</div>`).join('')}</td>` : '') + '</tr>'; }).join('') + '</tbody>';
   // elixirs by role
   const st = elixirStats(); let html = '';
@@ -1035,7 +1035,13 @@ function harmSet(c, day) { const l = S.data.harmless || {}, loc = c.harm; return
 // day '' = own log; c = other settings than the ones that count for the open raid (settings page)
 function avList(day, c) { const cc = c || (day === '' ? (isOffi() && myCfg().from ? myCfg() : NOCFG) : cfg()), o = { ...(S.data.avoid || {}) }, d = day ?? raidDay(); for (const [k, f] of Object.entries(S.data.avoidFrom || {})) if (d && d < f) delete o[k]; /* added later: older raids stay as they were */ for (const [k, v] of Object.entries(cc.avoid)) { if (v) o[k] = v; else delete o[k]; } o[HARM] = harmSet(cc, d); return o; }
 // flask, food, alcohol, weapon buff: the raid file has the remarks for the standard limits, other limits need new ones
+// Blasted Lands buffs: counted over the whole raid. Raids saved before Dec 30 have no data (null); the remark counts for raids from that day on
+const blastedOf = (player) => S.D.blasted ? (S.D.blasted.find(x => x.player === player) || { items: [] }).items : null;
 function consFlags(player) {
+  const l = consFlags0(player), b = blastedOf(player);
+  return b && !b.length && (!raidDay() || raidDay() >= '2026-12-30') ? [...l, { player, area: 'cons', item: 'Blasted Lands', text: 'Kein Blasted Lands Buff benutzt' }] : l;
+}
+function consFlags0(player) {
   const std = flags(player, 'cons'), D = [['flask', 'Flask', 'flaskpct', 'flask'], ['wb', 'Weapon Buff', 'wbpct', null], ['food', 'Food', 'foodpct', 'food'], ['alc', 'Alkohol', 'alcpct', 'alcohol']];
   if (D.every(([k]) => lim(k)[0] === LIM_DEF[k][0])) return std;
   const r = S.D.perf.find(x => x.pull === NIGHT && x.player === player), bp = bossIds(), rows = S.D.perf.filter(x => x.player === player && bp.has(x.pull) && x.cup); if (!r) return std;

@@ -137,11 +137,13 @@ const SIDE_HIT = new Set(['Blade Flurry']); // always a second target
 const inc = (m, k, v = 1) => m.set(k, (m.get(k) || 0) + v);
 const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } return l; };
 
+// Blasted Lands quest buffs (buff spell -> item): +25 to one stat for 60 min, shared 1 h cooldown, only one active. They are counted, not measured by uptime
+const BLASTED = { 10667: 'R.O.I.D.S.', 10668: 'Lung Juice Cocktail', 10669: 'Ground Scorpok Assay', 10692: 'Cerebral Cortex Compound', 10693: 'Gizzard Gum' };
 function analyse(text, progress, CONS) {
   CONS = CONS || { cons: {}, food: {}, temp: {} };
   const fixated = new Map();
   const hpSamples = new Map(), meleeTarget = new Map(), carriers = new Map(), carryAt = new Map(), trapTrig = new Map(), lastPos = new Map();
-  const talents = new Map(), talSeen = new Map(), uses = new Map(), casted = new Map(), firstSeen = new Set(), foodPrev = new Map(), foodLast = new Map(), lastGear = new Map();
+  const talents = new Map(), talSeen = new Map(), uses = new Map(), blasted = new Map(), casted = new Map(), firstSeen = new Set(), foodPrev = new Map(), foodLast = new Map(), lastGear = new Map();
   const addUse = (g, t, name, price, spell) => listOf(uses, g).push([t, COST_POT.test(spell || '') || COST_POT.test(name) ? 'pot' : 'cons', name, price]);
   const pickItem = (sid, name) => { const l = CONS.cons[sid]; if (!l) return null; return l.find(x => x[0] === name) || l[0]; };
   const names = new Map(Object.entries(EXTRA_NAMES).map(([k, v]) => [String(k), v]));
@@ -195,6 +197,8 @@ function analyse(text, progress, CONS) {
       const m = body.match(/\],\[(.*)\],\d+,\d+,\d+,\d+\s*$/);
       const auras = [];
       if (m) { const parts = m[1].split(','); for (let k = 1; k < parts.length; k += 3) auras.push(parts[k]); }
+      // buff from before the log started (or a use out of range): seen on a pull without a use in the last hour
+      for (const a of auras) if (BLASTED[a] && !(blasted.get(g) || []).some(u => u[1] === a && t - u[0] < 3700)) listOf(blasted, g).push([t, a]);
       const gear = [...body.matchAll(/\((\d+),(\d+),\(([^)]*)\),\([^)]*\),\([^)]*\)\)/g)].map(x => [x[1], x[2], x[3]]);
       lastGear.set(g, gear);
       { const tm = body.match(/,\[(\(\d+,\d+,\d+\)(?:,\(\d+,\d+,\d+\))*)\]/); if (tm) { /* dual spec: keep every set seen and how often (one COMBATANT_INFO per boss pull), the most used one counts */ let m = talSeen.get(g); if (!m) { m = new Map(); talSeen.set(g, m); } const o = m.get(tm[1]) || { n: 0, list: [...tm[1].matchAll(/\((\d+),\d+,(\d+)\)/g)].map(x => [+x[1], +x[2]]) }; o.n++; m.set(tm[1], o); talents.set(g, [...m.values()].sort((a, b) => b.n - a.n)[0].list); if (cur) cur.tal.set(g, tm[1]); } }
@@ -246,6 +250,7 @@ function analyse(text, progress, CONS) {
       precast.push([t, src, sp]); while (precast.length && t - precast[0][0] > PRE) precast.shift();
       if (sp === 'Feign Death') feign.set(src, t);
       if (p[12] === src && +p[15] > 0) listOf(hpSamples, src).push(+p[15]);
+      if (BLASTED[p[9]]) listOf(blasted, src).push([t, p[9]]);
       if (CONS.cons[p[9]]) { const it = pickItem(p[9], sp); if (it) { addUse(src, t, it[0], it[1], sp); let cs = casted.get(src); if (!cs) { cs = new Set(); casted.set(src, cs); } cs.add(p[9]); } }
       const pl = players.get(src); if (!pl.cls && SPELL_CLASS[sp]) pl.cls = SPELL_CLASS[sp];
       let sc = specCount.get(src); if (!sc) { sc = new Map(); specCount.set(src, sc); } inc(sc, sp);
@@ -447,7 +452,7 @@ function analyse(text, progress, CONS) {
   // buffs that were already running when logging started (flask, elixirs, scrolls) never show up with a name in the log: take the name from the data file
   for (const [id, n] of Object.entries(CONS.aura || {})) if (!names.has(id)) names.set(id, n);
   for (const [k, o] of pdbOn) if (o.set.size) listOf(pdbIv, k).push([o.since, t]);
-  return { pdbIv, segs, players, names, nameId, specCount, talents, talSeen, npcLast, uses, lastGear, maxhp, CONS, castDur, buffIv: (() => { for (const [k, a] of buffOn) listOf(buffIv, k).push([a, tLast]); return buffIv; })(), buffBy, wfCasts, diedAt, castTimes: (CONS && CONS.castTimes) || {} };
+  return { pdbIv, segs, players, names, nameId, specCount, talents, talSeen, npcLast, uses, blasted, lastGear, maxhp, CONS, castDur, buffIv: (() => { for (const [k, a] of buffOn) listOf(buffIv, k).push([a, tLast]); return buffIv; })(), buffBy, wfCasts, diedAt, castTimes: (CONS && CONS.castTimes) || {} };
 }
 
 function activity(times, start, end) {
@@ -818,6 +823,9 @@ function rowsOut(A, pulls) {
   const tk = new Map();
   for (const r of out.tank) if (bossIds.has(r.pull) && r.role === 'Tank') { const c = tk.get(r.player) || {}; for (const k of ['swings', 'hits', 'dodge', 'parry', 'miss', 'block', 'crush', 'melee', 'blocked', 'taken']) c[k] = (c[k] || 0) + r[k]; tk.set(r.player, c); }
   for (const [pl, c] of tk) out.tank.push({ pull: NIGHT, player: pl, role: 'Tank', ...c, avoid: c.swings ? Math.round(100 * (c.dodge + c.parry + c.miss) / c.swings) : 0, mitig: c.swings ? Math.round(100 * (c.dodge + c.parry + c.miss + c.block) / c.swings) : 0 });
+  // Blasted Lands buffs used for this raid: from one hour before the first boss pull (still running then) to the end of the last one
+  { const t0 = bossPulls.length ? Math.min(...bossPulls.map(p => p.startT)) - 3600 : 0, t1 = bossPulls.length ? Math.max(...bossPulls.map(p => p.endT)) : 0; out.blasted = [];
+    for (const [g, l] of A.blasted || []) { if (!P.has(g)) continue; const c = new Map(); for (const [t, id] of l) if (t >= t0 && t <= t1) inc(c, BLASTED[id]); if (c.size) out.blasted.push({ player: nm(g), items: [...c].sort((a, b) => b[1] - a[1]) }); } }
   // gold spent
   out.costs = [];
   const summ = (l) => { const c = new Map(), gold = new Map(); for (const u of l) { c.set(u[2], (c.get(u[2]) || 0) + 1); gold.set(u[2], (gold.get(u[2]) || 0) + u[3]); }

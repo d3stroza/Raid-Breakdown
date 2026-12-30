@@ -368,3 +368,4 @@ h2:not(:first-child){margin-top:var(--s3)}
 .uplow{display:flex;flex-wrap:wrap;gap:0 10px}.uplow b{font-weight:500}
 @media(max-width:75rem){.uphd{display:none}}
 @media(max-width:48rem){.uprow{grid-template-columns:minmax(0,1fr) auto}.upst,.uplow{grid-column:1/-1}.upst{gap:3px}}
+.nowrap{white-space:nowrap}
