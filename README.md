@@ -11,7 +11,7 @@ Turn on **Advanced Combat Logging** in game (Settings → Network) so buffs, gea
 - Potions, engineering, racials, trinkets and cooldowns grouped by shared cooldown, with gold spent
 - Interrupts and stuns per player and target
 - Deaths with the last 10 seconds of damage
-- Damage taken per ability, with your own list of avoidable abilities (kept in your browser, export/import as JSON)
+- Damage taken per ability, with the guild's list of avoidable abilities
 - Tanks: avoidance, blocks, crushing blows, and a comparison of tanks on the same hits
 - Gear: missing and suboptimal enchants, best enchant per spec, cost in gold
 

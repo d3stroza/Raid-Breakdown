@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raid Breakdown – WoW Forever</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=1230">
 <script>const whTooltips = { colorLinks: false, iconizeLinks: true, renameLinks: false, iconSize: 'tiny' };</script>
 <script src="https://wow.zamimg.com/js/tooltips.js"></script>
 </head>
@@ -69,6 +69,7 @@
       <div class="tabg" role="presentation"><span class="tabgl">Vorbereitung</span><button class="tab" role="tab" data-tab="consumables">Consumables</button><button class="tab" role="tab" data-tab="gear">Gear &amp; Enchants</button></div>
       <div class="tabg" role="presentation"><span class="tabgl">Im Kampf</span><button class="tab" role="tab" data-tab="cooldowns">Potions &amp; Cooldowns</button><button class="tab" role="tab" data-tab="cc">Interrupts &amp; Stuns</button><button class="tab" role="tab" data-tab="debuffs">Buffs &amp; Debuffs</button></div>
       <div class="tabg" role="presentation"><span class="tabgl">Überleben</span><button class="tab" role="tab" data-tab="deaths">Tode</button><button class="tab" role="tab" data-tab="damage">Damage Taken &amp; Friendly Fire</button></div>
+      <div class="tabg offionly" role="presentation"><span class="tabgl">Offis</span><button class="tab" role="tab" data-tab="settings">Einstellungen</button></div>
     </nav>
 
     <section id="dd" hidden>
@@ -89,7 +90,7 @@
     <section id="overview" class="card">
       <h2>Mein Abend</h2>
       <p class="note">Spieler wählen, dann stehen hier alle wichtigen Zahlen für die oben gewählten Kämpfe. Klick auf eine Kachel springt zu den Details.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Spec ist aus den benutzten Fähigkeiten geschätzt.</li><li>Platz und Median vergleichen nur Spieler mit derselben Rolle.</li><li>Activity: Anteil der eigenen Lebenszeit, in dem der Spieler beschäftigt war – Casts mit Cast-Zeit vom Start bis zum Ende, sonst 1,5 s pro Aktion; eigene Auto-Attacks und Wand-Schüsse bis zum nächsten Schlag (max. 3,8 s), Ticks kanalisierter Spells, Pet-Angriffe je 1,5 s. Klick zeigt die Zeitleiste.</li><li>HPS = effektive Heilung plus Absorbs.</li><li>„Ganzer Abend“ zählt immer alle Boss-Kämpfe, egal was oben gewählt ist.</li></ul></details>
-      <div><span id="mesel"></span></div>
+      <div id="mesel"></div>
       <div id="melist"></div>
       <div id="tlbox" class="tlbox" hidden><div class="bar-row"><h3 id="tltitle"></h3><button class="btn small" id="tlclose">Schließen</button></div>
         <p class="note">Ein Balken pro Boss-Pull. Rot = mindestens 2,5 s ohne Aktion (kein Cast, kein Auto-Attack, kein Channel-Tick), dunkel = tot. Mouse-over zeigt Länge und Zeitpunkt.</p>
@@ -98,7 +99,7 @@
 
     <section id="consumables" class="card" hidden>
       <h2>Consumables beim Pull</h2>
-      <p class="note">Welche Buffs waren in den Boss-Kämpfen aktiv, und wie lange?</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Buffs in den Boss-Kämpfen, inklusive der neuen Forever-Flasks.</li><li>Prozent bei Flask, Food und Alkohol = Uptime: Anteil der Kampfzeit der oben gewählten Boss-Pulls, in der der Buff aktiv war, gezählt nur solange der Spieler lebte.</li><li>Läuft ein Buff mitten im Kampf aus, zählt der Rest des Kampfes nicht.</li><li>Weapon Buff = Anteil der Boss-Pulls, bei denen er zum Pull-Beginn drauf war (das Auslaufen steht nicht im Log).</li><li>Weapon Buff: temporärer Enchant auf der Main Hand, Name geschätzt.</li><li class="offionly">⚠ = unter 95 % der Boss-Pulls.</li><li class="offionly">Kosten (Goldmünze): jedes benutzte Item zählt einmal (eine Flask über mehrere Bosse also nur einmal), Buffs von vor Log-Start einmal, Food per Well Fed-Buff (neu nach 15 min oder Tod); beim ganzen Abend inklusive Trash.</li></ul></details>
+      <p class="note">Welche Buffs waren in den Boss-Kämpfen aktiv, und wie lange?</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Buffs in den Boss-Kämpfen, inklusive der neuen Forever-Flasks.</li><li>Prozent bei Flask, Food und Alkohol = Uptime: Anteil der Kampfzeit der oben gewählten Boss-Pulls, in der der Buff aktiv war, gezählt nur solange der Spieler lebte.</li><li>Läuft ein Buff mitten im Kampf aus, zählt der Rest des Kampfes nicht.</li><li>Weapon Buff = Anteil der Boss-Pulls, bei denen er zum Pull-Beginn drauf war (das Auslaufen steht nicht im Log).</li><li>Weapon Buff: temporärer Enchant auf der Main Hand, Name geschätzt.</li><li class="offionly">⚠ = unter der Grenze aus den Einstellungen (Standard 95 %).</li><li class="offionly">Kosten (Goldmünze): jedes benutzte Item zählt einmal (eine Flask über mehrere Bosse also nur einmal), Buffs von vor Log-Start einmal, Food per Well Fed-Buff (neu nach 15 min oder Tod); beim ganzen Abend inklusive Trash.</li></ul></details>
       <div class="wrap"><table id="t_cons"></table></div>
       <h2>Elixiere nach Rolle</h2>
       <p class="note">Uptime der passenden Elixiere für jede Rolle. Mouse-over zeigt, was genau benutzt wurde.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Je Spalte das beste Elixier der Rolle (Icon), Prozent = Uptime dieses oder eines gleichwertigen Elixiers in den oben gewählten Boss-Pulls, solange der Spieler lebte (Chili: Anteil der Pulls mit Proc).</li><li class="offionly">Oranges ! = auf manchen Pulls nur eine schwächere Version.</li><li>Mouse-over zeigt, was genau benutzt wurde.</li><li>Gesamt = Durchschnitt der Spalten, die für die Spec zählen (— = zählt nicht).</li><li>Hybride wie Retribution und Enhancement laufen bei Physical DPS, mit Spell Power und Mageblood rechts.</li><li>Schul-Elixier bei Castern: pro Schule ein Elixier, alle stacken.</li><li>Gezählt werden die Schulen der Spec (Affliction und Demonology Shadow, Fire Power für sie nur optional wegen Hellfire, Destruction Shadow und Fire, Fire Mage Fire, Arcane Mage nach Talenten (mit Fire-Punkten wie im Arcane-Fire-Build: Fire), Frost Mage Frost, Shadow Priest Shadow, Elemental Nature und Fire, Balance Nature), die Prozent sind ihr Durchschnitt, Mouse-over zeigt jede Schule.</li><li>Caster und Heiler: Crit zählt mit Owl, Sages, Whale oder Mongoose, eins davon reicht.</li><li>Health (Greater Fortitude oder Phalanx) zählt für alle, Paladin-Tanks haben zusätzlich Spell Power.</li><li>Paladine (Tank, Retribution, Holy Shock) brauchen außerdem Elixir of Holy Power: Es ist ein Schul-Elixier und stackt mit Greater Arcane Elixir.</li><li><b>Optional</b> (grau, ohne Warnung, nicht in Gesamt): Dragonbreath Chili für Tanks und Melees, Troll's Blood für Tanks, Spell Power für Warrior- und Druid-Tanks, Fire Power für Hunter.</li><li>Unter den Tanks ist Spell Power nur für Paladine Pflicht. Reinen Melees bringen Spell Power und Fire Power seit dem Hotfix vom 22.12. nichts mehr, weil Chili und Oils nicht mehr mit Spell Power skalieren.</li><li>Chili steht nicht als Buff im Log; ein Pull zählt, wenn der Spieler dort einen Chili-Proc hatte.</li></ul></details>
@@ -147,13 +148,14 @@
     
       <div class="card">
         <h2>Damage Taken nach Fähigkeit</h2>
-        <p class="note">Welche Fähigkeit hat wie viel Schaden gemacht, und welche davon ist vermeidbar?</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Pro Fähigkeit: „Alle“ = für jeden vermeidbar, „Nicht für Tanks“ = z. B. Cleaves, die der Tank nehmen muss.</li><li>„Nicht für das primäre Ziel“ = Splash: zählt nicht für den, den die Quelle gerade im Nahkampf schlägt (Chain Lightning: auf wen gezielt wurde), aber für alle, die danebenstanden.</li><li>Vorausgewählt ist die Liste der Gilde, sie gilt für alle.</li><li>Harmlos = vermeidbar, tut aber kaum noch weh (zum Beispiel nach einem Nerf). Steht grau dabei, zählt aber nicht als vermeidbarer Schaden. Nur wenn es bei einem Tod mindestens 25 % des Schadens der letzten 10 s war, bekommt der Tod trotzdem das rote !. Gilt erst für Raids ab dem 28.12.</li><li>Änderungen hier bleiben nur in deinem Browser.</li><li>Chaotic Attack (Splash) = Treffer auf alle außer dem Hauptziel des Bosses.</li><li>Freezing Trap (Trigger) = wer die Falle ausgelöst hat, (Splash) = vom ersten Treffer mitgetroffen, (Area) = Schaden in der Fläche danach.</li></ul></details>
-        <details class="tsdet"><summary>Liste anzeigen und einstellen</summary>
-        <div class="bar-row"><button class="btn small" id="avexport">Auswahl exportieren</button><button class="btn small" id="avimport">Importieren</button><input type="file" id="avfile" accept=".json" hidden></div>
+        <p class="note">Welche Fähigkeit hat wie viel Schaden gemacht, und welche davon ist vermeidbar?</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Pro Fähigkeit: „Alle“ = für jeden vermeidbar, „Nicht für Tanks“ = z. B. Cleaves, die der Tank nehmen muss.</li><li>„Nicht für das primäre Ziel“ = Splash: zählt nicht für den, den die Quelle gerade im Nahkampf schlägt (Chain Lightning: auf wen gezielt wurde), aber für alle, die danebenstanden.</li><li>Was vermeidbar ist, legt die Gilde fest.</li><li>Harmlos = vermeidbar, tut aber kaum noch weh (zum Beispiel nach einem Nerf). Steht grau dabei, zählt aber nicht als vermeidbarer Schaden. Nur wenn es bei einem Tod mindestens 25 % des Schadens der letzten 10 s war, bekommt der Tod trotzdem das rote !. Gilt erst für Raids ab dem 28.12.</li><li>Chaotic Attack (Splash) = Treffer auf alle außer dem Hauptziel des Bosses.</li><li>Freezing Trap (Trigger) = wer die Falle ausgelöst hat, (Splash) = vom ersten Treffer mitgetroffen, (Area) = Schaden in der Fläche danach.</li></ul></details>
+        <details class="tsdet"><summary>Liste anzeigen</summary>
         <div class="wrap"><table id="t_abilities"></table></div>
         </details>
       </div>
     </section>
+
+    <section id="settings" hidden></section>
 
     <section id="tanks" class="grid tanks" hidden>
       <div class="card">
@@ -174,9 +176,6 @@
         <p class="lead" id="ts_sum"></p>
         <div class="wrap"><table id="t_tswap"></table></div>
         <details class="tsdet"><summary>Alle Tankswaps einzeln</summary><div class="wrap"><table id="t_tsev"></table></div></details>
-        <details class="tsdet"><summary>Einstellungen: welche Mechaniken als Tankswap zählen</summary>
-          <p class="note">Nur in diesem Browser gespeichert. Mit gutem Gear kann ein Tank manche Mechaniken länger halten: dann Stacks hochsetzen oder abschalten.</p>
-          <div class="wrap"><table id="t_tsset"></table></div></details>
       </div>
     </section>
 
@@ -223,8 +222,8 @@
   </main>
   <footer class="muted">Tooltips und Icons von Wowhead. Preise und Enchant-Daten aus Naowh Forever. Gebaut von Destroza.</footer>
 </div>
-<script src="login.js"></script>
-<script src="agg.js"></script>
-<script src="app.js"></script>
+<script src="login.js?v=1230"></script>
+<script src="agg.js?v=1230"></script>
+<script src="app.js?v=1230"></script>
 </body>
 </html>

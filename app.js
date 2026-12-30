@@ -67,7 +67,7 @@ async function load(file) {
       w.postMessage({ type: 'trinkets', items: d.itemIds.map((id, i) => [id, tips[i].tooltip || '']) });
     } else if (d.type === 'done') { w.terminate(); S.D = d.out; S.D.meta = { file: file.name, built: new Date().toISOString() }; S.own = true; S.nav++; $('raidlist').classList.remove('busy'); $('submitbtn').hidden = false; $('progress').hidden = true; start(); }
   };
-  w.postMessage({ type: 'file', file, cons: { ...S.data.cons, castTimes: S.data.cast, avoid: avList(), talents: S.data.talents } });
+  w.postMessage({ type: 'file', file, cons: { ...S.data.cons, castTimes: S.data.cast, avoid: avList(''), talents: S.data.talents } });
 }
 
 // ---------- saved raids (from the repo's raids/ folder) ----------
@@ -264,23 +264,24 @@ function playFlags() {
   if (sundRows.length) {
     const slowL = sundRows.filter(r => r.five == null || r.five > sunderLimit(r.pull)), night5 = Math.max(0, ...S.D.debuffs.filter(r => r.pull === NIGHT && (r.debuff === 'Sunder Armor' || r.debuff === 'Sundered Armor')).map(r => r.full ?? 0));
     const rogues = S.D.debuffs.some(r => r.debuff === 'Sundered Armor'), cls = rogues ? ['WARRIOR', 'ROGUE'] : ['WARRIOR'], who = night.filter(r => cls.includes(r.cls)).map(r => r.player);
-    const parts = []; if (slowL.length * 3 >= sundRows.length) parts.push(`auf ${slowL.length} von ${sundRows.length} Boss-Pulls langsamer als erlaubt bis 5 Stacks (Grenze je nach Anzahl Warrior 9–15 s)`); if (night5 < 85) parts.push(`5 Stacks nur ${night5} % der Zeit`);
+    const parts = []; if (slowL.length * 3 >= sundRows.length) parts.push(`auf ${slowL.length} von ${sundRows.length} Boss-Pulls langsamer als erlaubt bis 5 Stacks (Grenze je nach Anzahl Warrior 9–15 s)`); if (night5 < lim('debHint')[0]) parts.push(`5 Stacks nur ${night5} % der Zeit`);
     if (parts.length) for (const p of who) out.push({ player: p, area: 'debuff', sub: true, text: `Sunder Armor (Gruppenaufgabe): ${parts.join(', ')}` });
   }
   // required debuffs below 85 % uptime: on the main debuffer of the night (groups count together)
   const REQ = [['Curse of the Elements', ['Curse of the Elements']], ['Minor Armor Reduction (Faerie Fire / Curse of Recklessness)', ['Minor Armor Reduction']], ["Hunter's Mark", ["Hunter's Mark"]],
     ['Demoralizing Shout / Roar', ['Demoralizing Shout / Roar']], ['Thunder Clap', ['Thunder Clap']], ['Judgement of Wisdom', ['Judgement of Wisdom']], ['Judgement of Light', ['Judgement of Light']], ['Judgement of the Crusader', ['Judgement of the Crusader']],
     ['Insect Swarm', ['Insect Swarm']]];
+  const [dg, dy] = lim('debHint'), [bg, by0] = lim('buff');
   for (const [lab, names, five] of REQ) {
     const rows = S.D.debuffs.filter(r => r.pull === NIGHT && names.includes(r.debuff)); if (!rows.length) continue;
-    const up = Math.max(...rows.map(r => five ? (r.full ?? 0) : r.up)); if (up >= 85) continue;
+    const up = Math.max(...rows.map(r => five ? (r.full ?? 0) : r.up)); if (up >= dg) continue;
     const by = new Map(); for (const r of rows) for (const [p, c] of r.by || []) by.set(p, (by.get(p) || 0) + c);
     const main = [...by].sort((x, y) => y[1] - x[1])[0]; if (!main) continue;
-    out.push({ player: main[0], area: 'debuff', sub: up >= 70, text: `${lab}: nur ${up} % Uptime auf Bossen (Haupt-Debuffer, Ziel 85 %)` });
+    out.push({ player: main[0], area: 'debuff', sub: up >= dy, text: `${lab}: nur ${up} % Uptime auf Bossen (Haupt-Debuffer, Ziel ${dg} %)` });
   }
   // raid buffs below 85 % uptime: on the main buffer of the night
-  for (const r of (S.D.buffs || []).filter(x => x.pull === NIGHT)) { if (r.up >= 85 || !r.by || !r.by[0]) continue;
-    out.push({ player: r.by[0][0], area: 'debuff', sub: r.up >= 70, text: `${r.buff}: nur ${r.up} % Uptime im Raid (Haupt-Buffer, Ziel 85 %)` }); }
+  for (const r of (S.D.buffs || []).filter(x => x.pull === NIGHT)) { if (r.up >= bg || !r.by || !r.by[0]) continue;
+    out.push({ player: r.by[0][0], area: 'debuff', sub: r.up >= by0, text: `${r.buff}: nur ${r.up} % Uptime im Raid (Haupt-Buffer, Ziel ${bg} %)` }); }
   // overheal per healing spell, limit by kind of spell (at least 10 heals, shields not counted)
   const OH_HOT = ['Rejuvenation', 'Renew', 'Regrowth', 'Riptide', 'Chain Heal', 'Prayer of Healing', 'Tranquility', 'Lifebloom', 'Circle of Healing'];
   const OH_BIG = ['Greater Heal', 'Heal', 'Holy Light', 'Healing Wave', 'Healing Touch'], OH_FAST = ['Flash Heal', 'Flash of Light', 'Lesser Healing Wave', 'Holy Shock'];
@@ -291,7 +292,7 @@ function playFlags() {
   }
   return out;
 }
-function allFlags(player) { if (!S.elixFl) S.elixFl = elixirFlags(); if (!S.playFl) S.playFl = playFlags(); return [...S.D.flags.filter(f => f.player === player), ...S.elixFl.filter(f => f.player === player), ...S.playFl.filter(f => f.player === player)]; }
+function allFlags(player) { if (!S.elixFl) S.elixFl = elixirFlags(); if (!S.playFl) S.playFl = playFlags(); return [...S.D.flags.filter(f => f.player === player && f.area !== 'cons'), ...consFlags(player), ...S.elixFl.filter(f => f.player === player), ...S.playFl.filter(f => f.player === player)]; }
 // interrupts and stuns as spell icons with count; tooltip lists them
 function ccLate(player) { const bp = bossIds(); let n = 0; for (const c of S.D.cc) if ((allSel() ? selBoss().has(c.pull) : c.pull === S.pull)) for (const [pl] of c.late || []) if (pl === player) n++; return n; }
 function ccIcons(r) {
@@ -332,10 +333,10 @@ function strengths(me) {
     ['Thunder Clap', ['Thunder Clap']], ['Judgement of Wisdom', ['Judgement of Wisdom']], ['Judgement of Light', ['Judgement of Light']], ['Judgement of the Crusader', ['Judgement of the Crusader']], ['Curse of Shadow', ['Curse of Shadow']]];
   for (const [lab, names] of DEB) { const rows = S.D.debuffs.filter(x => x.pull === NIGHT && names.includes(x.debuff)); if (!rows.length) continue;
     const by = new Map(); for (const x of rows) for (const [p, c] of x.by || []) by.set(p, (by.get(p) || 0) + c); const main = [...by].sort((x, y) => y[1] - x[1])[0];
-    const up = Math.max(...rows.map(x => x.up)); if (main && main[0] === me && up >= 95) out.push({ area: 'debuff', go: 'debuffs', text: `${lab}: ${up} % Uptime auf Bossen als Haupt-Debuffer` }); }
-  for (const r of (S.D.buffs || []).filter(x => x.pull === NIGHT)) if (r.by && r.by[0] && r.by[0][0] === me && r.up >= 95) out.push({ area: 'buff', go: 'debuffs', text: `${r.buff}: ${r.up} % Uptime im Raid als Haupt-Buffer` });
+    const up = Math.max(...rows.map(x => x.up)); if (main && main[0] === me && up >= lim('praise')[0]) out.push({ area: 'debuff', go: 'debuffs', text: `${lab}: ${up} % Uptime auf Bossen als Haupt-Debuffer` }); }
+  for (const r of (S.D.buffs || []).filter(x => x.pull === NIGHT)) if (r.by && r.by[0] && r.by[0][0] === me && r.up >= lim('praise')[0]) out.push({ area: 'buff', go: 'debuffs', text: `${r.buff}: ${r.up} % Uptime im Raid als Haupt-Buffer` });
   { const sun = S.D.debuffs.filter(x => x.pull === NIGHT && (x.debuff === 'Sunder Armor' || x.debuff === 'Sundered Armor')), full = Math.max(0, ...sun.map(x => x.full ?? 0));
-    if (sun.length && full >= 95 && (r.cls === 'WARRIOR' || (r.cls === 'ROGUE' && sun.some(x => x.debuff === 'Sundered Armor')))) out.push({ area: 'debuff', go: 'debuffs', text: `Sunder Armor als Team: 5 Stacks ${full} % der Zeit` }); }
+    if (sun.length && full >= lim('praise')[0] && (r.cls === 'WARRIOR' || (r.cls === 'ROGUE' && sun.some(x => x.debuff === 'Sundered Armor')))) out.push({ area: 'debuff', go: 'debuffs', text: `Sunder Armor als Team: 5 Stacks ${full} % der Zeit` }); }
   { const mx = Math.max(0, ...night.map(x => x.disp || 0)), md = Math.max(0, ...night.filter(x => x.role === 'DPS').map(x => x.disp || 0));
     if (r.disp >= 5 && r.disp === mx) out.push({ area: 'top', go: 'overview', text: `Meiste Dispels im Raid (${r.disp})` });
     else if (r.role === 'DPS' && r.disp >= 3 && r.disp === md) out.push({ area: 'top', go: 'overview', text: `Meiste Dispels unter den DPS (${r.disp})` }); }
@@ -367,18 +368,12 @@ function strengths(me) {
   if (!has('cd') && (r.pots > 0 || r.cds > 0)) out.push({ area: 'cd', go: 'cooldowns', text: `Potions und Cooldowns gut genutzt (${r.pots} Potions, ${r.cds} CDs)` });
   return out;
 }
-// player picker in class colours with class icon, like the tables
-function mePicker(names, me) {
-  const it = (n) => { const c = clsOf(n), k = clsKey(n); return `<span class="pname" style="color:${c || 'inherit'}">${k ? `<img src="https://wow.zamimg.com/images/wow/icons/small/classicon_${k.toLowerCase()}.jpg" alt="">` : ''}${esc(n)}</span>`; };
-  return `<div class="mepick"><button class="mebtn" id="mebtn" aria-haspopup="listbox" aria-expanded="false">${me ? it(me) : '<span class="muted">Spieler wählen …</span>'} ▾</button>` +
-    `<div class="melistbox" id="melistbox" role="listbox" hidden>${names.map(n => `<button role="option" data-me="${esc(n)}" aria-selected="${n === me}">${it(n)}</button>`).join('')}</div></div>`;
-}
 function drawMe() {
   const names = S.D.perf.filter(r => r.pull === NIGHT).map(r => r.player).sort((a, b) => a.localeCompare(b));
   let me = S.me || '';
   if (!names.includes(me)) me = ''; S.me = me;
-  $('mesel').innerHTML = mePicker(names, me);
-  if (!me) { $('melist').innerHTML = meTiles(); return; }
+  $('mesel').innerHTML = meTiles(me);
+  if (!me) { $('melist').innerHTML = ''; return; }
   const lab = Object.fromEntries(AREAS);
   const fl = allFlags(me).slice().sort((a, b) => (!!a.sub - !!b.sub) || ME_ORDER.indexOf(a.area) - ME_ORDER.indexOf(b.area));
   const good = strengths(me), GL = { top: 'Top im Raid', prep: 'Vorbereitung', cd: 'Cooldowns', debuff: 'Debuffs', buff: 'Buffs', wcl: 'Warcraft Logs', rot: 'Rotation' };
@@ -387,12 +382,12 @@ function drawMe() {
     '<div><h4>Baustellen</h4>' + (fl.length ? '<ul class="melist">' + fl.map(f => li(AREA_GO[f.area], lab[f.area] || '', f.text, f.area, f.list, f.listLabel)).join('') + '</ul>' : '<span class="muted">Nichts gefunden. Sauber gespielt!</span>') + '</div></div>' +
     (S.gear ? '' : '<span class="muted small">Gear wird noch ausgewertet …</span>') + meFights(me);
 }
-// no player chosen: one button per player, grouped by role
-function meTiles() {
+// always open: one button per player, grouped by role; a second click takes the choice back
+function meTiles(me) {
   const rows = S.D.perf.filter(r => r.pull === NIGHT).sort((a, b) => a.player.localeCompare(b.player));
-  return [['Tank', 'Tanks'], ['Healer', 'Heiler'], ['DPS', 'DPS']].map(([k, label]) => { const l = rows.filter(r => r.role === k); if (!l.length) return '';
+  return [['DPS', 'DPS'], ['Healer', 'Healer'], ['Tank', 'Tanks']].map(([k, label]) => { const l = rows.filter(r => r.role === k); if (!l.length) return '';
     return `<h4>${label}</h4><div class="mtiles">${l.map(r => { const w = wclOf(r.player), fl = isOffi() ? allFlags(r.player) : [], bad = fl.filter(f => !f.sub).length, sub = fl.length - bad, c = clsKey(r.player);
-      return `<button class="mtile" data-me="${esc(r.player)}" style="--cls:${clsOf(r.player) || 'var(--fg)'}">${c ? `<img src="https://wow.zamimg.com/images/wow/icons/small/classicon_${c.toLowerCase()}.jpg" alt="">` : ''}<span><b>${esc(r.player)}</b><small>${esc(r.spec)}</small></span>` +
+      return `<button class="mtile" data-me="${r.player === me ? '' : esc(r.player)}" aria-pressed="${r.player === me}" style="--cls:${clsOf(r.player) || 'var(--fg)'}">${c ? `<img src="https://wow.zamimg.com/images/wow/icons/small/classicon_${c.toLowerCase()}.jpg" alt="">` : ''}<span><b>${esc(r.player)}</b><small>${esc(r.spec)}</small></span>` +
         `<em>${w ? `<b style="color:${WCL_COL(w.v)}" title="Warcraft Logs Parse${w.fights.length > 1 ? `, Ø über ${w.fights.length} Kills` : ''}">${w.v}</b>` : ''}${fl.length ? `<small title="Auffälligkeiten am ganzen Abend: ${bad} rot, ${sub} gelb"><span class="bad">${bad}</span> · <span class="warn">${sub}</span></small>` : ''}</em></button>`; }).join('')}</div>`; }).join('');
 }
 // breakdowns of the chosen player for the current selection; each card leads to its tab
@@ -471,10 +466,10 @@ function meTop(me) {
   return `<div class="metop"><h4>Im Vergleich mit dem besten Log deiner Spec</h4><ul class="melist">${gaps.slice(0, 4).map(g => `<li><button class="melink" data-go="dd" data-player="${esc(me)}"><b>${esc(g.n)}</b> ${esc(g.adv)}: Top ${cpmF(g.t)} CPM, du ${cpmF(g.m)} CPM (${esc(g.boss)})</button></li>`).join('')}</ul></div>`;
 }
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('#mebtn'), o = e.target.closest('[data-me]'), box = $('melistbox');
-  if (b) { box.hidden = !box.hidden; b.setAttribute('aria-expanded', String(!box.hidden)); return; }
-  if (o) { S.me = o.dataset.me; S.hl = S.me || null; draw(); return; }
-  if (box && !box.hidden && !e.target.closest('.mepick')) box.hidden = true;
+  const o = e.target.closest('[data-me]'); if (!o) return;
+  S.me = o.dataset.me; S.hl = S.me || null;
+  // the grid stays open above the details: on small screens bring the details into view
+  draw().then(() => { const m = $('melist'); if (S.me && m.getBoundingClientRect().top > innerHeight - 120) m.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
 });
 // Warcraft Logs parses (data/wcl/<raid>, filled by a GitHub Action): average over the boss kills, or the parse of the chosen pull
 const WCL_COL = (v) => v >= 100 ? '#e5cc80' : v >= 99 ? '#e268a8' : v >= 95 ? '#ff8000' : v >= 75 ? '#a335ee' : v >= 50 ? '#0070ff' : v >= 25 ? '#1eff00' : '#666666';
@@ -820,17 +815,17 @@ const weakOk = (o, c) => (c === 'sp' || c === 'fire') && (o.group === 'tank' || 
 function elixirFlags() {
   const keep = S.pull; S.pull = NIGHT; const st = elixirStats(); S.pull = keep; const fl = [];
   for (const o of st.values()) for (const c of o.rel) { const x = o.cols[c];
-    if (x.pct < 95) fl.push({ player: o.player, area: 'elix', item: ELIX[c].name, text: `${ELIX[c].name}${ELIX[c].name.endsWith('Elixier') ? '' : '-Elixier'}: nur ${x.pct} % Uptime in den Boss-Kämpfen` });
+    if (x.pct < lim('elix')[0]) fl.push({ player: o.player, area: 'elix', item: ELIX[c].name, text: `${ELIX[c].name}${ELIX[c].name.endsWith('Elixier') ? '' : '-Elixier'}: nur ${x.pct} % Uptime in den Boss-Kämpfen` });
     if (x.low && !weakOk(o, c)) fl.push({ player: o.player, area: 'elix', item: ELIX[c].name, sub: true, text: `${ELIX[c].name}: schwächere Version (${x.used.filter(([n]) => ELIX[c].low.includes(n)).map(([n]) => n).join(', ')}) auf ${x.low} Boss-Pulls` }); }
   return fl;
 }
 DRAW.consumables = () => {
   const upCat = (r, c, fb) => { const rs = upRows(r.player).filter(x => x.cup); return rs.length ? upPct(rs, x => x.cup[c] || 0) : r[fb]; };
   const rows = sorted('cons', S.D.perf.filter(inPull).map(r => ({ ...r, flaskpct: upCat(r, 'flask', 'flaskpct'), foodpct: upCat(r, 'food', 'foodpct'), alcpct: upCat(r, 'alcohol', 'alcpct'), cost: cost(r.player, 'cons').gold })), (a, b) => a.flaskpct - b.flaskpct || a.player.localeCompare(b.player));
-  const cell = (text, pct, none, noneCls) => `<td><span class="pct ${pct < 95 ? (pct < 50 ? 'bad' : 'warn') : 'ok'}">${pct ?? 0} %</span>${text ? links(String(text).replace(/ \(\d+\)/g, '')) : `<span class="${noneCls}">${none}</span>`}</td>`; // pull counts left out, the % next to it says enough
+  const cell = (k, text, pct, none, noneCls) => `<td><span class="pct ${limCls(k, pct ?? 0)}">${pct ?? 0} %</span>${text ? links(String(text).replace(/ \(\d+\)/g, '')) : `<span class="${noneCls}">${none}</span>`}</td>`; // pull counts left out, the % next to it says enough
   $('t_cons').innerHTML = head('cons', [['Spieler', 'player'], ['Flask', 'flaskpct', 1], ['Food', 'foodpct', 1], ['Alkohol', 'alcpct', 1], ['Weapon Buff', 'wbpct', 1], ['Scrolls', 'scroll'], ...(isOffi() ? [['<span class="coin"></span>Kosten', 'cost', 1]] : []), ...(isOffi() ? [['Auffällig (ganzer Abend)', null]] : [])]) + '<tbody>' +
-    rows.map(r => { const fl = flags(r.player, 'cons'); return prow(r.player) + `<td>${esc(r.player)}${flagMark(fl)}</td>` + cell(r.flask, r.flaskpct, 'keine', 'bad') +
-      cell(r.food, r.foodpct, 'keins', 'warn') + cell(r.alcohol, r.alcpct, 'keiner', 'muted') + cell(r.weapon, r.wbpct, 'keiner', 'bad') + `<td>${links(r.scroll)}</td>` +
+    rows.map(r => { const fl = consFlags(r.player); return prow(r.player) + `<td>${esc(r.player)}${flagMark(fl)}</td>` + cell('flask', r.flask, r.flaskpct, 'keine', 'bad') +
+      cell('food', r.food, r.foodpct, 'keins', 'warn') + cell('alc', r.alcohol, r.alcpct, 'keiner', 'muted') + cell('wb', r.weapon, r.wbpct, 'keiner', 'bad') + `<td>${links(r.scroll)}</td>` +
       (isOffi() ? goldCell(cost(r.player, 'cons')) : '') + (isOffi() ? `<td class="remarks">${fl.map(f => `<div class="${f.sub ? 'warn' : 'bad'}"${f.list && f.list.length ? ` data-tip="${esc(f.listLabel + ':\n' + f.list.join('\n'))}"` : ''}>${esc(f.text)}</div>`).join('')}</td>` : '') + '</tr>'; }).join('') + '</tbody>';
   // elixirs by role
   const st = elixirStats(); let html = '';
@@ -843,8 +838,8 @@ DRAW.consumables = () => {
       rows2.map(x => { const o = st.get(x.player);
         return prow(x.player) + `<td>${esc(x.player)}</td>` + ecols.map(c => { const op = o.opt.includes(c); if (!o.rel.includes(c) && !op) return '<td class="n muted">—</td>'; const v = o.cols[c];
           const weak = weakOk(o, c) ? [] : v.used.filter(([n]) => ELIX[c].low.includes(n)).map(([n]) => n);
-          return `<td class="n" title="${op ? 'Optional, zählt nicht in Gesamt\n' : ''}${esc(v.tip || v.used.map(([n, k]) => `${n}: ${k}×`).join('\n') || 'nicht benutzt')}"><span class="${op ? (v.pct >= 95 ? 'ok' : 'muted') : v.pct < 50 ? 'bad' : v.pct < 95 ? 'warn' : 'ok'}">${v.pct} %</span>${weak.length ? ex('sub', 'Schwächere Version: ' + weak.join(', ')) : ''}</td>`; }).join('') +
-          `<td class="n"><b class="${o.total < 50 ? 'bad' : o.total < 95 ? 'warn' : 'ok'}">${o.total} %</b></td></tr>`; }).join('') + '</tbody></table></div>';
+          return `<td class="n" title="${op ? 'Optional, zählt nicht in Gesamt\n' : ''}${esc(v.tip || v.used.map(([n, k]) => `${n}: ${k}×`).join('\n') || 'nicht benutzt')}"><span class="${op ? (v.pct >= lim('elix')[0] ? 'ok' : 'muted') : limCls('elix', v.pct)}">${v.pct} %</span>${weak.length ? ex('sub', 'Schwächere Version: ' + weak.join(', ')) : ''}</td>`; }).join('') +
+          `<td class="n"><b class="${limCls('elix', o.total)}">${o.total} %</b></td></tr>`; }).join('') + '</tbody></table></div>';
   }
   $('elixirs').innerHTML = html;
 };
@@ -966,16 +961,63 @@ DRAW.deaths = () => {
       html += `<tr class="detail"><td colspan="8">${deathRecap(r, hits)}</td></tr>`; } }
   $('t_deaths').innerHTML = html + (rows.length ? '' : `<tr><td class="muted" colspan="8">${S.dp ? esc(S.dp) + ' ist hier nicht gestorben.' : 'Keine Tode.'}</td></tr>`) + '</tbody>';
 };
-// avoidable list in localStorage
-const AV_KEY = 'rb-avoidable', HARM_KEY = 'rb-harmless', HARM = Symbol('harmless');
-function harmLocal() { try { return JSON.parse(localStorage.getItem(HARM_KEY) || '{}'); } catch (e) { return {}; } }
-const raidDay = () => S.own ? '' : (String(S.raid || '').match(/\d{4}-\d\d-\d\d/) || [''])[0];
-// harmless abilities of the open raid: the guild's list from its day on, plus changes made in this browser
-function harmSet() { const l = S.data.harmless || {}, loc = harmLocal(), day = raidDay(); return new Set([...new Set([...Object.keys(l), ...Object.keys(loc)])].filter(k => k in loc ? loc[k] : harmlessOn(l, k, day))); }
-// the guild's list (data/avoidable.json) applies to everyone; changes made here stay in this browser only
-function avLocal() { try { return JSON.parse(localStorage.getItem(AV_KEY) || '{}'); } catch (e) { return {}; } }
-function avList() { const o = { ...(S.data.avoid || {}) }; for (const [k, v] of Object.entries(avLocal())) { if (v) o[k] = v; else delete o[k]; } o[HARM] = harmSet(); return o; }
-function avSet(o) { const base = S.data.avoid || {}, diff = {}; for (const k of new Set([...Object.keys(base), ...Object.keys(o)])) if ((base[k] || '') !== (o[k] || '')) diff[k] = o[k] || ''; try { localStorage.setItem(AV_KEY, JSON.stringify(diff)); } catch (e) { /* private mode */ } }
+// ---------- settings (officers only, kept in this browser) ----------
+// Only what differs from the guild's standard is stored. It counts while the officer view is on, and only for raids from C.from on (own logs always).
+const HARM = Symbol('harmless'), SET_KEY = 'rb-settings', AV_MODE = { all: 'Alle', nontank: 'Nicht für Tanks', nonprimary: 'Nicht für das primäre Ziel' };
+// green from / yellow from, in percent uptime
+const LIM_DEF = { flask: [95, 50], food: [95, 50], alc: [95, 50], wb: [95, 50], elix: [95, 50], deb: [80, 50], debHint: [85, 70], buff: [85, 70], praise: [95, 0] };
+const dayOf = (file) => (String(file || '').match(/\d{4}-\d\d-\d\d/) || [''])[0];
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const raidDay = () => S.evalFile ? dayOf(S.evalFile) : S.own ? '' : dayOf(S.raid);
+const NOCFG = Object.freeze({ from: '', avoid: {}, harm: {}, swaps: {}, lim: {}, ench: {} }), SET_CARDS = ['avoid', 'swaps', 'cons', 'deb', 'ench'];
+const CONS_LIM = ['flask', 'food', 'alc', 'wb', 'elix'], DEB_LIM = ['deb', 'debHint', 'buff', 'praise'];
+// takes over only what the page knows, whatever a file or the storage contains
+function cleanCfg(o) {
+  const out = { from: '', avoid: {}, harm: {}, swaps: {}, lim: {}, ench: {} }, obj = (x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.entries(x) : [], pct = (v) => Math.min(100, Math.max(0, Math.round(+v)));
+  if (!o || typeof o !== 'object') return out;
+  if (/^\d{4}-\d\d-\d\d$/.test(o.from)) out.from = o.from;
+  for (const [k, v] of obj(o.avoid)) if (v === '' || AV_MODE[v]) out.avoid[k] = v;
+  for (const [k, v] of obj(o.harm)) if (typeof v === 'boolean') out.harm[k] = v;
+  for (const [k, v] of obj(o.swaps)) { if (!TS_DEFAULT.some(d => d.name === k) || !v) continue; const x = {}; if (Number.isFinite(+v.stacks) && +v.stacks >= 1) x.stacks = Math.min(20, Math.round(+v.stacks)); if (typeof v.on === 'boolean') x.on = v.on; if (Object.keys(x).length) out.swaps[k] = x; }
+  for (const [k, v] of obj(o.lim)) if (LIM_DEF[k] && Array.isArray(v) && v.length === 2 && v.every(x => Number.isFinite(+x))) out.lim[k] = [pct(v[0]), Math.min(pct(v[0]), pct(v[1]))];
+  for (const [k, v] of obj(o.ench)) { if (!SPECS.includes(k)) continue; const x = {}; for (const [i, l] of obj(v)) if (ENCH_SLOTS.includes(+i) && Array.isArray(l)) { const n = l.filter(y => typeof y === 'string').slice(0, 20); if (n.length) x[i] = n; } if (Object.keys(x).length) out.ench[k] = x; }
+  return out;
+}
+let CFG = null;
+function myCfg() {
+  if (CFG) return CFG;
+  let o = null; try { o = JSON.parse(localStorage.getItem(SET_KEY) || 'null'); } catch (e) { /* private mode or broken */ }
+  if (!o) { // settings from before there was one page for all of them
+    const old = (k) => { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch (e) { return {}; } }; o = { avoid: old('rb-avoidable'), harm: old('rb-harmless'), swaps: old('rb-tankswap') };
+    if (Object.values(o).some(x => x && Object.keys(x).length)) o.from = today(); }
+  return CFG = cleanCfg(o);
+}
+const cfgFor = (file) => { const d = file === undefined ? raidDay() : dayOf(file), c = myCfg(); return isOffi() && c.from && (!d || d >= c.from) ? c : NOCFG; };
+const cfg = () => cfgFor(undefined);
+const lim = (k, file) => cfgFor(file).lim[k] || LIM_DEF[k];
+const limCls = (k, v, good = 'ok', file) => { const [g, y] = lim(k, file); return v < y ? 'bad' : v < g ? 'warn' : good; };
+// everything that was worked out with other settings has to go
+function cfgChanged() {
+  S.elixFl = null; S.playFl = null; if (O.extra) { O.extra = null; if (!$('offi').hidden && O.data) offiDraw(); }
+  if (!S.D || O.busy) return;
+  const e = JSON.stringify(cfg().ench);
+  if ((S.gearCfg || '{}') !== e) { S.gearCfg = e; const D = S.D; S.gearP = Promise.resolve(S.gearP).catch(() => {}).then(() => S.D === D ? buildGear() : null); S.gearP.then(() => { if (S.D === D && !$('app').hidden && ['overview', 'gear'].includes(tab)) draw(); }).catch(() => {}); }
+  if (!$('app').hidden) draw();
+}
+function saveCfg(c) { c.from = c.from || today(); CFG = cleanCfg(c); try { localStorage.setItem(SET_KEY, JSON.stringify(CFG)); S.setErr = ''; } catch (e) { S.setErr = 'Dein Browser speichert nichts (privates Fenster?). Die Einstellungen gelten nur, bis du die Seite schließt.'; } cfgChanged(); }
+// harmless abilities: the guild's list from its day on, plus own changes
+function harmSet(c, day) { const l = S.data.harmless || {}, loc = c.harm; return new Set([...new Set([...Object.keys(l), ...Object.keys(loc)])].filter(k => k in loc ? loc[k] : harmlessOn(l, k, day))); }
+// day '' = own log; c = other settings than the ones that count for the open raid (settings page)
+function avList(day, c) { const cc = c || (day === '' ? (isOffi() && myCfg().from ? myCfg() : NOCFG) : cfg()), o = { ...(S.data.avoid || {}) }; for (const [k, v] of Object.entries(cc.avoid)) { if (v) o[k] = v; else delete o[k]; } o[HARM] = harmSet(cc, day ?? raidDay()); return o; }
+// flask, food, alcohol, weapon buff: the raid file has the remarks for the standard limits, other limits need new ones
+function consFlags(player) {
+  const std = flags(player, 'cons'), D = [['flask', 'Flask', 'flaskpct', 'flask'], ['wb', 'Weapon Buff', 'wbpct', null], ['food', 'Food', 'foodpct', 'food'], ['alc', 'Alkohol', 'alcpct', 'alcohol']];
+  if (D.every(([k]) => lim(k)[0] === LIM_DEF[k][0])) return std;
+  const r = S.D.perf.find(x => x.pull === NIGHT && x.player === player), bp = bossIds(), rows = S.D.perf.filter(x => x.player === player && bp.has(x.pull) && x.cup); if (!r) return std;
+  return D.flatMap(([k, label, f, c]) => { if (lim(k)[0] === LIM_DEF[k][0]) return std.filter(x => x.item === label);
+    const u = c && rows.length ? upPct(rows, x => x.cup[c] || 0) : null, v = u ?? r[f] ?? 0;
+    return v < lim(k)[0] ? [{ player, area: 'cons', item: label, ...(k === 'alc' ? { sub: true } : {}), text: u != null ? `${label}: nur ${v} % Uptime in den Boss-Kämpfen` : `${label} nur auf ${v} % der Boss-Pulls` }] : []; });
+}
 DRAW.damage = () => { DRAW.ff(); DRAW.damage2(); };
 // timestamps of the avoidable hits of the highlighted player, for the abilities picked above (none picked = all in his list)
 function avTimes(per2) {
@@ -996,11 +1038,11 @@ DRAW.damage2 = () => {
   const by = new Map(); for (const r of rows) { const o = by.get(r.ability) || { ability: r.ability, source: r.source, boss: r.boss, amount: 0, players: new Set() }; o.amount += r.amount; o.players.add(r.player); by.set(r.ability, o); }
   const ab = sorted('ab', [...by.values()].map(o => ({ ...o, n: o.players.size })), (a, b) => b.amount - a.amount);
   $('t_abilities').innerHTML = head('ab', [['Fähigkeit', 'ability'], ['Quelle', 'source'], ['Boss', 'boss'], ['Schaden', 'amount', 1], ['Spieler', 'n', 1], ['Vermeidbar', null]]) + '<tbody>' +
-    ab.map(o => `<tr><td>${abLink0(o.ability)}${o.ability.startsWith('Melee (') ? ' <span class="muted">' + esc(o.ability.slice(6)) + '</span>' : ''}${tipIcon(o.ability)}</td><td class="muted">${esc(o.source)}</td><td class="muted">${esc(o.boss)}</td><td class="n">${fmt(o.amount)}</td><td class="n">${o.n}</td><td><select class="small" data-av="${esc(o.ability)}"><option value="">—</option><option value="all" ${av[o.ability] === 'all' ? 'selected' : ''}>Alle</option><option value="nontank" ${av[o.ability] === 'nontank' ? 'selected' : ''}>Nicht für Tanks</option><option value="nonprimary" ${av[o.ability] === 'nonprimary' ? 'selected' : ''}>Nicht für das primäre Ziel</option></select>${av[o.ability] ? ` <label class="small muted"><input type="checkbox" data-harm="${esc(o.ability)}" ${av[HARM].has(o.ability) ? 'checked' : ''}> harmlos</label>` : ''}</td></tr>`).join('') + '</tbody>';
+    ab.map(o => `<tr><td>${abLink0(o.ability)}${o.ability.startsWith('Melee (') ? ' <span class="muted">' + esc(o.ability.slice(6)) + '</span>' : ''}${tipIcon(o.ability)}</td><td class="muted">${esc(o.source)}</td><td class="muted">${esc(o.boss)}</td><td class="n">${fmt(o.amount)}</td><td class="n">${o.n}</td><td>${av[o.ability] ? `${AV_MODE[av[o.ability]]}${av[HARM].has(o.ability) ? ' <span class="muted">(harmlos)</span>' : ''}` : '<span class="muted">—</span>'}</td></tr>`).join('') + '</tbody>';
   // the single pulls, not the stored sums: who tanks is decided per boss
   const per = new Map(), pulls = allSel() ? selBoss() : new Set([S.pull]);
   for (const r of S.D.taken) { if (!pulls.has(r.pull)) continue; const v = avAny(r, av); if (!v) continue; const o = per.get(r.player) || { player: r.player, amount: 0, top: new Map() }; o.amount += v; o.top.set(r.ability, (o.top.get(r.ability) || 0) + v); per.set(r.player, o); }
-  $('avoidnote').textContent = Object.keys(av).length ? 'Summe der als vermeidbar markierten Fähigkeiten.' : 'Markiere links Fähigkeiten als vermeidbar, dann erscheint hier, wer davon wie viel abbekommen hat.';
+  $('avoidnote').textContent = Object.keys(av).length ? 'Summe der als vermeidbar markierten Fähigkeiten.' : 'Noch keine Fähigkeit ist als vermeidbar markiert.';
   // ability picker above the list: several can be active, none = all
   const abt = new Map(); for (const o of per.values()) for (const [k, v] of o.top) abt.set(k, (abt.get(k) || 0) + v);
   const H = av[HARM], abl = [...abt].sort((x, y) => H.has(x[0]) - H.has(y[0]) || y[1] - x[1]);
@@ -1103,7 +1145,7 @@ DRAW.debuffs = () => {
   const cell = (n, b) => { const l = (b.rows || S.D.debuffs).filter(r => r.debuff === n && b.ids.includes(r.pull)); if (!l.length) return `<td class="n muted${b.boss === sel ? ' selc' : ''}${b.dim ? ' dim' : ''}">—</td>`;
     const TO = ['Thunder Clap', 'Demoralizing Shout', 'Demoralizing Roar', 'Demoralizing Shout / Roar'].includes(n), dd = (pl) => { const p = bp.find(q => q.pull === pl); return TO && p && p.tt != null ? p.tt : dur.get(pl); };
     const base = b.ids.reduce((s, id) => s + (dd(id) || 0), 0) || 1, on = l.reduce((s, r) => s + r.up / 100 * dd(r.pull), 0), up = Math.round(100 * on / base);
-    return `<td class="n${b.boss === sel ? ' selc' : ''}${b.dim ? ' dim' : ''}" title="${esc(n + ' auf ' + (b.part || b.boss) + ': ' + mmss(on) + ' von ' + mmss(base) + ' aktiv' + (TO && base !== b.dur ? ' (nur Zeit, in der ein Warrior oder Druid den Boss tankt)' : ''))}"><span class="${up < 50 ? 'bad' : up < 80 ? 'warn' : 'ok'}">${up} %</span><br><span class="muted small">${mmss(on)}</span></td>`; };
+    return `<td class="n${b.boss === sel ? ' selc' : ''}${b.dim ? ' dim' : ''}" title="${esc(n + ' auf ' + (b.part || b.boss) + ': ' + mmss(on) + ' von ' + mmss(base) + ' aktiv' + (TO && base !== b.dur ? ' (nur Zeit, in der ein Warrior oder Druid den Boss tankt)' : ''))}"><span class="${limCls('deb', up)}">${up} %</span><br><span class="muted small">${mmss(on)}</span></td>`; };
   // Sunder Armor: time to 5 stacks per boss pull
   const sp = bp.filter(p => allSel() ? selBoss().has(p.pull) : p.pull === S.pull).flatMap(p => p.parts ? p.parts.filter(x => x.focus).map(x => [p, x]) : [[p, null]]).map(([p, part]) => { const r = (part ? part.debuffs.find(x => x.debuff === 'Sunder Armor') : S.D.debuffs.find(x => x.pull === p.pull && x.debuff === 'Sunder Armor')) || {};
     return { pull: p.pull, label: p.label + (part ? ' · ' + part.boss : ''), lim: sunderLimit(p.pull), dur: p.grp ? p.dur : (p.act ?? p.dur), inact: p.act === 0, first: r.first ?? null, five: r.five ?? null, full: r.full ?? null, main: (r.by && r.by[0]) ? r.by[0][0] : '', by: r.by || [] }; });
@@ -1111,7 +1153,7 @@ DRAW.debuffs = () => {
   $('t_sunder').innerHTML = head('sun', [['Pull', 'pull'], ['Dauer', 'dur', 1], ['Erster Sunder (s)', 'first', 1], ['5 Stacks nach (s)', 'five', 1], ['Ziel (s)', 'lim', 1], ['Uptime mit 5 Stacks', 'full', 1], ['Haupt-Sunderer', 'main']]) + '<tbody>' +
     sorted('sun', sp, (x, y) => +x.pull - +y.pull).map(r => { const tot = r.by.reduce((s, x) => s + x[1], 0) || 1;
       return `<tr title="${esc(r.by.map(([p, c]) => `${p}: ${c}×`).join('\n'))}"><td>${esc(r.label)}</td><td class="n muted">${mmss(r.dur)}</td><td class="n">${r.inact ? '<span class="muted">nie angreifbar</span>' : r.first != null ? fmt(r.first) : '<span class="bad">nie</span>'}</td>` +
-        `<td class="n ${r.inact ? 'muted' : fc(r.five, r.lim)}">${r.inact ? '—' : r.five != null ? fmt(r.five) : 'nie'}</td><td class="n muted" data-tip="${esc('15 s bei einem Warrior, je weiterem Warrior 1,5 s weniger, mindestens 9 s')}">${fmt(r.lim)}</td><td class="n ${r.full == null ? 'muted' : r.full < 50 ? 'bad' : r.full < 80 ? 'warn' : 'ok'}">${r.full != null ? r.full + ' %' : '—'}</td>` +
+        `<td class="n ${r.inact ? 'muted' : fc(r.five, r.lim)}">${r.inact ? '—' : r.five != null ? fmt(r.five) : 'nie'}</td><td class="n muted" data-tip="${esc('15 s bei einem Warrior, je weiterem Warrior 1,5 s weniger, mindestens 9 s')}">${fmt(r.lim)}</td><td class="n ${r.full == null ? 'muted' : limCls('deb', r.full)}">${r.full != null ? r.full + ' %' : '—'}</td>` +
         `<td>${r.main ? `<span style="color:${clsOf(r.main) || 'inherit'}">${esc(r.main)}</span> <span class="muted">${Math.round(100 * r.by[0][1] / tot)} %</span>` : ''}</td></tr>`; }).join('') + '</tbody>';
   $('t_debuffboss').innerHTML = '<thead><tr><th>Debuff</th>' + cols.map(b => `<th class="n${b.boss === sel ? ' selc' : ''}${b.dim ? ' dim' : ''}" title="${esc((b.part ? b.part + ' (' + b.boss + '), ' + b.share + ' % des Schadens auf den Council' + (b.dim ? ', kaum angegriffen und deshalb ausgegraut' : '') : b.boss) + ': ' + b.ids.length + ' Pulls, ' + b.kill + ' Kill, Kampfzeit ' + mmss(b.dur))}">${esc(b.part || b.boss)}<br>${b.part ? `<span class="muted small">${esc(b.boss)} · ${b.share} % Schaden</span><br>` : ''}<span class="muted small">${mmss(b.dur)}${b.act === 'grp' ? ' Boss-Zeit' : b.act === 'shield' ? ' ohne Avatar' : b.act ? ' angreifbar' : ''} · ${b.ids.length} Pull${b.ids.length > 1 ? 's' : ''}</span></th>`).join('') + '</tr></thead><tbody>' +
     names.map(n => `<tr><td>${dbLink(n)}</td>${cols.map(b => cell(n, b)).join('')}</tr>`).join('') + '</tbody>';
@@ -1119,17 +1161,17 @@ DRAW.debuffs = () => {
   const B = S.D.buffs || [], bn = [...new Set(B.map(r => r.buff))];
   const bcell = (n, b) => { const l = B.filter(r => r.buff === n && b.ids.includes(r.pull)); if (!l.length) return '<td class="n muted">—</td>';
     const w = l.reduce((x, r) => x + (dur.get(r.pull) || 1), 0), up = Math.round(l.reduce((x, r) => x + r.up * (dur.get(r.pull) || 1), 0) / w);
-    return `<td class="n ${up < 70 ? 'bad' : up < 85 ? 'warn' : ''}${b.boss === sel ? ' selc' : ''}">${up} %</td>`; };
+    return `<td class="n ${limCls('buff', up, '')}${b.boss === sel ? ' selc' : ''}">${up} %</td>`; };
   $('t_buffs').innerHTML = bn.length ? '<thead><tr><th>Buff</th><th class="n">Abend</th><th>Haupt-Buffer</th>' + bosses.map(b => `<th class="n${b.boss === sel ? ' selc' : ''}">${esc(b.boss)}</th>`).join('') + '</tr></thead><tbody>' +
     bn.map(n => { const r = B.find(x => x.buff === n && x.pull === NIGHT) || { up: 0, by: [] }, by = r.by || [], tot = by.reduce((x, y) => x + y[1], 0) || 1;
       const tip = by.map(([p, c]) => `${p}: ${c}× (${Math.round(100 * c / tot)} %)`).join('\n');
-      return `<tr><td>${dbLink(n)}</td><td class="n ${r.up < 70 ? 'bad' : r.up < 85 ? 'warn' : 'ok'}">${r.up} %</td><td data-tip="${esc(tip ? 'Gegeben von:\n' + tip : '')}">${by[0] ? `<span style="color:${clsOf(by[0][0]) || 'inherit'}">${esc(by[0][0])}</span> <span class="muted">${Math.round(100 * by[0][1] / tot)} %</span>` : '<span class="muted">—</span>'}</td>${bosses.map(b => bcell(n, b)).join('')}</tr>`; }).join('') + '</tbody>'
+      return `<tr><td>${dbLink(n)}</td><td class="n ${limCls('buff', r.up)}">${r.up} %</td><td data-tip="${esc(tip ? 'Gegeben von:\n' + tip : '')}">${by[0] ? `<span style="color:${clsOf(by[0][0]) || 'inherit'}">${esc(by[0][0])}</span> <span class="muted">${Math.round(100 * by[0][1] / tot)} %</span>` : '<span class="muted">—</span>'}</td>${bosses.map(b => bcell(n, b)).join('')}</tr>`; }).join('') + '</tbody>'
     : '<tbody><tr><td class="muted">Keine Raid-Buffs im Log gefunden.</td></tr></tbody>';
 
   const rows = sorted('db', S.D.debuffs.filter(r => inPull(r) && !HIDE_DEBUFF.has(r.debuff)).map(r => ({ ...r, main: (r.by && r.by[0]) ? r.by[0][0] : '' })), (x, y) => y.up - x.up);
   $('t_debuffs').innerHTML = head('db', [['Debuff', 'debuff'], ['Uptime', 'up', 1], ['5 Stacks', 'full', 1], ['Erstes Mal (s)', 'first', 1], ['Haupt-Debuffer', 'main'], ['Weitere', null]]) + '<tbody>' +
     rows.map(r => { const by = r.by || [], tot = by.reduce((s, x) => s + x[1], 0) || 1, tip = by.map(([p, c]) => `${p}: ${c}× (${Math.round(100 * c / tot)} %)`).join('\n');
-      return `<tr title="${esc(tip ? 'Aufgetragen von:\n' + tip : '')}"><td>${dbLink(r.debuff)}</td><td class="n ${r.up < 50 ? 'bad' : r.up < 80 ? 'warn' : 'ok'}">${r.up} %${r.on ? `<br><span class="muted small">${esc(r.on)}</span>` : ''}</td><td class="n">${r.full != null ? r.full + ' %' : ''}</td><td class="n">${r.first != null ? fmt(r.first) : ''}</td>` +
+      return `<tr title="${esc(tip ? 'Aufgetragen von:\n' + tip : '')}"><td>${dbLink(r.debuff)}</td><td class="n ${limCls('deb', r.up)}">${r.up} %${r.on ? `<br><span class="muted small">${esc(r.on)}</span>` : ''}</td><td class="n">${r.full != null ? r.full + ' %' : ''}</td><td class="n">${r.first != null ? fmt(r.first) : ''}</td>` +
         `<td>${by[0] ? `<span style="color:${clsOf(by[0][0]) || 'inherit'}">${esc(by[0][0])}</span> <span class="muted">${Math.round(100 * by[0][1] / tot)} %</span>` : '<span class="muted">—</span>'}</td>` +
         `<td class="muted">${by.slice(1).filter(([, c]) => 100 * c / tot >= 1).slice(0, 3).map(([p, c]) => `<span style="color:${clsOf(p) || 'inherit'}">${esc(p)}</span> ${Math.round(100 * c / tot)} %`).join(', ')}</td></tr>`; }).join('') + '</tbody>';
 };
@@ -1146,9 +1188,8 @@ const TS_DEFAULT = [
   { name: 'Jagged Wounds', boss: 'Amethrax (Crystal Breaker)', type: 'swap', stacks: 1, on: true },
   { name: 'Arcane Orb', boss: "Del'lynar Songwood", type: 'swap', stacks: 1, on: true },
   { name: 'Shadow Strike', boss: 'Sonya Darkhallow', type: 'swap', stacks: 1, on: true }];
-const TS_KEY = 'rb-tankswap', TAUNT_CD = { 'Taunt': 8, 'Growl': 8, 'Judgement': 10, 'Swift Judgement': 60 };
-function tsCfg() { let o = {}; try { o = JSON.parse(localStorage.getItem(TS_KEY) || '{}'); } catch (e) {} return TS_DEFAULT.map(d => ({ ...d, ...(o[d.name] || {}) })); }
-function tsSet(name, patch) { let o = {}; try { o = JSON.parse(localStorage.getItem(TS_KEY) || '{}'); } catch (e) {} o[name] = { ...(o[name] || {}), ...patch }; try { localStorage.setItem(TS_KEY, JSON.stringify(o)); } catch (e) {} }
+const TAUNT_CD = { 'Taunt': 8, 'Growl': 8, 'Judgement': 10, 'Swift Judgement': 60 };
+function tsCfg(c = cfg()) { return TS_DEFAULT.map(d => ({ ...d, ...(c.swaps[d.name] || {}) })); }
 function tankSwaps() {
   const cfg = new Map(tsCfg().filter(c => c.on).map(c => [c.name, c]));
   const tanks = new Set(S.D.perf.filter(r => r.pull === NIGHT && r.role === 'Tank').map(r => r.player));
@@ -1191,8 +1232,6 @@ function drawTankSwaps() {
   $('t_tsev').innerHTML = '<thead><tr><th class="nosort">Pull</th><th class="n nosort">Zeit</th><th class="nosort">Mechanik</th><th class="nosort">Auf</th><th class="nosort">Taunt von</th><th class="n nosort">Reaktion</th></tr></thead><tbody>' +
     all.sort((a, b) => +a.pull - +b.pull || a.t - b.t).map(e => `<tr><td>${esc(pullLabel(e.pull))}</td><td class="n">${mmss(e.t)}</td><td>${abLink(e.name)}${e.type === 'retaunt' ? ' <span class="muted small">(Nachtaunten)</span>' : ''}</td><td style="color:${clsOf(e.from) || 'inherit'}">${esc(e.from)}</td><td style="color:${clsOf(e.by) || 'inherit'}">${esc(e.by)}${e.via ? ` <span class="muted small">${esc(e.via)}</span>` : ''}</td>` +
       `<td class="n ${e.st === 'ok' ? cls(e.dt) : e.st === 'miss' ? 'bad' : 'muted'}">${e.st === 'ok' ? fmt(e.dt) + ' s' : e.st === 'miss' ? 'verpasst' : e.st === 'both' ? 'beide Tanks' : 'Taunt auf CD'}</td></tr>`).join('') + '</tbody>';
-  $('t_tsset').innerHTML = '<thead><tr><th class="nosort">Mechanik</th><th class="nosort">Boss</th><th class="nosort">Art</th><th class="n nosort">Ab Stacks</th><th class="nosort">Zählt</th></tr></thead><tbody>' +
-    tsCfg().map(c => `<tr><td>${abLink(c.name)}</td><td class="muted">${esc(c.boss)}</td><td>${c.type === 'retaunt' ? 'Nachtaunten (Threat-Reset)' : 'Tankswap'}</td><td class="n">${c.type === 'retaunt' ? '—' : `<input type="number" min="1" max="20" value="${c.stacks}" data-tss="${esc(c.name)}" class="num" aria-label="Stacks für ${esc(c.name)}">`}</td><td><input type="checkbox" ${c.on ? 'checked' : ''} data-tso="${esc(c.name)}" aria-label="${esc(c.name)} zählt"></td></tr>`).join('') + '</tbody>';
 }
 DRAW.tanks = () => {
   drawTankSwaps();
@@ -1420,11 +1459,71 @@ function gearStats(tt) {
   all(/Reduces chance to be Dodged or Parried by (\d+(?:\.\d+)?)/g, x => { o.exp += +x[1]; });
   void m; return o;
 }
-async function buildGear() {
-  const E = S.data.ench, ENCH = { ...E.ench, ...KIT_ENCH }, RN = { ...E.recipeNames }, PRICE = E.price, REAG = { ...E.reag }, pawn = S.data.pawn;
+// recipes, prices and stat weights, shared by the gear evaluation and the settings page
+function enchDb() {
+  if (S.edb) return S.edb;
+  const E = S.data.ench, ENCH = { ...E.ench, ...KIT_ENCH }, RN = { ...E.recipeNames }, PRICE = E.price, REAG = { ...E.reag };
   for (const [k, e] of Object.entries(KIT_ENCH)) { RN[k] = e.name; REAG[k] = [e.item, 1]; }
   delete ENCH['1217203']; // old duplicate of Superior Agility, named like the +5 enchant
   const byEnch = new Map(); for (const [sid, e] of Object.entries(ENCH)) { const l = byEnch.get(e.enchant) || []; l.push(sid); byEnch.set(e.enchant, l); }
+  const W = (p, k) => +(p[k + 'Level60'] ?? p[k] ?? 0) || 0;
+  const value = (p, st, two) => { let v = 0; for (const [k, x] of Object.entries(st)) { if (k === 'dmg') v += (W(p, 'MeleeDps') + W(p, two ? 'TwoHandDps' : 'MainHandDps')) * x / (two ? 3.3 : 2.4); else if (STATKEY[k]) v += W(p, STATKEY[k]) * x; } return v; };
+  const fits = (e, it) => { const { inv, cls, sub } = it; if (inv == null) return false;
+    if (e.class === 2) return cls === 2 && sub != null && !!((e.sub >> sub) & 1);
+    if (e.inv && !((e.inv >> inv) & 1)) return false;
+    if (!e.inv) return cls === 4 && sub != null && !!((e.sub >> sub) & 1);
+    if (e.sub && cls === 4 && sub != null && !((e.sub >> sub) & 1)) return false; return true; };
+  return S.edb = { ENCH, RN, PRICE, REAG, byEnch, fits, value };
+}
+const specKey = (r) => r.cls === 'DRUID' && r.role === 'Tank' ? 'DRUID Bear' : r.cls + ' ' + r.spec;
+const isCaster = (r) => ['MAGE', 'WARLOCK', 'PRIEST'].includes(r.cls) || CASTER_SPECS.has(r.cls + ' ' + r.spec);
+function profOf(r) { const pawn = S.data.pawn, c = r.cls.charAt(0) + r.cls.slice(1).toLowerCase() + ' '; return pawn[c + (r.cls === 'DRUID' && r.role === 'Tank' ? 'Bear' : r.spec === 'Holy Shock' ? 'Retribution' : r.spec)] || pawn[c + r.spec] || null; }
+// best enchant for one item: the officer's choice, fixed picks, the list of the spec, then the stat weights
+function bestEnch(r, idx, it, all, mine) {
+  const { ENCH, RN, fits, value } = enchDb(), two = it.inv === 17, prof = profOf(r); let best = null, bv = 0;
+  const forced = mine ? null : FORCE[`${idx} ${r.cls} ${r.spec}`] || FORCE[String(idx)];
+  if (forced && ENCH[forced] && fits(ENCH[forced], it)) { best = String(forced); bv = 1e9; }
+  const pref = mine ? [mine] : r.role === 'Tank' && idx !== 15 ? null : (ENCH_PREF[r.cls + ' ' + r.spec] || {})[idx];
+  if (pref && !bv) for (const t of pref) { const c = Object.keys(ENCH).filter(x => t.includes(RN[x]) && fits(ENCH[x], it)).sort((a, b) => t.indexOf(RN[a]) - t.indexOf(RN[b])); if (c.length) { best = c.find(x => all.includes(x)) || c[0]; bv = 1e9; break; } }
+  if (!bv && prof) for (const [sid, e] of Object.entries(ENCH)) { if (e.special || !Object.keys(e.stats || {}).length || !fits(e, it)) continue; const v = value(prof, e.stats, two); if (v > bv) { best = sid; bv = v; } }
+  return { best, bv, pref, forced, two };
+}
+// ---------- best enchants on the settings page ----------
+const ENCH_SLOTS = [15, 16, 0, 1, 14, 4, 8, 9, 7];
+const SPECS = ['DRUID Balance', 'DRUID Bear', 'DRUID Feral', 'DRUID Restoration', 'HUNTER Beast Mastery', 'HUNTER Marksmanship', 'HUNTER Survival', 'MAGE Arcane', 'MAGE Fire', 'MAGE Frost', 'PALADIN Holy', 'PALADIN Holy Shock', 'PALADIN Protection', 'PALADIN Retribution',
+  'PRIEST Discipline', 'PRIEST Holy', 'PRIEST Shadow', 'ROGUE Assassination', 'ROGUE Combat', 'ROGUE Subtlety', 'SHAMAN Elemental', 'SHAMAN Enhancement', 'SHAMAN Restoration', 'WARLOCK Affliction', 'WARLOCK Demonology', 'WARLOCK Destruction', 'WARRIOR Arms', 'WARRIOR Fury', 'WARRIOR Protection'];
+const HEALSPEC = new Set(['DRUID Restoration', 'PALADIN Holy', 'PRIEST Discipline', 'PRIEST Holy', 'SHAMAN Restoration']), TANKSPEC = new Set(['DRUID Bear', 'PALADIN Protection', 'WARRIOR Protection']);
+const HEAD_ALL = { 'Arcanum of Protection (+1% Dodge)': [2545, [...HEAD.Tank, 0]], 'Arcanum of Focus (+8 Spell Damage/Healing)': [2544, [...HEAD.Caster, 0]], 'Arcanum of Rapidity (+1% Haste)': [2543, [...HEAD.Melee, 0]],
+  'Lesser Arcanum of Voracity (+8 Agility)': [1508, HEAD_AGI], 'Lesser Arcanum of Constitution (+150 HP)': [1503, TANK_HEAD] };
+function specRow(key) { const i = key.indexOf(' '), spec = key.slice(i + 1); return { cls: key.slice(0, i), spec: spec === 'Bear' ? 'Feral' : spec, role: TANKSPEC.has(key) ? 'Tank' : HEALSPEC.has(key) ? 'Healer' : 'DPS' }; }
+// item kinds a spec can wear in a slot: [slot number, item class, subclass] as in iteminfo()
+function kindsFor(key, idx) {
+  const r = specRow(key), A = { 1: [2, 4, 0], 14: [16, 4, 1], 4: [5, 4, 1], 8: [9, 4, 1], 9: [10, 4, 1], 7: [8, 4, 1] }, arm = { WARRIOR: 4, PALADIN: 4, HUNTER: 3, SHAMAN: 3, ROGUE: 2, DRUID: 2 }[r.cls] || 1;
+  const K = (inv, cls, sub) => ({ inv, cls, sub });
+  if (idx === 15) return [K(17, 2, 10), K(13, 2, 7)].slice(r.cls === 'ROGUE' || key === 'WARRIOR Protection' ? 1 : 0);
+  if (idx === 16) { const shield = ['PALADIN Holy', 'PALADIN Holy Shock', 'PALADIN Protection', 'SHAMAN Elemental', 'SHAMAN Restoration', 'WARRIOR Protection'].includes(key), held = isCaster(r);
+    return [...(shield ? [K(14, 4, 6)] : []), ...(held ? [K(23, 4, 0)] : []), ...(['ROGUE', 'HUNTER'].includes(r.cls) || ['WARRIOR Fury', 'SHAMAN Enhancement'].includes(key) ? [K(13, 2, 7)] : [])]; }
+  return A[idx] ? [K(A[idx][0], 4, idx === 1 ? 0 : idx === 14 ? 1 : arm)] : [];
+}
+// what counts as best without own settings
+function stdEnch(key, idx) {
+  const r = specRow(key), { RN } = enchDb(), p = (ENCH_PREF[r.cls + ' ' + r.spec] || {})[idx], SP = 'Enchant Boots - Minor Speed';
+  if (idx === 0) { const h = r.role === 'Tank' ? TANK_HEAD : HEAD_PREF[r.cls + ' ' + r.spec] || HEAD[isCaster(r) || r.role === 'Healer' ? 'Caster' : 'Melee']; return Object.keys(HEAD_ALL).filter(n => HEAD_ALL[n][1][1] === h[1]); }
+  if (idx === 7 && (r.role === 'Tank' || !p)) return [SP];
+  if (idx === 14 && isCaster(r) && !p) return [];
+  const out = new Set(); for (const it of kindsFor(key, idx)) { const { best, pref, forced } = bestEnch(r, idx, it, [], null); if (!best) continue;
+    const t = pref && String(forced) !== best && pref.find(x => x.includes(RN[best])); for (const n of t || [RN[best]]) out.add(n); }
+  if (idx === 7) out.add(SP); return [...out];
+}
+// every enchant that can go on the slot, weapon kinds by what the spec wears
+function enchOptions(key, idx) {
+  if (idx === 0) return Object.keys(HEAD_ALL);
+  const { ENCH, RN, fits } = enchDb(), kinds = kindsFor(key, idx), W0 = SLOTWORD[idx]; const n = new Set();
+  for (const [sid, e] of Object.entries(ENCH)) if (RN[sid] && (e.special === 'kit' || W0.some(w => RN[sid].startsWith('Enchant ' + w + ' -'))) && kinds.some(k => fits(e, k))) n.add(RN[sid]);
+  return [...n].sort((a, b) => a.localeCompare(b));
+}
+async function buildGear() {
+  const { ENCH, RN, PRICE, REAG, byEnch, fits, value } = enchDb();
   const night = new Map(S.D.perf.filter(r => r.pull === NIGHT).map(r => [r.player, r]));
   const players = S.D.playersRaw, nBoss = S.D.pulls.filter(r => r.kind === 'boss').length;
   // every item worn on boss pulls; fall back to the last snapshot for raids saved before this existed
@@ -1435,13 +1534,6 @@ async function buildGear() {
   $('gearnote2').textContent = 'Lade Item-Daten von Wowhead …';
   const infos = new Map(); await pool(ids, 8, async (id) => { const d = await wh('item', id); infos.set(id, { ...iteminfo(d), st: gearStats(d.tooltip), tt: (d.tooltip || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), nm: d.name || '' }); });
   $('gearnote2').textContent = '';
-  const W = (p, k) => +(p[k + 'Level60'] ?? p[k] ?? 0) || 0;
-  const value = (p, st, two) => { let v = 0; for (const [k, x] of Object.entries(st)) { if (k === 'dmg') v += (W(p, 'MeleeDps') + W(p, two ? 'TwoHandDps' : 'MainHandDps')) * x / (two ? 3.3 : 2.4); else if (STATKEY[k]) v += W(p, STATKEY[k]) * x; } return v; };
-  const fits = (e, it) => { const { inv, cls, sub } = it; if (inv == null) return false;
-    if (e.class === 2) return cls === 2 && sub != null && !!((e.sub >> sub) & 1);
-    if (e.inv && !((e.inv >> inv) & 1)) return false;
-    if (!e.inv) return cls === 4 && sub != null && !!((e.sub >> sub) & 1);
-    if (e.sub && cls === 4 && sub != null && !((e.sub >> sub) & 1)) return false; return true; };
   const costOf = (sid) => { const r = REAG[sid] || []; let t = 0; for (let k = 0; k + 1 < r.length; k += 2) t += (PRICE[r[k]] || 0) * r[k + 1]; return t; };
   const rname = (eid, idx, sid) => { if (ENCH[sid] && ENCH[sid].special === 'kit') return RN[sid]; if ((SLOTWORD[idx] || []).some(w => (RN[sid] || '').startsWith('Enchant ' + w + ' -'))) return RN[sid]; for (const x of byEnch.get(eid) || []) { const n = RN[x] || ''; if ((SLOTWORD[idx] || []).some(w => n.startsWith('Enchant ' + w + ' -'))) return n; } return 'Enchant ' + ((SLOTWORD[idx] || ['Item'])[0]) + ' - ' + ((RN[sid] || 'Enchant').split(' - ').pop()); };
   const gp = (i) => (PRICE[i] || 0) / 10000;
@@ -1452,8 +1544,7 @@ async function buildGear() {
   const slots = [], sum = [], gflags = [];
   for (const [g, wl] of Object.entries(worn)) {
     const pl = players[g]; if (!pl) continue; const r = night.get(pl.name); if (!r) continue;
-    const prof = pawn[r.cls.charAt(0) + r.cls.slice(1).toLowerCase() + ' ' + (r.cls === 'DRUID' && r.role === 'Tank' ? 'Bear' : r.spec === 'Holy Shock' ? 'Retribution' : r.spec)] || pawn[r.cls.charAt(0) + r.cls.slice(1).toLowerCase() + ' ' + r.spec] || null;
-    const caster = ['MAGE', 'WARLOCK', 'PRIEST'].includes(r.cls) || CASTER_SPECS.has(r.cls + ' ' + r.spec);
+    const prof = profOf(r), caster = isCaster(r), own = cfg().ench[specKey(r)] || {};
     const miss = [], missSt = {}; let missGold = 0, headTxt = '', extra = false; const tot = { sp: 0, heal: 0, ap: 0, crit: 0, scrit: 0, hit: 0, shit: 0, exp: 0 };
     for (const idx of ORDER) {
       const list = (wl[idx] || []).slice().sort((a, b) => b[2] - a[2]); if (!list.length) continue;
@@ -1470,26 +1561,24 @@ async function buildGear() {
         row.enchanter = true; row.missing = !eid;
         if (idx === 0) {
           const kind = r.role === 'Tank' ? 'Tank' : (caster || r.role === 'Healer' ? 'Caster' : 'Melee');
-          const [arc, lib, st, mats, fee] = kind === 'Tank' ? TANK_HEAD : HEAD_PREF[r.cls + ' ' + r.spec] || [...HEAD[kind], 0]; const c = headCost(arc, lib, mats, fee);
+          const wish = (own[0] || []).filter(n => HEAD_ALL[n]);
+          const [arc, lib, st, mats, fee] = wish.length ? HEAD_ALL[wish[0]][1] : kind === 'Tank' ? TANK_HEAD : HEAD_PREF[r.cls + ' ' + r.spec] || [...HEAD[kind], 0]; const c = headCost(arc, lib, mats, fee);
           Object.assign(row, { best: arc, beststats: st, bestgold: Math.round(c.tot * 10) / 10, extra: c.extra + '\nTurn-in: ' + (kind === 'Tank' ? 'Mathredis Firestar (Burning Steppes).' : 'Lorekeeper Lydros (Dire Maul).'), nobuy: c.nobuy });
           if (!eid) { headTxt = st + ' (Head)'; missGold += c.tot; miss.push('Head'); extra = true; }
+          else if (wish.length && !wish.some(n => HEAD_ALL[n][0] === eid)) { row.note = `Head: ${curtext} statt ${wish.join(' oder ')}`; gflags.push({ player: pl.name, area: 'gear', item: 'Head', sub: true, text: row.note }); }
           slots.push(row); return;
         }
-        if (idx === 7 && (r.role === 'Tank' || !(ENCH_PREF[r.cls + ' ' + r.spec] || {})[7])) { const c = costOf('13890');
+        const mine = own[idx] && Object.keys(ENCH).some(x => own[idx].includes(RN[x]) && fits(ENCH[x], it)) ? own[idx] : null; // set by an officer and possible on this item
+        if (!mine && idx === 7 && (r.role === 'Tank' || !(ENCH_PREF[r.cls + ' ' + r.spec] || {})[7])) { const c = costOf('13890');
           Object.assign(row, { best: 'Enchant Boots - Minor Speed', beststats: '+8% Laufgeschwindigkeit', bestgold: c ? Math.round(c / 1000) / 10 : null });
           if (!eid) { missGold += c / 10000; miss.push('Feet'); } slots.push(row); return; }
-        if (idx === 14 && caster && !(ENCH_PREF[r.cls + ' ' + r.spec] || {})[14]) { Object.assign(row, { enchanter: false, missing: false, best: 'kein relevantes Enchant für Caster' }); slots.push(row); return; }
-        const two = it.inv === 17; let best = null, bv = 0;
-        const forced = FORCE[`${idx} ${r.cls} ${r.spec}`] || FORCE[String(idx)];
-        if (forced && ENCH[forced] && fits(ENCH[forced], it)) { best = String(forced); bv = 1e9; }
-        const pref = r.role === 'Tank' && idx !== 15 ? null : (ENCH_PREF[r.cls + ' ' + r.spec] || {})[idx], tierOf = (sids) => pref ? pref.findIndex(t => sids.some(x => t.includes(RN[x]))) : -1;
-        if (pref && !bv) for (const t of pref) { const c = Object.keys(ENCH).filter(x => t.includes(RN[x]) && fits(ENCH[x], it)).sort((a, b) => t.indexOf(RN[a]) - t.indexOf(RN[b])); if (c.length) { best = c.find(x => all.includes(x)) || c[0]; bv = 1e9; break; } }
-        if (!bv && prof) for (const [sid, e] of Object.entries(ENCH)) { if (e.special || !Object.keys(e.stats || {}).length || !fits(e, it)) continue; const v = value(prof, e.stats, two); if (v > bv) { best = sid; bv = v; } }
+        if (!mine && idx === 14 && caster && !(ENCH_PREF[r.cls + ' ' + r.spec] || {})[14]) { Object.assign(row, { enchanter: false, missing: false, best: 'kein relevantes Enchant für Caster' }); slots.push(row); return; }
+        const { best, bv, pref, forced, two } = bestEnch(r, idx, it, all, mine), tierOf = (sids) => pref ? pref.findIndex(t => sids.some(x => t.includes(RN[x]))) : -1;
         if (best) { const e = ENCH[best], c = costOf(best);
-          Object.assign(row, { best: rname(e.enchant, idx, best) + (idx === 7 ? ' oder +8 % Laufgeschwindigkeit' : ''), beststats: stext(e.stats), bestgold: c ? Math.round(c / 1000) / 10 : null });
+          Object.assign(row, { best: rname(e.enchant, idx, best) + (idx === 7 && !mine ? ' oder +8 % Laufgeschwindigkeit' : ''), beststats: stext(e.stats), bestgold: c ? Math.round(c / 1000) / 10 : null });
           if (!eid) { for (const [k, v] of Object.entries(normStats(e.stats))) missSt[k] = (missSt[k] || 0) + v; missGold += c / 10000; miss.push(SLOTNAME[idx]); }
           else if (pref && bv === 1e9 && !forced) { const ct = tierOf(all), bt = tierOf([best]);
-            if (ct !== bt && !UTIL.test(curtext) && !(idx === 7 && SPEED.has(eid))) { row.note = `${SLOTNAME[idx]}: ${curtext} statt ${row.best}` + (ct > bt ? ' (schwächere Alternative)' : ''); gflags.push({ player: pl.name, area: 'gear', item: SLOTNAME[idx], sub: true, text: row.note }); } }
+            if (ct !== bt && (mine ? !(SPEED.has(eid) && mine.includes('Enchant Boots - Minor Speed')) : !UTIL.test(curtext) && !(idx === 7 && SPEED.has(eid)))) { row.note = `${SLOTNAME[idx]}: ${curtext} statt ${mine ? mine.join(' oder ') : row.best}` + (ct > bt ? ' (schwächere Alternative)' : ''); gflags.push({ player: pl.name, area: 'gear', item: SLOTNAME[idx], sub: true, text: row.note }); } }
           else if (cur && Object.keys(cur.stats || {}).length && prof) {
             const gain = value(prof, e.stats, two) - value(prof, cur.stats, two);
             const ok = cur.enchant === e.enchant || cur.special === 'kit' || PROC.test(curtext) || UTIL.test(curtext) || (idx === 16 && r.spec === 'Protection' && (SPIKES[eid] || 'sta' in cur.stats)) || (r.role === 'Tank' && Object.keys(cur.stats).every(k => TANKSTAT.has(k)));
@@ -1560,9 +1649,106 @@ DRAW.gear = async () => {
       `<td>${r.missing && r.enchanter ? ex('bad', 'Enchant fehlt') + ' fehlt' + (r.nobuy ? ` <span class="muted" title="${esc(r.extra)}">· dazu selbst besorgen: ${esc(r.nobuy)}</span>` : '') : r.note ? ex('sub', r.note) + ' <span class="muted">suboptimal</span>' : ''}</td></tr>`).join('') + '</tbody>' : '';
 };
 
+// ---------- settings page ----------
+const LIM_TXT = { flask: ['Flask', ''], food: ['Food', ''], alc: ['Alkohol', ''], wb: ['Weapon Buff', 'Anteil der Boss-Pulls'], elix: ['Elixiere', 'jede Spalte und Gesamt'],
+  deb: ['Debuffs, Farbe in den Tabellen', 'auch Sunder Armor mit 5 Stacks'], debHint: ['Debuffs, Hinweis bei Spielern', 'unter Grün gibt es einen Hinweis, unter Gelb ist er rot'], buff: ['Raid-Buffs', 'Farbe und Hinweis beim Haupt-Buffer'], praise: ['Lob bei „Das lief gut“', 'für Debuffs und Buffs'] };
+const setBtns = (k) => `<span class="setact"><button class="btn small" data-setx="${k}">Export</button><button class="btn small" data-seti="${k}">Import</button><button class="btn small" data-setr="${k}">Reset</button></span>`;
+const setMark = (on) => on ? '<span class="setmod" title="Weicht vom Standard ab">geändert</span>' : '';
+const setCount = (k, c = myCfg()) => k === 'avoid' ? new Set([...Object.keys(c.avoid), ...Object.keys(c.harm)]).size : k === 'swaps' ? Object.keys(c.swaps).length : k === 'ench' ? Object.values(c.ench).reduce((a, x) => a + Object.keys(x).length, 0) : (k === 'cons' ? CONS_LIM : DEB_LIM).filter(x => c.lim[x]).length;
+const SET_NAME = { avoid: 'Vermeidbarer DMG', swaps: 'Tankswaps', cons: 'Consumes', deb: 'Debuffs und Buffs', ench: 'BiS Enchants' };
+const setHead = (k, note) => { const n = setCount(k); return `<div class="sethd"><h2>${SET_NAME[k]}</h2>${n ? `<span class="setmod">${n} geändert</span>` : '<span class="muted small">Standard</span>'}${setBtns(k)}</div><p class="note">${note}</p>`; };
+function setLims(keys) {
+  const c = myCfg(); return `<table class="setlim"><thead><tr><th class="nosort"></th><th class="n nosort"><span class="ok">Grün</span> ab</th><th class="n nosort"><span class="warn">Gelb</span> ab</th><th class="nosort"></th></tr></thead><tbody>` + keys.map(k => { const v = c.lim[k] || LIM_DEF[k], one = k === 'praise';
+    const inp = (i, l) => `<input type="number" class="num" min="0" max="100" value="${v[i]}" data-lim="${k}" data-li="${i}" aria-label="${esc(LIM_TXT[k][0])}: ${l}"> %`;
+    return `<tr><td>${esc(LIM_TXT[k][0])}${LIM_TXT[k][1] ? `<br><span class="muted small">${esc(LIM_TXT[k][1])}</span>` : ''}</td><td class="n">${inp(0, one ? 'Lob ab' : 'Grün ab')}</td><td class="n">${one ? '<span class="muted">—</span>' : inp(1, 'Gelb ab')}</td><td>${setMark(!!c.lim[k])}</td></tr>`; }).join('') + '</tbody></table>';
+}
+function setAvoid() {
+  const c = myCfg(), A = avList('', c), std = S.data.avoid || {}, info = new Map();
+  for (const t of S.D.taken) { const o = info.get(t.ability) || { dmg: 0, boss: new Map() }; o.dmg += t.amount; o.boss.set(t.boss, (o.boss.get(t.boss) || 0) + t.amount); info.set(t.ability, o); }
+  const REST = 'Nicht in diesem Raid', groups = new Map(), first = S.D.pulls.filter(p => p.kind === 'boss').map(p => p.boss);
+  for (const k of new Set([...info.keys(), ...Object.keys(std), ...Object.keys(c.avoid), ...Object.keys(c.harm)])) { const o = info.get(k), b = o ? [...o.boss].sort((x, y) => y[1] - x[1])[0][0] || 'Trash' : REST; (groups.get(b) || groups.set(b, []).get(b)).push([k, o ? o.dmg : 0]); }
+  const ord = (b) => b === REST ? 1e6 : first.includes(b) ? first.indexOf(b) : 1e5;
+  return [...groups].sort((x, y) => ord(x[0]) - ord(y[0]) || x[0].localeCompare(y[0])).map(([b, l]) => { const on = l.filter(([k]) => A[k]).length;
+    return `<details class="setboss" data-boss="${esc(b)}" ${S.setOpen && S.setOpen.has(b) ? 'open' : ''}><summary>${esc(b)} <span class="muted small">${on} von ${l.length} vermeidbar</span></summary><div class="setrows">${l.sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([k, d]) => { const mod = k in c.avoid || k in c.harm;
+      return `<div class="setrow" data-q="${esc((k + ' ' + b).toLowerCase())}"><span class="setab">${abLink0(k)}${k.startsWith('Melee (') ? ` <span class="muted">${esc(k.slice(6))}</span>` : ''}${d ? ` <span class="muted small">${fmt(Math.round(d))}</span>` : ''}</span>` +
+        `<select class="small" data-av="${esc(k)}" aria-label="${esc(k)} ist vermeidbar für"><option value="">Nicht vermeidbar</option>${Object.entries(AV_MODE).map(([m, t]) => `<option value="${m}" ${A[k] === m ? 'selected' : ''}>${t}</option>`).join('')}</select>` +
+        `<label class="setharm ${A[k] ? '' : 'off'}"><input type="checkbox" data-harm="${esc(k)}" ${A[HARM].has(k) ? 'checked' : ''} ${A[k] ? '' : 'disabled'}> harmlos</label>${setMark(mod)}</div>`; }).join('')}</div></details>`; }).join('');
+}
+function setSwaps() {
+  const c = myCfg(); return '<div class="wrap"><table><thead><tr><th class="nosort">Mechanik</th><th class="nosort">Boss</th><th class="n nosort">Ab Stacks</th><th class="nosort">Zählt</th><th class="nosort"></th></tr></thead><tbody>' +
+    tsCfg(c).map(x => `<tr><td>${abLink(x.name)}${x.type === 'retaunt' ? '<br><span class="muted small">Nachtaunten</span>' : ''}</td><td class="muted">${esc(x.boss)}</td><td class="n">${x.type === 'retaunt' ? '—' : `<input type="number" min="1" max="20" value="${x.stacks}" data-tss="${esc(x.name)}" class="num" aria-label="Stacks für ${esc(x.name)}">`}</td><td><input type="checkbox" ${x.on ? 'checked' : ''} data-tso="${esc(x.name)}" aria-label="${esc(x.name)} zählt"></td><td>${setMark(!!c.swaps[x.name])}</td></tr>`).join('') + '</tbody></table></div>';
+}
+const enchShort = (n) => n.replace(/^Enchant (2H Weapon|Weapon|Shield|Off-Hand) - (.*)$/, (m, w, x) => `${x} (${w})`).replace(/^Enchant [\w-]+ - /, '');
+function setEnch() {
+  const c = myCfg(), here = new Set(S.D.perf.filter(r => r.pull === NIGHT).map(specKey)), k = SPECS.includes(S.setSpec) ? S.setSpec : S.setSpec = SPECS.find(x => here.has(x)) || SPECS[0], own = c.ench[k] || {};
+  const nm = (x) => { const i = x.indexOf(' '); return `${x.charAt(0)}${x.slice(1, i).toLowerCase()} ${x.slice(i + 1)}`; }, opt = (x) => `<option value="${esc(x)}" ${x === k ? 'selected' : ''}>${esc(nm(x))}${c.ench[x] ? ' (geändert)' : ''}</option>`;
+  return `<label class="setspec">Spec <select id="setspec"><optgroup label="In diesem Raid">${SPECS.filter(x => here.has(x)).map(opt).join('')}</optgroup><optgroup label="Andere">${SPECS.filter(x => !here.has(x)).map(opt).join('')}</optgroup></select></label><div class="setrows">` +
+    ENCH_SLOTS.map(i => { const opts = enchOptions(k, i); if (!opts.length) return ''; const l = own[i] || stdEnch(k, i), slot = i === 16 ? 'Off Hand' : SLOTNAME[i];
+      return `<div class="setrow ench"><b>${slot}</b><span class="setchips">${l.map(n => `<span class="setchip" title="${esc(n)}">${esc(enchShort(n))}${l.length > 1 ? `<button data-ex="${esc(n)}" data-ei="${i}" aria-label="${esc(n)} entfernen">×</button>` : ''}</span>`).join('') || '<span class="muted">keins nötig</span>'}` +
+        `<select class="small" data-ea="${i}" aria-label="${slot}: Enchant wählen"><option value="">Ändern …</option><optgroup label="Nur dieses">${opts.filter(n => l.length > 1 || !l.includes(n)).map(n => `<option value="=${esc(n)}">${esc(enchShort(n))}</option>`).join('')}</optgroup><optgroup label="Auch gleich gut">${opts.filter(n => !l.includes(n)).map(n => `<option value="+${esc(n)}">${esc(enchShort(n))}</option>`).join('')}</optgroup></select></span>${own[i] ? `<button class="btn small" data-er="${i}">Standard</button>${setMark(true)}` : ''}</div>`; }).join('') + '</div>';
+}
+const deDay = (d) => d ? d.split('-').reverse().join('.') : '';
+DRAW.settings = () => {
+  const c = myCfg(), day = raidDay(), n = SET_CARDS.reduce((a, k) => a + setCount(k), 0), act = !!c.from && (!day || day >= c.from), box = $('settings'); if (!box) return;
+  const foc = document.activeElement && box.contains(document.activeElement) ? ['av', 'harm', 'tss', 'tso', 'lim', 'ea', 'setq'].map(k => document.activeElement.dataset[k] != null ? `[data-${k}="${CSS.escape(document.activeElement.dataset[k])}"]${k === 'lim' ? `[data-li="${document.activeElement.dataset.li}"]` : ''}` : '').join('') : '';
+  const state = !n ? 'Alles steht auf Standard.' : act ? `<span class="ok">Der offene Raid${day ? ` vom ${deDay(day)}` : ''} wird mit deinen Einstellungen bewertet.</span>`
+    : `<span class="warn">Der offene Raid vom ${deDay(day)} ist älter und wird mit dem Standard bewertet.</span> <button class="btn small" data-setday="${day}">Ab diesem Raid anwenden</button>`;
+  box.innerHTML = `<div class="card"><div class="sethd"><h2>Einstellungen</h2>${n ? `<span class="setmod">${n} geändert</span>` : ''}${setBtns('all')}</div><p class="note">Gelten nur in diesem Browser und nur für dich. Der Raid sieht weiter den Standard. Mit Export und Import bekommen andere Offis dieselben Einstellungen.</p>
+    <div class="bar-row"><label>Gilt für Raids ab <input type="date" id="setfrom" value="${c.from || today()}"></label><span>${state}</span></div><p class="note" id="setmsg" aria-live="polite">${esc(S.setErr || S.setMsg || '')}</p><input type="file" id="setfile" accept=".json" hidden></div>
+    <div class="setgrid"><div class="card">${setHead('avoid', 'Für wen ist eine Fähigkeit vermeidbar? „Harmlos“ steht grau dabei, zählt aber nur, wenn es wesentlich zu einem Tod beiträgt.')}<input type="search" id="setq" data-setq="1" placeholder="Fähigkeit oder Boss suchen …" aria-label="Fähigkeit oder Boss suchen" value="${esc(S.setQ || '')}"><div id="setav">${setAvoid()}</div></div>
+    <div class="setcol"><div class="card">${setHead('cons', 'Ab wie viel Prozent Uptime ist es gut? Unter Gelb ist rot.')}${setLims(CONS_LIM)}</div><div class="card">${setHead('deb', 'Ab wie viel Prozent Uptime ist es gut? Unter Gelb ist rot.')}${setLims(DEB_LIM)}</div><div class="card">${setHead('swaps', 'Welche Mechaniken verlangen einen Tankswap, und ab wie vielen Stacks?')}${setSwaps()}</div></div>
+    <div class="card setwide">${setHead('ench', 'Welches Enchant ist das beste? Mehrere heißt: alle sind gleich gut. Alles andere gilt als suboptimal.')}${setEnch()}</div></div>`;
+  S.setMsg = ''; setFilter(); if (foc) { const el = box.querySelector(foc); if (el) el.focus({ preventScroll: true }); }
+};
+// words in any order, beginnings are enough
+function setFilter() {
+  const w = (S.setQ || '').toLowerCase().split(/\s+/).filter(Boolean);
+  for (const d of document.querySelectorAll('#setav details')) { let n = 0; for (const r of d.querySelectorAll('.setrow')) { const t = r.dataset.q.split(/[^\p{L}\p{N}']+/u), hit = w.every(x => t.some(y => y.startsWith(x))); r.hidden = !hit; if (hit) n++; }
+    d.hidden = !n; if (w.length) d.open = true; else d.open = !!(S.setOpen && S.setOpen.has(d.dataset.boss)); }
+}
+// one card (or all of them) as a part of the settings
+function setPart(c, k) { const L = (keys) => Object.fromEntries(Object.entries(c.lim).filter(([x]) => keys.includes(x))); return k === 'all' ? { from: c.from, avoid: c.avoid, harm: c.harm, swaps: c.swaps, lim: c.lim, ench: c.ench } : k === 'avoid' ? { avoid: c.avoid, harm: c.harm } : k === 'cons' ? { lim: L(CONS_LIM) } : k === 'deb' ? { lim: L(DEB_LIM) } : { [k]: c[k] }; }
+function setWith(k, part) { // the settings with this card taken from part
+  const c = structuredClone(myCfg()), p = cleanCfg(part); if (k === 'all') return { ...p, from: p.from || c.from };
+  if (k === 'avoid') { c.avoid = p.avoid; c.harm = p.harm; } else if (k === 'cons' || k === 'deb') { const keys = k === 'cons' ? CONS_LIM : DEB_LIM; for (const x of keys) { delete c.lim[x]; if (p.lim[x]) c.lim[x] = p.lim[x]; } } else c[k] = p[k];
+  return c; }
+async function setImport(file, want) {
+  let o; try { o = JSON.parse(await file.text()); } catch (e) { S.setMsg = 'Import nicht möglich: Das ist keine gültige Einstellungs-Datei.'; return draw(); }
+  // the old export of the avoidable list was just ability -> kind
+  if (o && !o.settings && Object.keys(o).length && Object.values(o).every(v => AV_MODE[v])) { const std = S.data.avoid || {}, a = {}; for (const k of new Set([...Object.keys(std), ...Object.keys(o)])) if ((std[k] || '') !== (o[k] || '')) a[k] = o[k] || ''; o = { card: 'avoid', settings: { avoid: a, harm: myCfg().harm } }; }
+  if (!o || !o.settings || typeof o.settings !== 'object' || !(o.card === 'all' || SET_CARDS.includes(o.card))) { S.setMsg = 'Import nicht möglich: Das ist keine Einstellungs-Datei dieser Seite.'; return draw(); }
+  if (want !== 'all' && o.card !== 'all' && o.card !== want) { S.setMsg = `Diese Datei enthält „${SET_NAME[o.card]}“, nicht „${SET_NAME[want]}“. Nichts geändert.`; return draw(); }
+  const k = want !== 'all' ? want : o.card; S.setMsg = `Importiert: ${k === 'all' ? 'alle Einstellungen' : SET_NAME[k]}.`; saveCfg(setWith(k, o.settings));
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('#settings button'); if (!b) return; const d = b.dataset;
+  if (d.setx) { const u = URL.createObjectURL(new Blob([JSON.stringify({ card: d.setx, settings: setPart(myCfg(), d.setx) }, null, 1)], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = `raid-breakdown-${d.setx === 'all' ? 'einstellungen' : SET_NAME[d.setx].toLowerCase().replace(/\s+/g, '-')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
+  else if (d.seti) { S.setWant = d.seti; $('setfile').click(); }
+  else if (d.setr) { if (confirm(d.setr === 'all' ? 'Alle Einstellungen auf Standard zurücksetzen?' : `„${SET_NAME[d.setr]}“ auf Standard zurücksetzen?`)) { S.setMsg = 'Zurückgesetzt.'; saveCfg(d.setr === 'all' ? cleanCfg({}) : setWith(d.setr, {})); } }
+  else if (d.setday != null) saveCfg({ ...structuredClone(myCfg()), from: d.setday });
+  else if (d.er || d.ex) { const c = structuredClone(myCfg()), k = S.setSpec, i = d.er || d.ei, o = c.ench[k] = c.ench[k] || {}; if (d.er) delete o[i]; else o[i] = (o[i] || stdEnch(k, +i)).filter(n => n !== d.ex); saveCfg(c); }
+});
+document.addEventListener('toggle', (e) => { const d = e.target; if (!d.matches || !d.matches('.setboss') || S.setQ) return; S.setOpen = S.setOpen || new Set(); S.setOpen[d.open ? 'add' : 'delete'](d.dataset.boss); }, true);
+document.addEventListener('input', (e) => { if (e.target.id === 'setq') { S.setQ = e.target.value; setFilter(); } });
+document.addEventListener('change', (e) => {
+  const t = e.target, d = t.dataset; if (!t.closest('#settings')) return;
+  if (t.id === 'setfile') { const f = t.files[0]; t.value = ''; if (f) setImport(f, S.setWant || 'all'); return; }
+  if (t.id === 'setspec') { S.setSpec = t.value; return draw(); }
+  const c = structuredClone(myCfg());
+  if (t.id === 'setfrom') { if (!t.value) return draw(); c.from = t.value; }
+  else if (d.av != null) { if ((S.data.avoid[d.av] || '') === t.value) delete c.avoid[d.av]; else c.avoid[d.av] = t.value; if (!t.value) delete c.harm[d.av]; }
+  else if (d.harm != null) { if (t.checked === harmlessOn(S.data.harmless || {}, d.harm, '')) delete c.harm[d.harm]; else c.harm[d.harm] = t.checked; }
+  else if (d.tss != null || d.tso != null) { const k = d.tss ?? d.tso, D = TS_DEFAULT.find(x => x.name === k), o = { ...D, ...(c.swaps[k] || {}), ...(d.tss != null ? { stacks: Math.min(20, Math.max(1, Math.round(+t.value) || D.stacks)) } : { on: t.checked }) }, x = {}; if (o.stacks !== D.stacks) x.stacks = o.stacks; if (o.on !== D.on) x.on = o.on; if (Object.keys(x).length) c.swaps[k] = x; else delete c.swaps[k]; }
+  else if (d.lim) { const v = [...(c.lim[d.lim] || LIM_DEF[d.lim])], i = +d.li; if (t.value === '') return draw(); v[i] = Math.min(100, Math.max(0, Math.round(+t.value) || 0)); if (v[1] > v[0]) v[1 - i] = v[i]; if (v.join() === LIM_DEF[d.lim].join()) delete c.lim[d.lim]; else c.lim[d.lim] = v; }
+  else if (d.ea != null) { if (!t.value) return; const n = t.value.slice(1), o = c.ench[S.setSpec] = c.ench[S.setSpec] || {}, std = stdEnch(S.setSpec, +d.ea), l = t.value[0] === '=' ? [n] : [...(o[d.ea] || std), n]; if (l.length === std.length && l.every(x => std.includes(x))) delete o[d.ea]; else o[d.ea] = l; }
+  else return;
+  saveCfg(c);
+});
+
 // ---------- page ----------
 let tab = 'overview';
 async function draw() {
+  if (tab === 'settings' && !isOffi()) tab = 'overview'; $('pulls').hidden = tab === 'settings'; // officers only; the boss choice changes nothing there
   for (const b of document.querySelectorAll('.tab')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   showSel();
   for (const s of document.querySelectorAll('main section')) s.hidden = s.id !== tab;
@@ -1584,7 +1770,7 @@ function start(st) {
   $('start').hidden = true; $('app').hidden = false; $('savebar').hidden = !S.own; tab = 'overview'; S.pull = S.D.pulls.some(r => r.pull === KILLS) ? KILLS : NIGHT; S.me = ''; S.gear = null; S.elixFl = null; S.playFl = null;
   $('offi').hidden = true;
   if (st) { if (st.tab && DRAW[st.tab]) tab = st.tab; if (st.me) S.me = st.me; if (st.pull && aggAdd(S.D, st.pull)) S.pull = st.pull; if (st.p) { S.hl = st.p; S.flash = true; if (tab === 'gear') S.gp = st.p; if (tab === 'healers') S.hp = st.p; if (tab === 'deaths') S.dp = st.p; } }
-  S.pmode = selMode() || 'a'; drawPulls(); $('sharebtn').hidden = S.own; S.gearP = buildGear(); draw();
+  S.pmode = selMode() || 'a'; drawPulls(); $('sharebtn').hidden = S.own; S.gearCfg = JSON.stringify(cfg().ench); S.gearP = buildGear(); draw();
   S.gearP.then(() => { if (tab === 'overview') draw(); }).catch(() => {});
 }
 document.addEventListener('click', (e) => {
@@ -1616,12 +1802,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[tabindex],th[data-sort]')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'trashsel') setPull(e.target.value);
-  if (e.target.dataset.tss != null) { tsSet(e.target.dataset.tss, { stacks: Math.max(1, +e.target.value || 1) }); S.playFl = null; return draw(); }
-  if (e.target.dataset.tso != null) { tsSet(e.target.dataset.tso, { on: e.target.checked }); S.playFl = null; return draw(); }
-  if (e.target.dataset.harm != null) { const l = harmLocal(), k = e.target.dataset.harm, on = e.target.checked; if (on === harmlessOn(S.data.harmless || {}, k, raidDay())) delete l[k]; else l[k] = on; try { localStorage.setItem(HARM_KEY, JSON.stringify(l)); } catch (err) { /* private mode */ } S.playFl = null; draw(); }
-  if (e.target.dataset.av != null) { const o = avList(); if (e.target.value) o[e.target.dataset.av] = e.target.value; else delete o[e.target.dataset.av]; avSet(o); S.playFl = null; draw(); }
   if (e.target.id === 'file' && e.target.files[0]) run(e.target.files[0]);
-  if (e.target.id === 'avfile' && e.target.files[0]) e.target.files[0].text().then(t => { try { avSet(JSON.parse(t)); draw(); } catch (err) { alert('Die Datei ist keine gültige Auswahl.'); } });
 });
 $('pick').onclick = () => $('file').click();
 $('saveraid').onclick = saveRaid;
@@ -1655,13 +1836,11 @@ function route() { // back, forward or a changed link
 }
 addEventListener('popstate', route);
 listRaids();
-$('avexport').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(avList(), null, 1)], { type: 'application/json' })); a.download = 'vermeidbar.json'; a.click(); };
-$('avimport').onclick = () => $('avfile').click();
 const drop = $('drop');
 drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) run(f); });
-S.ready = loadData(); S.ready.then(openFromHash).catch(() => { $('err').textContent = 'Die Daten der Seite konnten nicht geladen werden.'; $('err').hidden = false; });
+S.ready = loadData(); S.ready.then(() => S.login).then(openFromHash).catch(() => { $('err').textContent = 'Die Daten der Seite konnten nicht geladen werden.'; $('err').hidden = false; });
 
 // ---------- Offi-Ecke (encrypted raid comparison) ----------
 const OFFI_M = [
@@ -1701,20 +1880,20 @@ new MutationObserver(() => { if (!isOffi() && document.querySelector('#app .flag
 function showOffi() { $('start').hidden = true; $('app').hidden = true; $('offi').hidden = false; offiDraw(); }
 $('offigo').onclick = () => { if (location.hash !== '#offi') history.pushState(null, '', '#offi'); S.nav++; showOffi(); };
 $('offiout').onclick = () => { $('offilock').click(); };
-$('offiview').onclick = () => { S.offiOff = !S.offiOff; try { sessionStorage.setItem('rb-offioff', S.offiOff ? '1' : ''); } catch (e) {} offiBar(); if (S.D && !$('app').hidden) draw(); };
+$('offiview').onclick = () => { S.offiOff = !S.offiOff; try { sessionStorage.setItem('rb-offioff', S.offiOff ? '1' : ''); } catch (e) {} offiBar(); cfgChanged(); };
 try { S.offiOff = sessionStorage.getItem('rb-offioff') === '1'; } catch (e) {}
 // login and logout (login.js): stay on the current page and show or hide the officer parts
 rbLogin.onChange((d) => { const inOffi = !$('offi').hidden; O.data = d; if (!d) { O.extra = null; if (inOffi) { history.replaceState(null, '', location.pathname); showStart(); } }
-  hideMarks(); if (S.D && !$('app').hidden) draw(); });
+  hideMarks(); cfgChanged(); });
 $('loginbtn').onclick = () => rbLogin.open();
-rbLogin.resume().then(() => { if (location.hash === '#offi') { history.replaceState(null, '', location.pathname); if (O.data) $('offigo').click(); else rbLogin.open(); } });
+S.login = rbLogin.resume(); S.login.then(() => { if (location.hash === '#offi') { history.replaceState(null, '', location.pathname); if (O.data) $('offigo').click(); else rbLogin.open(); } });
 async function offiExtra() {
   if (O.extra || O.busy) return; O.busy = true; $('offirep').innerHTML = '<p class="muted">Wird ausgewertet …</p>'; $('offiboss').innerHTML = '';
   const keep = { D: S.D, gear: S.gear, elixFl: S.elixFl, playFl: S.playFl, pull: S.pull };
   const files = await fetchJson('raids/index.json'), raids = [];
   try {
     for (const file of files) {
-      S.D = await fetchJson('raids/' + encodeURIComponent(file)); S.gear = null; S.elixFl = null; S.playFl = null; S.pull = NIGHT;
+      S.D = await fetchJson('raids/' + encodeURIComponent(file)); S.gear = null; S.elixFl = null; S.playFl = null; S.pull = NIGHT; S.evalFile = file;
       await buildGear(); const fl = {};
       for (const r of S.D.perf.filter(x => x.pull === NIGHT)) fl[r.player] = { cls: r.cls, list: allFlags(r.player) };
       const enc = new Map();
@@ -1723,7 +1902,7 @@ async function offiExtra() {
       const m = file.match(/^raid-(\d{4})-(\d\d)-(\d\d)-?(.*)\.json$/);
       raids.push({ file, date: m ? `${m[3]}.${m[2]}.` : file, name: m ? m[4].replace(/-/g, ' ') : '', fl, enc });
     }
-  } finally { Object.assign(S, { D: keep.D, gear: keep.gear, elixFl: keep.elixFl, playFl: keep.playFl, pull: keep.pull }); O.busy = false; }
+  } finally { Object.assign(S, { D: keep.D, gear: keep.gear, elixFl: keep.elixFl, playFl: keep.playFl, pull: keep.pull, evalFile: null }); O.busy = false; }
   O.extra = raids; offiDrawExtra();
 }
 function offiDrawExtra() {
@@ -1758,7 +1937,7 @@ function offiDraw() {
   $('offimetric').innerHTML = OFFI_M.map(([k, l]) => `<button class="pbtn" data-om="${k}" aria-pressed="${k === O.m}">${esc(l)}</button>`).join('');
   const val = (r) => !r ? null : mk === 'att' ? r.pulls : r[mk];
   const f = (v) => v == null ? '<span class="muted">—</span>' : fmt(v) + (unit ? ' ' + unit : '');
-  const cls = (v) => unit === '%' && v != null ? (v < 50 ? 'bad' : v < 95 ? 'warn' : 'ok') : '';
+  const cls = (v, file) => unit !== '%' || v == null ? '' : LIM_DEF[mk] ? limCls(mk, v, 'ok', file) : v < 50 ? 'bad' : v < 95 ? 'warn' : 'ok', newest = (R[R.length - 1] || {}).file;
   const rows = Object.entries(D.players).map(([n, p]) => { const vs = R.map(x => val(p.r[x.file])), have = vs.filter(v => v != null);
     const avg = have.length ? have.reduce((a, b) => a + b, 0) / have.length : null;
     const li = vs.map((v, i) => v != null ? i : -1).filter(i => i >= 0), last = li.length ? vs[li[li.length - 1]] : null, prev = li.slice(0, -1).map(i => vs[i]);
@@ -1770,8 +1949,8 @@ function offiDraw() {
   const th = (k, l, n) => `<th class="${n ? 'n ' : ''}${sk === k ? 'sorted' : ''}" data-os="${k}" tabindex="0">${l}</th>`;
   $('t_offi').innerHTML = '<thead><tr>' + th('n', 'Spieler') + '<th class="nosort">Spec</th>' + R.map(r => `<th class="n nosort" title="${esc(r.zones + ' · ' + r.kills + ' Kills, ' + r.wipes + ' Wipes, ' + r.mins + ' min Boss-Kampfzeit')}">${esc(r.date)}<br><span class="muted small">${esc(r.name)}</span></th>`).join('') +
     th('avg', 'Ø', 1) + th('tr', 'Trend', 1) + '</tr></thead><tbody>' +
-    rows.map(r => `<tr><td style="color:${CLS[r.p.cls] || 'inherit'}">${esc(r.n)}</td><td class="muted">${esc(r.p.spec || '')}</td>` + r.vs.map(v => `<td class="n ${cls(v)}">${f(v)}</td>`).join('') +
-      `<td class="n"><b class="${cls(r.avg)}">${f(r.avg)}</b></td><td class="n ${r.tr == null || r.tr === 0 ? 'muted' : (r.tr * dir > 0 ? 'ok' : 'bad')}">${r.tr == null ? '—' : (r.tr > 0 ? '▲ +' : '▼ ') + fmt(r.tr) + (unit ? ' ' + unit : '')}</td></tr>`).join('') + '</tbody>';
+    rows.map(r => `<tr><td style="color:${CLS[r.p.cls] || 'inherit'}">${esc(r.n)}</td><td class="muted">${esc(r.p.spec || '')}</td>` + r.vs.map((v, i) => `<td class="n ${cls(v, R[i].file)}">${f(v)}</td>`).join('') +
+      `<td class="n"><b class="${cls(r.avg, newest)}">${f(r.avg)}</b></td><td class="n ${r.tr == null || r.tr === 0 ? 'muted' : (r.tr * dir > 0 ? 'ok' : 'bad')}">${r.tr == null ? '—' : (r.tr > 0 ? '▲ +' : '▼ ') + fmt(r.tr) + (unit ? ' ' + unit : '')}</td></tr>`).join('') + '</tbody>';
 }
 $('offiback').onclick = () => { history.pushState(null, '', location.pathname); showStart(); };
 $('offilock').onclick = () => rbLogin.logout();
