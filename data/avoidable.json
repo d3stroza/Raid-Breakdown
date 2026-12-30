@@ -61,5 +61,9 @@
  "Melee (Onyxia)": "nontank",
  "Wing Buffet": "nontank",
  "Blast Nova": "all",
- "Tail Sweep": "all"
+ "Tail Sweep": "all",
+ "Phase Explosion": "all",
+ "Aura of Fear": "all",
+ "Power Overwhelming (Splash)": "all",
+ "Arcane Bloom (Splash)": "all"
 }

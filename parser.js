@@ -92,9 +92,11 @@ const NO_RESET = new Set(['Second Wind']);
 function trinketPossible(ws, cd, sp) { let n = 0, ready = -1e18; for (const [s0, e0] of ws) { if (!NO_RESET.has(sp)) ready = s0; while (ready <= e0) { const use = Math.max(ready, s0); n++; ready = use + cd; } } return n; }
 const JUJU_BUFFS = { 16323: 'Juju Power', 16329: 'Juju Might', 16322: 'Juju Flurry', 16326: 'Juju Ember', 16325: 'Juju Chill', 16327: 'Juju Guile', 16321: 'Juju Escape' };
 // friendly fire: damage a player with this debuff causes to others (debuff -> damage spells), and direct player-to-player boss mechanics
-const FF_CARRY = { "Heaven's Wrath": ["Heaven's Wrath"], 'Arcane Bloom': ['Arcane Bloom'], 'Out With a Bang': ['Out With a Bang'] };
+const FF_CARRY = { "Heaven's Wrath": ["Heaven's Wrath"], 'Arcane Bloom': ['Arcane Bloom'], 'Out With a Bang': ['Out With a Bang'], 'Power Overwhelming': ['Power Overwhelming'] };
 const FF_DMG = {}; for (const [d, l] of Object.entries(FF_CARRY)) for (const x of l) FF_DMG[x] = d;
-const FF_DIRECT = new Set(['Fractured Soul']);
+const FF_DIRECT = new Set(['Fractured Soul', 'Power Overwhelming']);
+// the carrier always takes his own hit, only the players next to him can avoid it: theirs is kept apart as "… (Splash)"
+const CARRY_SPLASH = new Set(['Arcane Bloom', 'Power Overwhelming']);
 const FF_FIXATE = new Set(['Detonate']);
 const SPLIT_NAMES = { 1271414: ['Collapsing Star', 'Collapsing Star (Debuff)'] }; // the debuff ticking on its carrier; the star left behind keeps the name
 const NEAR_PRIM = new Set(['Fan of Knives']);
@@ -138,7 +140,7 @@ const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } re
 function analyse(text, progress, CONS) {
   CONS = CONS || { cons: {}, food: {}, temp: {} };
   const fixated = new Map();
-  const hpSamples = new Map(), meleeTarget = new Map(), carriers = new Map(), trapTrig = new Map(), lastPos = new Map();
+  const hpSamples = new Map(), meleeTarget = new Map(), carriers = new Map(), carryAt = new Map(), trapTrig = new Map(), lastPos = new Map();
   const talents = new Map(), talSeen = new Map(), uses = new Map(), casted = new Map(), firstSeen = new Set(), foodPrev = new Map(), foodLast = new Map(), lastGear = new Map();
   const addUse = (g, t, name, price, spell) => listOf(uses, g).push([t, COST_POT.test(spell || '') || COST_POT.test(name) ? 'pot' : 'cons', name, price]);
   const pickItem = (sid, name) => { const l = CONS.cons[sid]; if (!l) return null; return l.find(x => x[0] === name) || l[0]; };
@@ -279,8 +281,8 @@ function analyse(text, progress, CONS) {
     if (ev === 'SPELL_CAST_SUCCESS' && !isP(src) && CAST_PRIM.has(p[10]) && isP(dst)) castAt.set(src + '|' + p[10], [t, dst]);
     if (ev === 'SPELL_CAST_SUCCESS' && !isP(src) && NEAR_PRIM.has(p[10]) && p[12] === src && !isNaN(+p[25])) castPos.set(src + '|' + p[10], [t, +p[25], +p[26]]);
     if (p[10] === 'Fixate' && !isP(src) && isP(dst) && (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_CAST_SUCCESS')) fixated.set(src, dst);
-    if (isP(dst) && FF_CARRY[p[10]] && p[12] === 'DEBUFF') { let m = carriers.get(p[10]); if (!m) { m = new Map(); carriers.set(p[10], m); }
-      if (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') m.set(dst, 1e18); else if (ev === 'SPELL_AURA_REMOVED') m.set(dst, t); }
+    if (isP(dst) && FF_CARRY[p[10]] && (p[12] === 'DEBUFF' || (p[12] === 'BUFF' && p[10] === 'Power Overwhelming'))) { let m = carriers.get(p[10]); if (!m) { m = new Map(); carriers.set(p[10], m); }
+      if (ev === 'SPELL_AURA_APPLIED' || ev === 'SPELL_AURA_REFRESH') { if (m.get(dst) !== 1e18) carryAt.set(p[10] + '|' + dst, t); m.set(dst, 1e18); } else if (ev === 'SPELL_AURA_REMOVED') m.set(dst, t); }
     const s = cur || trash; if (!s) continue;
     if (cur && isP(dst) && !isP(src) && hostile(sflags) && (ev === 'SWING_DAMAGE' || ev === 'SWING_MISSED' || ev === 'SPELL_DAMAGE' || ev === 'SPELL_MISSED' || ev === 'RANGE_DAMAGE')) {
       const ab = ev.startsWith('SWING') ? 'Melee' : p[10];
@@ -327,17 +329,21 @@ function analyse(text, progress, CONS) {
       if (cur && isP(src) && isP(dst) && src !== dst && FF_DIRECT.has(ab)) cur.ff.push([src, dst, ab, amt, t - cur.start]);
       // boss debuffs that tick on the player with the player as source (Mycosis, Reeking Miasma, ...): Forever spell ids, never the player's own
       const selfMech = ev !== 'SWING_DAMAGE' && src === dst && isP(src) && +p[9] >= 1250000;
-      if (isP(dst) && (hostile(sflags) || (ev === 'SPELL_DAMAGE' && !isP(src)) || selfMech)) {
+      const splashP = CARRY_SPLASH.has(ab) && isP(src) && isP(dst) && src !== dst && ev !== 'SWING_DAMAGE'; // logged with the carrier as source
+      if (isP(dst) && (hostile(sflags) || (ev === 'SPELL_DAMAGE' && !isP(src)) || selfMech || splashP)) {
         inc(s.taken, dst, amt);
         let key = ab !== 'Melee' ? ab : 'Melee (' + sname + ')';
         const isChaos = ab === 'Chaotic Attack' && ev === 'SPELL_DAMAGE'; if (isChaos) key = 'Chaotic Attack (Splash)';
+        // own hit: the debuff ran before the blast (the blast itself may put it on the players around)
+        const ownHit = CARRY_SPLASH.has(ab) && !splashP && (selfMech || (((carriers.get(ab) || new Map()).get(dst) ?? -1) >= t - 0.6 && (carryAt.get(ab + '|' + dst) ?? 1e18) <= t - 0.6));
+        if (CARRY_SPLASH.has(ab) && !ownHit) key = ab + ' (Splash)';
         if (ab === 'Freezing Trap') {
           if (ev === 'SPELL_PERIODIC_DAMAGE' || p[9] !== '1294353') key = 'Freezing Trap (Area)';
           else if (trapTrig.get(src) === dst) key = 'Freezing Trap (Trigger)';
           else { key = 'Freezing Trap (Splash)'; if (cur && trapTrig.has(src)) cur.ff.push([trapTrig.get(src), dst, 'Freezing Trap', amt, t - cur.start]); }
         }
         if (cur && !isP(src) && FF_FIXATE.has(ab) && fixated.has(src) && fixated.get(src) !== dst) cur.ff.push([fixated.get(src), dst, ab, amt, t - cur.start]);
-        if (cur && !isP(src) && FF_DMG[ab]) { const m = carriers.get(FF_DMG[ab]) || new Map(), all = [...m].filter(([, until]) => until >= t - 0.6).map(([g]) => g), self = all.includes(dst);
+        if (cur && !isP(src) && FF_DMG[ab] && !(ownHit && ab === 'Power Overwhelming')) { const m = carriers.get(FF_DMG[ab]) || new Map(), all = [...m].filter(([g, until]) => until >= t - 0.6 && !(ab === 'Arcane Bloom' && (carryAt.get(ab + '|' + g) ?? 0) > t - 1.5)).map(([g]) => g) /* the blast puts the debuff on everyone it hits: they did not cause it */, self = all.includes(dst);
           let who = all.filter(g => g !== dst);
           // several bombs at once: only the carrier(s) standing within 10 yd of the victim, else the nearest one; a carrier hit by nobody else's bomb took his own
           if (who.length && (who.length > 1 || self) && p[12] === dst && !isNaN(+p[25])) { const d = who.map(g => { const q = lastPos.get(g); return [g, q && Math.abs(q[0] - t) <= 3 ? Math.hypot(q[1] - +p[25], q[2] - +p[26]) : null]; }).filter(x => x[1] != null);
@@ -354,7 +360,7 @@ function analyse(text, progress, CONS) {
         else if (nearTick) { /* bleed on a bystander: avoidable */ }
         else if (!isP(src) && NEAR_PRIM.has(key) && p[12] === dst && !isNaN(+p[25])) nearHits.push(near = { t, s, src, dst, key, amt, rel: Math.round((t - s.start) * 10) / 10, x: +p[25], y: +p[26] });
         else if (!isP(src) && primHit(src, key, dst)) { isPrim = true; let pm = s.takenPrim.get(dst); if (!pm) { pm = new Map(); s.takenPrim.set(dst, pm); } inc(pm, key, amt); }
-        s.abSrc.set(key, sname === 'nil' || selfMech ? (s.abSrc.get(key) || '') : sname);
+        s.abSrc.set(key, sname === 'nil' || selfMech || splashP ? (s.abSrc.get(key) || '') : sname);
         let hpp = null;
         const hp = ev === 'SWING_DAMAGE' ? (p[9] === dst ? [p[11], p[12]] : null) : (p[12] === dst ? [p[14], p[15]] : null);
         if (hp && +hp[1]) hpp = Math.round(100 * hp[0] / hp[1]);

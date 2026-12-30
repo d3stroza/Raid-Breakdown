@@ -8,7 +8,8 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const pw = process.env.OFFI_PASSWORD;
 if (!pw) { console.log('OFFI_PASSWORD not set, skipping'); process.exit(0); }
 
-const avoid = JSON.parse(fs.readFileSync(path.join(root, 'data/avoidable.json'), 'utf8'));
+const allAvoid = JSON.parse(fs.readFileSync(path.join(root, 'data/avoidable.json'), 'utf8'));
+const from = JSON.parse(fs.readFileSync(path.join(root, 'data/avoidable-from.json'), 'utf8')); // entries added later count from this day on
 const harmless = JSON.parse(fs.readFileSync(path.join(root, 'data/harmless.json'), 'utf8'));
 const files = fs.readdirSync(path.join(root, 'raids')).filter(f => /^raid-.*\.json$/.test(f)).sort();
 const out = { built: new Date().toISOString(), raids: [], players: {} };
@@ -20,10 +21,11 @@ for (const file of files) {
   const m = file.match(/^raid-(\d{4})-(\d\d)-(\d\d)-?(.*)\.json$/);
   out.raids.push({ file, date: m ? `${m[3]}.${m[2]}.${m[1]}` : '', name: m ? m[4].replace(/-/g, ' ') : file,
     zones: [...new Set(bp.map(p => p.zone).filter(Boolean))].join(', '), kills: bp.filter(p => p.kill).length, wipes: bp.filter(p => !p.kill).length, mins: Math.round(mins) });
+  const day = m ? `${m[1]}-${m[2]}-${m[3]}` : '', avoid = Object.fromEntries(Object.entries(allAvoid).filter(([k]) => !from[k] || !day || day >= from[k]));
   const night = D.perf.filter(r => r.pull === 'night');
   const isAv = (pl, ab, pull) => { const a = avoid[ab]; return a === 'all' || a === 'nonprimary' || (a === 'nontank' && !agg.tankIn(D, pl, pull)); };
   // harmless abilities: no avoidable damage; a death counts only if avoidable harmless hits did a good part of the last 10 s
-  const day = m ? `${m[1]}-${m[2]}-${m[3]}` : '', harm = (ab) => agg.harmlessOn(harmless, ab, day);
+  const harm = (ab) => agg.harmlessOn(harmless, ab, day);
   const harmDeath = (d) => { const hs = (D.deathhits || []).filter(h => h.pull === d.pull && h.player === d.player && h.death === d.t), tot = hs.reduce((a, h) => a + h.amount, 0);
     return tot > 0 && hs.filter(h => harm(h.ability) && isAv(h.player, h.ability, h.pull) && !(avoid[h.ability] === 'nonprimary' && h.prim)).reduce((a, h) => a + h.amount, 0) / tot >= agg.HARM_SHARE; };
   const avDmg = new Map(); for (const t of D.taken) if (boss.has(t.pull) && !harm(t.ability) && isAv(t.player, t.ability, t.pull)) avDmg.set(t.player, (avDmg.get(t.player) || 0) + (avoid[t.ability] === 'nonprimary' ? Math.max(0, t.amount - (t.prim || 0)) : t.amount));

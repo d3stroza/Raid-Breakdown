@@ -308,9 +308,13 @@
  },
  "Arcane Bloom": {
   "tips": [
+   "Mit der Bombe sofort mindestens 10 Yards von allen anderen weg: Sie explodiert nach 5 Sekunden.",
    "Die Bombe muss herausgetragen werden: eine freie Stelle ohne Mitspieler suchen.",
-   "Vorher heilen lassen, damit du den Schaden selbst überlebst."
-  ]
+   "Vorher heilen lassen, damit du den Schaden selbst überlebst.",
+   "Hat jemand neben dir die Bombe, geh selbst auf Abstand.",
+   "Danach bleibt eine Fläche am Boden liegen: nicht hineinlaufen."
+  ],
+  "note": "Den eigenen Schaden kann der Träger nicht vermeiden."
  },
  "Soul Rip": {
   "tips": [
@@ -341,6 +345,42 @@
  "Convoke the Spirits": {
   "tips": [
    "Lässt alle 8 Sekunden Wisps erscheinen. Für sie gilt dasselbe wie bei Detonate: töten und nie zu nah an den fixierten Spieler kommen lassen."
+  ]
+ },
+ "Phase Explosion": {
+  "tips": [
+   "Der Cast kommt von den Fel Imps: sofort unterbrechen.",
+   "Ist kein Kick frei, mindestens 10 Yards von dem castenden Imp weggehen."
+  ],
+  "kick": true
+ },
+ "Aura of Fear": {
+  "tips": [
+   "Kommt nur während Soul Tether: Beim Cast sofort ein paar Schritte vom Boss weg und auf Max Melee Range bleiben.",
+   "Gilt auch für Tanks: Auch sie können aus der Reichweite gehen.",
+   "Tremor Totem und Fear Ward helfen gegen den Fear."
+  ]
+ },
+ "Power Overwhelming": {
+  "tips": [
+   "Hast du Power Overwhelming, halte mindestens 8 Yards Abstand zu allen anderen: Jeder Tick trifft auch die Spieler um dich herum.",
+   "Hat es jemand neben dir, geh selbst auf Abstand.",
+   "Bei hohen Stacks in die grüne Pfütze eines toten Corrupted Tear stellen, das entfernt den Debuff."
+  ],
+  "note": "Den eigenen Schaden kann der Träger nicht vermeiden."
+ },
+ "Power Overwhelming (Splash)": {
+  "tips": [
+   "Hast du Power Overwhelming, halte mindestens 8 Yards Abstand zu allen anderen: Jeder Tick trifft auch die Spieler um dich herum.",
+   "Hat es jemand neben dir, geh selbst auf Abstand.",
+   "Bei hohen Stacks in die grüne Pfütze eines toten Corrupted Tear stellen, das entfernt den Debuff."
+  ]
+ },
+ "Arcane Bloom (Splash)": {
+  "tips": [
+   "Mit der Bombe sofort mindestens 10 Yards von allen anderen weg: Sie explodiert nach 5 Sekunden.",
+   "Hat jemand neben dir die Bombe, geh selbst auf Abstand.",
+   "Danach bleibt eine Fläche am Boden liegen: nicht hineinlaufen."
   ]
  }
 }

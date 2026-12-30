@@ -14,8 +14,8 @@ const freshJson = (u) => fetch(u, { cache: 'no-cache' }).then(r => { if (!r.ok) 
 
 // ---------- loading ----------
 async function loadData() {
-  const [ench, pawn, cons, avoid, items, cast, talents, tips, harmless, ep] = await Promise.all(['data/enchants.json', 'data/pawn.json', 'data/consumables.json', 'data/avoidable.json', 'data/itemids.json', 'data/casttimes.json', 'data/talents.json', 'data/tips.json', 'data/harmless.json', 'data/enchant-ep.json'].map(fetchJson));
-  S.data = { ench, pawn, cons, avoid, items, cast, talents, tips, harmless, ep };
+  const [ench, pawn, cons, avoid, items, cast, talents, tips, harmless, ep, avoidFrom] = await Promise.all(['data/enchants.json', 'data/pawn.json', 'data/consumables.json', 'data/avoidable.json', 'data/itemids.json', 'data/casttimes.json', 'data/talents.json', 'data/tips.json', 'data/harmless.json', 'data/enchant-ep.json', 'data/avoidable-from.json'].map(fetchJson));
+  S.data = { ench, pawn, cons, avoid, items, cast, talents, tips, harmless, ep, avoidFrom };
 }
 const tipCache = new Map();
 async function wh(kind, id) {
@@ -1023,7 +1023,7 @@ function saveCfg(c) { c.from = c.from || today(); CFG = cleanCfg(c); try { local
 // harmless abilities: the guild's list from its day on, plus own changes
 function harmSet(c, day) { const l = S.data.harmless || {}, loc = c.harm; return new Set([...new Set([...Object.keys(l), ...Object.keys(loc)])].filter(k => k in loc ? loc[k] : harmlessOn(l, k, day))); }
 // day '' = own log; c = other settings than the ones that count for the open raid (settings page)
-function avList(day, c) { const cc = c || (day === '' ? (isOffi() && myCfg().from ? myCfg() : NOCFG) : cfg()), o = { ...(S.data.avoid || {}) }; for (const [k, v] of Object.entries(cc.avoid)) { if (v) o[k] = v; else delete o[k]; } o[HARM] = harmSet(cc, day ?? raidDay()); return o; }
+function avList(day, c) { const cc = c || (day === '' ? (isOffi() && myCfg().from ? myCfg() : NOCFG) : cfg()), o = { ...(S.data.avoid || {}) }, d = day ?? raidDay(); for (const [k, f] of Object.entries(S.data.avoidFrom || {})) if (d && d < f) delete o[k]; /* added later: older raids stay as they were */ for (const [k, v] of Object.entries(cc.avoid)) { if (v) o[k] = v; else delete o[k]; } o[HARM] = harmSet(cc, d); return o; }
 // flask, food, alcohol, weapon buff: the raid file has the remarks for the standard limits, other limits need new ones
 function consFlags(player) {
   const std = flags(player, 'cons'), D = [['flask', 'Flask', 'flaskpct', 'flask'], ['wb', 'Weapon Buff', 'wbpct', null], ['food', 'Food', 'foodpct', 'food'], ['alc', 'Alkohol', 'alcpct', 'alcohol']];
@@ -1101,7 +1101,7 @@ function abLink(k, pl) { return abLink0(k) + tipIcon(k, pl); }
 function abLink0(k) { const mm = k.match(/^Melee \((.*)\)$/); if (mm) return meleeLink(mm[1]); const m = k.match(/^(.*?) \(([^()]*)\)$/); if (m && (m[1] === 'Melee' || !idOf(k))) return `${link(m[1])} <span class="muted">(${esc(m[2])})</span>`; return link(k); }
 // how to avoid it (data/tips.json, written with the guild): a small icon after the name, the tooltip lists the tips one per line
 const KICKS = { WARRIOR: 'Pummel oder Shield Bash', ROGUE: 'Kick', SHAMAN: 'Earth Shock', MAGE: 'Counterspell' };
-const FF_TIP = new Set(["Heaven's Wrath", 'Arcane Bloom', 'Out With a Bang', 'Fractured Soul', 'Detonate']);
+const FF_TIP = new Set(["Heaven's Wrath", 'Arcane Bloom', 'Out With a Bang', 'Fractured Soul', 'Detonate', 'Power Overwhelming', 'Arcane Bloom (Splash)', 'Power Overwhelming (Splash)']);
 function tipIcon(k, pl) {
   const t = ((S.data && S.data.tips) || {})[k]; if (!t) return '';
   const mode = (avList() || {})[k], r = pl && S.D && S.D.perf.find(x => x.player === pl), kick = t.kick && r && KICKS[r.cls];
