@@ -139,6 +139,8 @@ const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } re
 
 // Blasted Lands quest buffs (buff spell -> item): +25 to one stat for 60 min, shared 1 h cooldown, only one active. They are counted, not measured by uptime
 const BLASTED = { 10667: 'R.O.I.D.S.', 10668: 'Lung Juice Cocktail', 10669: 'Ground Scorpok Assay', 10692: 'Cerebral Cortex Compound', 10693: 'Gizzard Gum' };
+// big adds that need a tank of their own: who tanks one counts as tank on that pull (encounter -> add names)
+const ADD_TANK = { Onyxia: ['Onyxian Lair Guard'] };
 function analyse(text, progress, CONS) {
   CONS = CONS || { cons: {}, food: {}, temp: {} };
   const fixated = new Map();
@@ -255,7 +257,10 @@ function analyse(text, progress, CONS) {
       const pl = players.get(src); if (!pl.cls && SPELL_CLASS[sp]) pl.cls = SPELL_CLASS[sp];
       let sc = specCount.get(src); if (!sc) { sc = new Map(); specCount.set(src, sc); } inc(sc, sp);
     }
-    if ((ev === 'SWING_DAMAGE' || ev === 'SWING_MISSED') && !isP(src) && isP(dst)) meleeTarget.set(src, dst);
+    if ((ev === 'SWING_DAMAGE' || ev === 'SWING_MISSED') && !isP(src) && isP(dst)) {
+      meleeTarget.set(src, dst);
+      if (cur && (ADD_TANK[cur.name] || []).includes(sname)) { const m = cur.addSw || (cur.addSw = new Map()); let x = m.get(src); if (!x) m.set(src, x = new Map()); inc(x, dst); }
+    }
     // Freezing Trap (Tracker Stillwind): the first player its initial hit reaches set it off
     if ((ev === 'SPELL_DAMAGE' || ev === 'SPELL_MISSED') && p[9] === '1294353' && isP(dst) && !trapTrig.has(src)) trapTrig.set(src, dst);
     // last known position of every player (advanced info of spell events describes the unit in p[12])
@@ -615,7 +620,9 @@ function build(A) {
     }
     let label = s.name;
     if (s.kind === 'boss') { bossSeen.set(s.name, (bossSeen.get(s.name) || 0) + 1); label = s.name + ' #' + bossSeen.get(s.name); }
-    pulls.push({ id: pulls.length, kind: s.kind, name: s.name, label, kill: s.kill, zone: s.zone || '', startT: s.start, endT: s.end, start: clock(s.start),
+    // per big add the player who took most of its swings
+    const addTanks = new Set(); for (const m of (s.addSw || new Map()).values()) { const [g, n] = [...m].sort((a, b) => b[1] - a[1])[0]; if (n >= 10) addTanks.add(g); }
+    pulls.push({ id: pulls.length, addTanks, kind: s.kind, name: s.name, label, kill: s.kill, zone: s.zone || '', startT: s.start, endT: s.end, start: clock(s.start),
       dur: Math.round(dur * 10) / 10, boss: boss ? s.npcNames.get(boss) : null,
       debuffs: !boss ? {} : BOSS_ACTIVE[s.npcNames.get(boss)] ? (s.actAt.has(boss) ? uptime(s.debuffs, boss, s.actAt.get(boss), Math.min(s.end, npcLast.get(boss) ?? s.end)) : {}) : uptime(s.debuffs, boss, s.start, Math.min(s.end, npcLast.get(boss) ?? s.end)),
       actDur: boss && BOSS_ACTIVE[s.npcNames.get(boss)] ? (s.actAt.has(boss) ? Math.round((Math.min(s.end, npcLast.get(boss) ?? s.end) - s.actAt.get(boss)) * 10) / 10 : 0) : null,
@@ -659,15 +666,17 @@ function rowsOut(A, pulls) {
   const bossPulls = pulls.filter(p => p.kind === 'boss');
   out.pulls.unshift({ pull: NIGHT, label: 'Ganzer Abend – alle Boss-Pulls', kind: 'night', kill: null, start: pulls[0] ? pulls[0].start : '',
     dur: Math.round(bossPulls.reduce((a, p) => a + p.dur, 0) * 10) / 10, boss: '', deaths: bossPulls.reduce((a, p) => a + p.deaths.length, 0) });
-  const role = (p, r) => { let tot = 0; for (const x of p.rows.values()) for (const v of Object.values(x.melee)) tot += v; const mine = Object.values(r.melee).reduce((a, b) => a + b, 0);
+  const role = (p, r, g) => { if (p.addTanks && p.addTanks.has(g)) return 'Tank'; let tot = 0; for (const x of p.rows.values()) for (const v of Object.values(x.melee)) tot += v; const mine = Object.values(r.melee).reduce((a, b) => a + b, 0);
     if (tot && mine / tot > 0.25 && mine > 20) return 'Tank'; if (r.heal > r.dmg) return 'Healer'; return 'DPS'; };
-  const agg = new Map(), roles = new Map();
+  const agg = new Map(), roles = new Map(), rolesB = new Map(); // rolesB: boss pulls only, they decide the role of the whole raid
+  out.addTank = [];
   const AG = (g) => { let a = agg.get(g); if (!a) { a = { n: {}, c: { flask: new Map(), elixir: new Map(), food: new Map(), scroll: new Map(), world: new Map(), alcohol: new Map(), weapon: new Map(), taken: new Map() }, src: new Map(), boss: new Map() }; agg.set(g, a); } return a; };
   const add = (o, k, v) => { o[k] = (o[k] || 0) + v; };
   for (const p of pulls) {
     const pid = String(p.id), dur = p.dur; const dead = new Map(); for (const d of p.deaths) inc(dead, d.p);
     for (const [g, r] of p.rows) {
-      const rl = role(p, r); const rc = roles.get(g) || new Map(); inc(rc, rl); roles.set(g, rc);
+      const rl = role(p, r, g); const rc = roles.get(g) || new Map(); inc(rc, rl); roles.set(g, rc);
+      if (p.kind === 'boss') { const rb = rolesB.get(g) || new Map(); inc(rb, rl); rolesB.set(g, rb); if (p.addTanks && p.addTanks.has(g)) out.addTank.push({ pull: pid, player: nm(g) }); }
       const c = r.cons, el = c.elixir || [];
       const row = { pull: pid, player: nm(g), cls: P.get(g).cls || '?', spec: '', role: rl, dmg: r.dmg, dps: Math.round(r.dmg / dur), heal: r.heal, hps: Math.round(r.heal / dur),
         taken: r.taken, act: r.act, deaths: dead.get(g) || 0, flask: (c.flask || []).join(', '), elixirs: el.join(', '), food: (c.food || []).join(', '),
@@ -730,7 +739,7 @@ function rowsOut(A, pulls) {
   }
   // night rows
   for (const [g, a] of agg) {
-    const n = a.n; const rc = [...roles.get(g)].sort((x, y) => y[1] - x[1])[0][0];
+    const n = a.n; const rc = [...(rolesB.get(g) || roles.get(g))].sort((x, y) => y[1] - x[1])[0][0];
     const top = (k) => [...a.c[k]].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([x, c]) => c < n.pulls ? `${x} (${c})` : x).join(', ');
     out.perf.push({ pull: NIGHT, player: nm(g), cls: P.get(g).cls || '?', spec: '', role: rc, dmg: n.dmg, dps: Math.round(n.dmg / n.dur), heal: n.heal, hps: Math.round(n.heal / n.dur),
       taken: n.taken, act: n.alive ? Math.round(n.actw / n.alive) : 0, deaths: n.deaths, flask: top('flask'), elixirs: top('elixir'), food: top('food'), alcohol: top('alcohol'),

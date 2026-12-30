@@ -1594,7 +1594,8 @@ function enchOptions(key, idx) {
 const DUAL = { DRUID: [['DRUID Bear'], ['DRUID Feral']], WARRIOR: [['WARRIOR Protection'], ['WARRIOR Fury', 'WARRIOR Arms']], PALADIN: [['PALADIN Protection'], ['PALADIN Retribution', 'PALADIN Holy Shock']] };
 function dualKeys(r) {
   const bp = new Set(S.D.pulls.filter(p => p.kind === 'boss' && !p.agg).map(p => p.pull)), roles = new Set(S.D.perf.filter(x => x.player === r.player && bp.has(x.pull)).map(x => x.role));
-  return DUAL[r.cls] && roles.has('Tank') && roles.has('DPS') ? DUAL[r.cls][r.role === 'Tank' ? 1 : 0].filter(k => k !== specKey(r)) : [];
+  const add = (S.D.addTank || []).some(x => x.player === r.player); // tanked one of the big adds at Onyxia
+  return DUAL[r.cls] && (add || (roles.has('Tank') && roles.has('DPS'))) ? DUAL[r.cls][r.role === 'Tank' ? 1 : 0].filter(k => k !== specKey(r)) : [];
 }
 // on-use trinkets that help with damage, healing or mana and were worn but never used: the log has nothing about them, so this comes from the gear worn per pull.
 // Using one locks the other, most likely for as long as the first one's effect lasts (20 s for the common ones, seen in the guild's logs), so only boss pulls of at least 30 s count

@@ -369,3 +369,6 @@ h2:not(:first-child){margin-top:var(--s3)}
 @media(max-width:75rem){.uphd{display:none}}
 @media(max-width:48rem){.uprow{grid-template-columns:minmax(0,1fr) auto}.upst,.uplow{grid-column:1/-1}.upst{gap:3px}}
 .nowrap{white-space:nowrap}
+#rbtip:has(.rgrid){max-width:min(64rem,96vw)}
+@media(max-width:60rem){#rbtip .rgrid{grid-template-rows:repeat(10,auto)}}
+@media(max-width:30rem){#rbtip .rgrid{grid-template-rows:repeat(14,auto)}}
