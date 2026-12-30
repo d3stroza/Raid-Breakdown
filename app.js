@@ -1283,7 +1283,44 @@ function drawTankSwaps() {
     all.sort((a, b) => +a.pull - +b.pull || a.t - b.t).map(e => `<tr><td>${esc(pullLabel(e.pull))}</td><td class="n">${mmss(e.t)}</td><td>${abLink(e.name)}${e.type === 'retaunt' ? ' <span class="muted small">(Nachtaunten)</span>' : ''}</td><td style="color:${clsOf(e.from) || 'inherit'}">${esc(e.from)}</td><td style="color:${clsOf(e.by) || 'inherit'}">${esc(e.by)}${e.via ? ` <span class="muted small">${esc(e.via)}</span>` : ''}</td>` +
       `<td class="n ${e.st === 'ok' ? cls(e.dt) : e.st === 'miss' ? 'bad' : 'muted'}">${e.st === 'ok' ? fmt(e.dt) + ' s' : e.st === 'miss' ? 'verpasst' : e.st === 'both' ? 'beide Tanks' : 'Taunt auf CD'}</td></tr>`).join('') + '</tbody>';
 }
+// opener per boss: what the tank pressed in the first 15 s, what did not land, whom the boss hit and how close a player came to pulling aggro
+const OP_SEC = 15, OP_HIDE = /^(Shield Block|Bloodrage|Berserker Rage|Shield Wall|Last Stand|Greater Stoneshield|Defensive Stance|Battle Stance|Berserker Stance|Emerald Weakness|Astral Weakness|Enrage|Barkskin|Holy Shield|Blood Fury|War Stomp|Will of the Forsaken|Cannibalize|Berserking)$|Potion|Weakness/;
+const OP_OFF = new Set(['Heroic Strike', 'Cleave', 'Maul', 'Taunt', 'Growl', 'Charge', 'Intercept']), OP_MISS = { PARRY: 'pariert', DODGE: 'ausgewichen', MISS: 'verfehlt', BLOCK: 'geblockt', IMMUNE: 'immun', RESIST: 'widerstanden', DEFLECT: 'abgewehrt', EVADE: 'Evade' };
+function openerOf(r) {
+  const seen = r.acts.filter(a => a[1] !== 'Melee' && !OP_HIDE.test(a[1]) && a[0] >= -0.5 && a[2] !== 'IMMUNE'), miss = seen.filter(a => a[2]), tauntMiss = miss.filter(a => a[1] === 'Taunt' || a[1] === 'Growl');
+  const start = seen.length ? Math.max(0, seen[0][0]) : 0, away = r.sw.filter(x => !x[2] && x[1]), lost = away.filter(x => x[0] >= start);
+  // closest player, from second 3 on (before that single hits decide)
+  let near = null; r.line.forEach((x, i) => { if (i < 2 || !x[2] || x[0] < 300) return; const v = x[2] / x[3] / x[0]; if (!near || v > near.v) near = { v, who: x[1], t: i + 1 }; });
+  // longest pause between two abilities on the global cooldown in the first 10 s
+  const g = seen.filter(a => !OP_OFF.has(a[1])); let gap = null; for (let i = 1; i < g.length; i++) if (g[i - 1][0] < 10) { const d = g[i][0] - g[i - 1][0]; if (d >= 2.2 && (!gap || d > gap.d)) gap = { d, a: g[i - 1][0], b: g[i][0], rage: g[i - 1][5] }; }
+  const de = (x) => fmt(Math.round(x * 10) / 10), notes = [], names = (l) => [...new Set(l.map(x => x[1]))].join(', ');
+  const add = (c, k, tip) => notes.push({ c, k, tip });
+  if (lost.length) { const at = (t) => Math.max(0, ...r.line.slice(Math.max(0, Math.floor(t) - 1), Math.floor(t) + 2).map(x => x[0] && x[3] ? x[2] / x[3] / x[0] : 0)), mech = lost.every(x => at(x[0]) < 0.8); add(lost.length > 1 && !mech ? 'bad' : 'warn', `Boss auf ${names(lost)}`, `${r.mob} schlug ${lost.map(x => `${x[1]} (Sekunde ${de(x[0])})`).join(', ')}, obwohl ${r.tank} schon dran war.${mech ? ' Rechnerisch reichte der Schadens-Threat in dem Moment nicht dafür, es war also eher eine Mechanik oder Threat von Heilung.' : ''}`); }
+  else if (away.length > 1) add('warn', `erst auf ${names(away)}`, `${r.mob} schlug vor der ersten Fähigkeit von ${r.tank} schon ${names(away)}.`);
+  for (const a of miss) add(a[0] <= 6 || tauntMiss.includes(a) ? 'bad' : 'warn', `${a[1]} ${OP_MISS[a[2]] || a[2]}`, `${a[1]} bei Sekunde ${de(Math.max(0, a[0]))} ${OP_MISS[a[2]] || a[2]}: kein Threat.`);
+  if (near && near.v >= 0.8 && !(lost.length && near.v < 1)) add(near.v >= 1 ? 'bad' : 'warn', `${near.who} ${near.v >= 1 ? 'über' : 'knapp unter'} der Grenze`, `${near.who} hatte bei Sekunde ${near.t} rechnerisch ${Math.round(100 * near.v)} % der Aggro-Grenze.`);
+  if (gap) { const low = gap.rage != null && gap.rage <= 30; add('warn', `${de(gap.d)} s Pause${low ? `, ${gap.rage} Rage` : ''}`, `Zwischen Sekunde ${de(gap.a)} und ${de(gap.b)} keine Fähigkeit mit Global Cooldown.${gap.rage != null ? ` Davor hatte ${r.tank} noch ${gap.rage} Rage${low ? ', wahrscheinlich fehlte Rage' : ''}.` : ''}`); }
+  const st = notes.some(n => n.c === 'bad') ? 'bad' : notes.length ? 'warn' : 'ok';
+  return { ...r, seen, miss, near, notes, st, tps: r.line[4][0] / 5 };
+}
+function drawOpeners() {
+  const box = $('openbox'), all = (S.D.opener || []).filter(r => allSel() ? selBoss().has(r.pull) : r.pull === S.pull).map(openerOf); box.hidden = !all.length; if (!all.length) return;
+  const by = new Map(); for (const r of all) { if (!by.has(r.tank)) by.set(r.tank, []); by.get(r.tank).push(r); }
+  const tanks = [...by].sort((a, b) => b[1].length - a[1].length);
+  $('op_sum').innerHTML = tanks.map(([t, l]) => { const hits = l.flatMap(r => r.seen), m = l.flatMap(r => r.miss), over = l.filter(r => r.near && r.near.v >= 1).length, away = l.filter(r => r.notes.some(x => /^Boss auf/.test(x.k))).length, avg = l.reduce((a, r) => a + r.tps, 0) / l.length;
+    return `<div class="tkop-sum"><b style="color:${clsOf(t) || 'inherit'}">${esc(t)}</b><span>${l.length} Opener</span><span class="${l.some(r => r.st === 'bad') ? 'bad' : 'ok'}">${l.filter(r => r.st === 'bad').length} mit Problem</span><span data-tip="Fähigkeiten in den ersten ${OP_SEC} Sekunden, die nicht getroffen haben. Auto Attacks zählen nicht.">${m.length} von ${hits.length} nicht getroffen</span><span>${away ? `${away + '×'} Boss auf anderen` : 'Boss immer beim Tank'}</span><span data-tip="Opener, in denen ein anderer Spieler rechnerisch genug Threat hatte, um die Aggro zu ziehen.">${over}× über der Aggro-Grenze</span><span data-tip="Durchschnitt über die ersten 5 Sekunden, berechnet.">Ø ${fmt(Math.round(avg / 10) * 10)} Threat/s am Anfang</span></div>`; }).join('');
+  const X = (t) => 100 * Math.min(OP_SEC, Math.max(0, t)) / OP_SEC;
+  $('op_list').innerHTML = all.map(r => {
+    const ic = r.seen.map(a => `<span class="tkop-ic${OP_OFF.has(a[1]) ? ' off' : ''}${a[2] ? ' miss' : ''}" style="left:${X(a[0])}%" data-tip="${esc(`${a[1]} · Sekunde ${fmt(Math.max(0, a[0]))}${a[2] ? ` · ${OP_MISS[a[2]] || a[2]}` : ''}${a[3] ? ` · ${fmt(a[3])} Schaden` : ''}${a[4] > 0 && !a[2] ? ` · ${fmt(a[4])} Threat` : ''}${a[5] != null ? ` · ${a[5]} Rage` : ''}${a[6] ? ` · auf ${a[6]}` : ''}`)}">${icoOnly(a[1])}</span>`).join('');
+    const sw = r.sw.filter(x => x[1]).map(x => `<i class="${x[1] === r.tank ? 'me' : x[2] ? 'tk' : 'away'}" style="left:${X(x[0])}%" data-tip="${esc(`${r.mob} schlägt ${x[1]} · Sekunde ${fmt(x[0])}`)}"></i>`).join('');
+    const nc = !r.near ? 'muted' : r.near.v >= 1 ? 'bad' : r.near.v >= 0.8 ? 'warn' : 'ok', w = r.near ? Math.min(100, 100 * r.near.v / 1.25) : 0, lab = pullLabel(r.pull).replace(/ – (Kill|Wipe).*$/, ''), enc = lab.replace(/ #\d+$/, '');
+    return `<div class="tkop-row s-${r.st}"><div class="tkop-b"><b>${esc(enc)}</b><span class="muted small">${enc !== r.mob && !enc.includes(r.mob) ? esc(r.mob) + ' · ' : ''}<span style="color:${clsOf(r.tank) || 'inherit'}">${esc(r.tank)}</span>${/Wipe/.test(pullLabel(r.pull)) ? ' · Wipe' : ''}</span></div>` +
+      `<div class="tkop-t"><div class="tkop-l">${ic}</div><div class="tkop-s">${sw}</div></div>` +
+      `<div class="tkop-n" ${r.near ? `data-tip="${esc(`${r.near.who} kam bei Sekunde ${r.near.t} am nächsten: ${Math.round(100 * r.near.v)} % der Aggro-Grenze (berechnet).`)}"` : ''}><span class="${nc}">${r.near ? (r.near.v > 2 ? '> 200' : Math.round(100 * r.near.v)) + ' %' : '–'}</span> <span class="muted small">${r.near ? esc(r.near.who) : ''}</span><div class="tkop-bar"><i class="${nc}" style="width:${w}%"></i><u></u></div></div>` +
+      `<div class="tkop-x">${r.notes.length ? r.notes.map(n => `<span class="${n.c}" data-tip="${esc(n.tip)}">${esc(n.k)}</span>`).join('<span class="muted"> · </span>') : '<span class="ok">sauber</span>'}</div></div>`; }).join('');
+}
 DRAW.tanks = () => {
+  drawOpeners();
   drawTankSwaps();
   const rows = sorted('tk', S.D.tank.filter(r => inPull(r) && (!allSel() || r.role === 'Tank')), (a, b) => b.swings - a.swings);
   $('t_tank').innerHTML = head('tk', [['Tank', 'player'], ['Schläge', 'swings', 1], ['Avoid %', 'avoid', 1], ['Avoid+Block %', 'mitig', 1], ['Dodge', 'dodge', 1], ['Parry', 'parry', 1], ['Miss', 'miss', 1], ['Blocks', 'block', 1], ['Crushing', 'crush', 1], ['Melee Taken', 'melee', 1], ['Total Taken', 'taken', 1]]) + '<tbody>' +

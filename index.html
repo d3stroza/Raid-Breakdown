@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raid Breakdown – WoW Forever</title>
-<link rel="stylesheet" href="style.css?v=1230v">
+<link rel="stylesheet" href="style.css?v=1230w">
 <script>const whTooltips = { colorLinks: false, iconizeLinks: true, renameLinks: false, iconSize: 'tiny' };</script>
 <script src="https://wow.zamimg.com/js/tooltips.js"></script>
 </head>
@@ -158,6 +158,13 @@
     <section id="settings" hidden></section>
 
     <section id="tanks" class="grid tanks" hidden>
+      <div class="card tkop-card" id="openbox" hidden>
+        <h2>Opener</h2>
+        <p class="note">Die ersten 15 Sekunden jedes Bosses: Was hat der Tank gedrückt, was hat nicht getroffen und wie nah kam jemand an die Aggro?</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Sekunde 0 ist der erste Kontakt mit dem Boss. Jedes Icon ist eine Fähigkeit, rot umrandet heißt: nicht getroffen, also kein Threat. Die kleinen Icons laufen neben dem Global Cooldown.</li><li>Die Striche darunter sind die Nahkampfschläge des Bosses: grün auf den Tank, blau auf einen anderen Tank, rot auf jemand anderen.</li><li>WoW schreibt keinen Threat ins Log. Er ist aus Schaden, Fähigkeiten, Stance und Talenten berechnet, mit den Werten aus WoWSims Forever. Threat von Heilung und Pets fehlt, es ist also ein guter Schätzwert.</li><li>Aggro-Grenze: 110 % vom Threat des Tanks im Nahkampf, 130 % aus der Ferne. 100 % heißt, der Spieler zieht den Boss. Gezeigt wird der höchste Wert ab Sekunde 3.</li><li>Manche Bosse schlagen auch ohne Threat andere Spieler, zum Beispiel durch eine Mechanik.</li></ul></details>
+        <div id="op_sum"></div>
+        <div class="tkop-row tkop-hd"><div>Boss</div><div class="tkop-ax"><span>0 s</span><span>5 s</span><span>10 s</span><span>15 s</span></div><div>Nächster an der Aggro</div><div>Auffällig</div></div>
+        <div id="op_list"></div>
+      </div>
       <div class="card">
         <h2>Tank-Auswertung</h2>
         <p class="note">Nahkampfschläge von Gegnern auf die Tanks. Avoid = Dodge + Parry + Miss, dazu Blocks. Crushing Blows sollten nahe 0 sein.</p>
@@ -226,8 +233,8 @@
   </main>
   <footer class="muted">Tooltips und Icons von Wowhead. Preise und Enchant-Daten aus Naowh Forever, Enchant-Werte aus <a href="https://github.com/wowsims/forever" target="_blank" rel="noopener">WoWSims Forever</a>. Gebaut von Destroza.</footer>
 </div>
-<script src="login.js?v=1230v"></script>
-<script src="agg.js?v=1230v"></script>
-<script src="app.js?v=1230v"></script>
+<script src="login.js?v=1230w"></script>
+<script src="agg.js?v=1230w"></script>
+<script src="app.js?v=1230w"></script>
 </body>
 </html>

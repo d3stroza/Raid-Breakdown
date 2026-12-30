@@ -140,6 +140,19 @@ const listOf = (m, k) => { let l = m.get(k); if (!l) { l = []; m.set(k, l); } re
 // Blasted Lands quest buffs (buff spell -> item): +25 to one stat for 60 min, shared 1 h cooldown, only one active. They are counted, not measured by uptime
 const BLASTED = { 10667: 'R.O.I.D.S.', 10668: 'Lung Juice Cocktail', 10669: 'Ground Scorpok Assay', 10692: 'Cerebral Cortex Compound', 10693: 'Gizzard Gum' };
 // big adds that need a tank of their own: who tanks one counts as tank on that pull (encounter -> add names)
+// opener: the first seconds of a boss pull. WoW logs no threat, so it is worked out from damage and abilities.
+// Values: WoWSims Forever (game data and its measurements); [factor on the damage, flat threat per hit]
+const OPENER = 15, OPENER_LOG = 30; // seconds shown per boss, counted from its first contact; seconds read from the pull
+const THR_MUL = { 'Revenge': 2.25, 'Shield Bash': 1.5, 'Execute': 1.25, 'Overpower': 0.75, 'Hamstring': 1.25, 'Maul': 1.2, 'Swipe': 1.75, 'Primal Bite': 2.1, 'Holy Shield': 1.2, 'Earth Shock': 2, 'Searing Pain': 2, 'Holy Nova': 0, 'Shadowguard': 0, 'Concussion Blow': 0 };
+const THR_FLAT = { 78: 17, 284: 28, 285: 40, 1608: 60, 11564: 80, 11565: 100, 11566: 120, 11567: 145, 25286: 150, 845: 30, 7369: 46, 11608: 62, 11609: 80, 20569: 100,
+  23922: 178, 23923: 203, 23924: 229, 23925: 254, 1240193: 30, 1464: 45, 8820: 57, 11604: 69, 11605: 81, 1310196: 30, 1310197: 45, 1310198: 57, 1310199: 69, 1310200: 81 };
+// threat on the cast, no damage: [flat, share of attack power]
+const THR_CAST = { 7386: [34, 0.05], 7405: [75, 0.05], 8380: [117, 0.05], 11596: [158, 0.05], 11597: [206, 0.05], 1966: [-750, 0], 6768: [-1200, 0], 8637: [-1950, 0], 11303: [-3000, 0], 25302: [-4000, 0], 8998: [-480, 0], 9000: [-780, 0], 9892: [-1200, 0] };
+const OP_TAUNT = new Set(['Taunt', 'Growl', 'Challenging Shout', 'Challenging Roar', 'Mocking Blow', 'Judgement', 'Swift Judgement']);
+// talents that change threat: name -> [per cent at full rank, spell schools (bit mask, 127 = all)]
+const THR_TAL = { 'Burning Soul': [-30, 4], 'Frost Channeling': [-30, 16], 'Silent Resolve': [-30, 34], 'Suppression': [-20, 127], 'Natural Grace': [-30, 126], 'Spirit Weapons': [-30, 127], 'Subtlety': [-30, 72], 'Arcane Subtlety': [-30, 64] };
+// procs and shields that hit back: a miss there says nothing about the opener
+const OP_PASSIVE = /Shield Spike|Bulwark|Thorns|Touch of the Grave|Dragonbreath|Retribution Aura|Windfury|Proc|Stun$|Fiery Weapon|Lifestealing|Holy Shield/i;
 const ADD_TANK = { Onyxia: ['Onyxian Lair Guard'] };
 function analyse(text, progress, CONS) {
   CONS = CONS || { cons: {}, food: {}, temp: {} };
@@ -234,6 +247,7 @@ function analyse(text, progress, CONS) {
     if (isP(src) && !players.has(src)) players.set(src, { name: short(sname), full: sname, cls: null });
     if (isP(dst) && !players.has(dst)) players.set(dst, { name: short(dname), full: dname, cls: null });
     if (ev === 'SPELL_SUMMON' && isP(src)) owner.set(dst, src);
+    if (cur && t - cur.start <= OPENER_LOG && ((isP(src) && !isP(dst)) || (isP(dst) && !isP(src) && (ev === 'SWING_DAMAGE' || ev === 'SWING_MISSED')))) (cur.op || (cur.op = [])).push([t - cur.start, ev, p]);
     const dmgEv = ev === 'SPELL_DAMAGE' || ev === 'SWING_DAMAGE' || ev === 'RANGE_DAMAGE' || ev === 'SPELL_PERIODIC_DAMAGE' || ev === 'SWING_MISSED' || ev === 'SPELL_MISSED';
     const combat = dmgEv && (((isP(src) || owner.has(src)) && hostile(dflags)) || (isP(dst) && hostile(sflags)));
     if (!cur && combat) {
@@ -622,7 +636,7 @@ function build(A) {
     if (s.kind === 'boss') { bossSeen.set(s.name, (bossSeen.get(s.name) || 0) + 1); label = s.name + ' #' + bossSeen.get(s.name); }
     // per big add the player who took most of its swings
     const addTanks = new Set(); for (const m of (s.addSw || new Map()).values()) { const [g, n] = [...m].sort((a, b) => b[1] - a[1])[0]; if (n >= 10) addTanks.add(g); }
-    pulls.push({ id: pulls.length, addTanks, kind: s.kind, name: s.name, label, kill: s.kill, zone: s.zone || '', startT: s.start, endT: s.end, start: clock(s.start),
+    pulls.push({ id: pulls.length, addTanks, op: s.op || [], opAuras: s.auras, kind: s.kind, name: s.name, label, kill: s.kill, zone: s.zone || '', startT: s.start, endT: s.end, start: clock(s.start),
       dur: Math.round(dur * 10) / 10, boss: boss ? s.npcNames.get(boss) : null,
       debuffs: !boss ? {} : BOSS_ACTIVE[s.npcNames.get(boss)] ? (s.actAt.has(boss) ? uptime(s.debuffs, boss, s.actAt.get(boss), Math.min(s.end, npcLast.get(boss) ?? s.end)) : {}) : uptime(s.debuffs, boss, s.start, Math.min(s.end, npcLast.get(boss) ?? s.end)),
       actDur: boss && BOSS_ACTIVE[s.npcNames.get(boss)] ? (s.actAt.has(boss) ? Math.round((Math.min(s.end, npcLast.get(boss) ?? s.end) - s.actAt.get(boss)) * 10) / 10 : 0) : null,
@@ -648,6 +662,74 @@ function build(A) {
 function emitTk(out, pull, agg) {
   for (const [kk, per] of agg) { if (per.size < 2) continue; const [ability, source] = kk.split('|');
     for (const [tank, [a, h, d]] of per) out.push({ pull, ability, source, tank, attempts: a, hits: h, dmg: d, peratt: a ? Math.round(d / a) : 0, perhit: h ? Math.round(d / h) : 0, avoid: a ? Math.round(100 * (a - h) / a) : 0 }); }
+}
+// One row per enemy that a tank opened on: what he pressed, what did not land, his threat against the closest player and whom the enemy hit instead.
+function openers(A, p, nm, tanks) {
+  const ev = p.op; if (!ev.length || !tanks.size) return [];
+  const tmap = (A.CONS && A.CONS.talents && A.CONS.talents.n) || {}, r1 = (x) => Math.round(x * 10) / 10;
+  const talOf = (g) => { const k = p.tal && p.tal.get(g), m = {}; if (k) for (const x of k.matchAll(/\((\d+),\d+,(\d+)\)/g)) { const n = tmap[x[1]]; if (n) m[n[6]] = +x[2] / n[4]; } return m; };
+  const tal = new Map(), T = (g) => { let x = tal.get(g); if (!x) tal.set(g, x = talOf(g)); return x; };
+  const cls = (g) => (A.players.get(g) || {}).cls;
+  // stance / form / Righteous Fury at that moment
+  const aura = (g, t) => { const s = new Set((p.opAuras.get(g) || []).map(String)); for (const [at, id, on] of (p.auraEv.get(g) || [])) if (at - p.startT <= t) { if (on) s.add(String(id)); else s.delete(String(id)); } return s; };
+  const mod = (g, t, school) => { const c = cls(g), a = aura(g, t), tk = tanks.has(nm(g)), tl = T(g); let m = 1;
+    if (c === 'WARRIOR') { const def = a.has('71') || (tk && !a.has('2457') && !a.has('2458')); m *= def ? 1.8 * (1 + 0.15 * (tl.Defiance || 0)) : 0.8; }
+    else if (c === 'ROGUE') m *= 0.71;
+    else if (c === 'DRUID') { if (a.has('5487') || a.has('9634') || (tk && !a.has('768'))) m *= 2.15; else if (a.has('768')) m *= 0.71; }
+    else if (c === 'PALADIN') { if (tk || a.has('25780')) /* the game does not list Righteous Fury at the pull: a tank has it on */ m *= 1.8 * (school & 2 ? 1.9 : 1); if (tl['Two-Handed Weapon Specialization'] && !tk) m *= 1 - 0.2 * tl['Two-Handed Weapon Specialization']; }
+    for (const n in tl) if (THR_TAL[n] && (school & THR_TAL[n][1])) m *= 1 + THR_TAL[n][0] / 100 * tl[n];
+    return m; };
+  // threat per enemy and player over time
+  const thr = new Map(), acts = new Map(), sw = new Map(), name = new Map(), melee = new Set(), ap = new Map(), rage = new Map(), open = [];
+  const add = (mob, g, t, v) => { let m = thr.get(mob); if (!m) thr.set(mob, m = []); m.push([t, g, v]); };
+  for (const [t, e, q] of ev) {
+    const src = q[1], dst = q[5];
+    if (!isP(src)) { name.set(src, q[2]); listOf(sw, src).push([t, dst]); continue; }
+    if (dst && dst !== '0000000000000000') name.set(dst, q[6]);
+    const g = src, me = nm(g), tk = tanks.has(me), sid = +q[9], sp = q[10];
+    if (e === 'SPELL_CAST_SUCCESS') {
+      if (+q[16] > 0) ap.set(g, +q[16]);
+      const rg = q[22] === '1' ? +q[23] / 10 : null;
+      let row = null; if (tk) { row = { t, sp, res: '', dmg: 0, thr: 0, rage: rg, dst }; listOf(acts, g).push(row); open.push([g, row]); }
+      const c = THR_CAST[sid]; if (c && !isP(dst)) { const v = (c[0] + c[1] * (ap.get(g) || 0)) * (c[0] > 0 ? mod(g, t, 1) : 1); add(dst, g, t, v); if (row) row.thr += v; }
+      if (tk && OP_TAUNT.has(sp)) { add(dst, g, t, 'taunt'); }
+    } else if (e === 'SPELL_MISSED' || e === 'SWING_MISSED' || e === 'RANGE_MISSED') {
+      const kind = e === 'SWING_MISSED' ? q[9] : q[12], sn = e === 'SWING_MISSED' ? 'Melee' : sp; if (e !== 'SWING_MISSED' && OP_PASSIVE.test(sn)) continue;
+      if (kind === 'ABSORB') continue;
+      const c = e !== 'SWING_MISSED' && THR_CAST[sid], m = thr.get(dst);
+      if (m && (c || OP_TAUNT.has(sn))) { for (let i = m.length - 1; i >= 0 && t - m[i][0] < 1; i--) if (m[i][1] === g && (c ? typeof m[i][2] === 'number' : m[i][2] === 'taunt')) { m.splice(i, 1); break; } }
+      if (tk) { const l = acts.get(g) || [], a = e !== 'SWING_MISSED' && [...l].reverse().find(x => x.sp === sn && t - x.t < 2 && !x.res); if (sn === 'Consecration') continue; if (a) { a.res = kind; a.rdst = dst; if (c) a.thr = 0; } else listOf(acts, g).push({ t, sp: sn, res: kind, dmg: 0, thr: 0, rage: null, dst, rdst: dst, auto: sn === 'Melee', bg: sn !== 'Melee' }); }
+    } else if (e === 'SPELL_DAMAGE' || e === 'SWING_DAMAGE' || e === 'RANGE_DAMAGE' || e === 'SPELL_PERIODIC_DAMAGE') {
+      const s = e === 'SWING_DAMAGE', amt = +q[s ? 28 : 31] || 0, sn = s ? 'Melee' : sp, sch = s ? 1 : (parseInt(q[11], 16) || 1);
+      if (s) melee.add(g);
+      const v = (amt * (THR_MUL[sn] ?? 1) + (e === 'SPELL_DAMAGE' && THR_FLAT[sid] || 0)) * mod(g, t, sch); add(dst, g, t, v);
+      if (tk) { const l = acts.get(g) || [], a = !s && e === 'SPELL_DAMAGE' && [...l].reverse().find(x => x.sp === sn && t - x.t < 2); if (a) { a.dmg += amt; a.thr += v; } else listOf(acts, g).push({ t, sp: sn, res: '', dmg: amt, thr: v, rage: null, dst, auto: s, bg: !s }); }
+    }
+  }
+  const out = [], enc = p.label.replace(/ #\d+.*$/, ''), names = BOSS_GROUP[enc] || COUNCIL[enc] || [enc];
+  const first = new Map(); for (const [mob, l] of thr) first.set(mob, Math.min(...l.map(x => x[0]), ...(sw.get(mob) || []).map(x => x[0])));
+  const isBoss = (mob) => { const n = name.get(mob) || ''; return !!n && (names.includes(n) || n === p.boss || enc.includes(n)); };
+  // the boss is not there from the start (Old Gloomlurker): the enemy the tank opens on instead is shown too
+  let extra = null; if (![...first].some(([m, t]) => isBoss(m) && t < 3)) extra = ([...first].filter(([m, t]) => !isBoss(m) && t < 3 && (sw.get(m) || []).filter(x => tanks.has(nm(x[1]))).length >= 3).sort((a, b) => a[1] - b[1])[0] || [])[0];
+  for (const [mob, l] of thr) {
+    const n = name.get(mob) || '', swings = sw.get(mob) || [], who = new Map(); for (const [t, d] of swings) if (tanks.has(nm(d)) && t - first.get(mob) <= 8) inc(who, d);
+    if (mob !== extra && (!isBoss(mob) || (names.length > 1 && !who.size))) continue;
+    const t0 = first.get(mob); if (t0 > OPENER) continue; // joins the fight later
+    // the tank of this enemy: who took most of its swings, else who has the most threat on it
+    const sum = new Map(); for (const [, g, v] of l) if (typeof v === 'number') inc(sum, g, v);
+    const tk = [...sum].filter(([g]) => tanks.has(nm(g))).sort((a, b) => ((who.get(b[0]) || 0) - (who.get(a[0]) || 0)) || b[1] - a[1])[0]; if (!tk || tk[1] < 500) continue;
+    const T0 = tk[0], cur = new Map(), line = []; let worst = null, k = 0; l.sort((a, b) => a[0] - b[0]);
+    for (let s = 1; s <= OPENER; s++) {
+      for (; k < l.length && l[k][0] - t0 <= s; k++) { const [, g, v] = l[k]; if (v === 'taunt') cur.set(g, Math.max(0, ...cur.values())); else cur.set(g, Math.max(0, (cur.get(g) || 0) + v)); }
+      const mine = cur.get(T0) || 0; let top = null; for (const [g, v] of cur) { if (tanks.has(nm(g)) || !nm(g)) continue; const lim = melee.has(g) ? 1.1 : 1.3; if (!top || v / lim > top[1] / top[2]) top = [nm(g), v, lim]; }
+      line.push([Math.round(mine), top ? top[0] : '', top ? Math.round(top[1]) : 0, top ? top[2] : 0]);
+    }
+    const al = (acts.get(T0) || []).sort((a, b) => a.t - b.t);
+    out.push({ pull: String(p.id), tank: nm(T0), mob: n, t0: r1(t0), line,
+      acts: al.filter(a => !a.bg && a.t - t0 > -2 && a.t - t0 <= OPENER).map(a => [r1(a.t - t0), a.sp, a.res && a.rdst === mob ? a.res : '', Math.round(a.dmg), Math.round(a.thr), a.rage == null ? null : Math.round(a.rage), a.dst === mob || !a.dst || a.dst === '0000000000000000' ? '' : (nm(a.dst) || name.get(a.dst) || '')]),
+      sw: swings.filter(([t]) => t - t0 <= OPENER).map(([t, d]) => [r1(t - t0), nm(d) || '', tanks.has(nm(d)) ? 1 : 0]) });
+  }
+  return out;
 }
 function rowsOut(A, pulls) {
   const { players, castDur, castTimes } = A; const P = players; const nm = (g) => P.get(g).name;
@@ -886,6 +968,8 @@ function rowsOut(A, pulls) {
     const x = risk(g, lists, 200000); if (x) out.tankrisk.push({ pull: NIGHT, tank: r.player, deaths: bossPulls.reduce((a, p) => a + p.deaths.filter(d => d.p === g).length, 0), ...x });
   }
   // friendly fire
+  // opener per boss pull and tank
+  out.opener = []; for (const p of bossPulls) out.opener.push(...openers(A, p, (g) => P.has(g) ? nm(g) : null, new Set(out.perf.filter(r => (r.pull === String(p.id) || r.pull === NIGHT) && r.role === 'Tank').map(r => r.player))));
   // tank swap raw data per boss pull (evaluated on the page, so the settings there apply)
   out.tankswap = bossPulls.map(p => ({ pull: String(p.id), ev: p.tsev.filter(e => e[4] === 'START' || P.has(e[1])).map(e => [Math.round(e[0] * 10) / 10, e[4] === 'START' ? '' : nm(e[1]), e[2], e[3], e[4]]), taunts: p.taunts.filter(e => P.has(e[1])).map(e => [Math.round(e[0] * 10) / 10, nm(e[1]), e[2]]) })).filter(x => x.ev.length || x.taunts.length);
   out.ff = [];
