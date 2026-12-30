@@ -219,6 +219,15 @@ function iconHead(name, label, opt) {
   const pic = id ? `<a class="hpic" href="https://www.wowhead.com/forever/${kind}=${id}" data-wh-icon-added="true" data-wh-rename-link="false">${img}</a>` : img;
   return `<span class="hlink">${pic}<span class="hname">${esc(label || name)}${opt === true ? '<span class="opth">(optional)</span>' : ''}</span></span>`;
 }
+// small icon only, for one-line table rows: the name is in the Wowhead tooltip (or in ours when there is no page for it)
+function icoOnly(name) {
+  if (/^Well Fed/.test(name)) return `<span class="ico1" data-tip="${esc(name)}"><img src="https://wow.zamimg.com/images/wow/icons/medium/spell_misc_food.jpg" alt="${esc(name)}"></span>`;
+  const iid = itemIdOf(name), sid = iid ? null : idOf(name), c = sid && S.data.cons.cons[sid], ii = iid || (c && itemIdOf(c[0][0])), id = ii || sid, kind = ii ? 'item' : 'spell', key = id ? kind + id : null;
+  if (!key) return `<span class="it">${esc(name)}</span>`;
+  if (!ICONS.has(key)) { ICONS.set(key, null); wh(kind, id).then(d => { ICONS.set(key, d.icon || ''); clearTimeout(iconWait); iconWait = setTimeout(draw, 150); }); }
+  const ic = ICONS.get(key); if (ic === '') return link(name);
+  return `<a class="ico1" href="https://www.wowhead.com/forever/${kind}=${id}" target="_blank" rel="noopener" data-wh-icon-added="true" data-wh-rename-link="false">${ic ? `<img src="https://wow.zamimg.com/images/wow/icons/medium/${ic}.jpg" alt="${esc(name)}">` : '<span class="ph"></span>'}</a>`;
+}
 // ---------- tabs ----------
 const DRAW = {};
 const AREAS = [['cons', 'Consumables'], ['elix', 'Elixiere'], ['cd', 'Potions & CDs'], ['gear', 'Gear'], ['cc', 'Interrupts'], ['dmg', 'Schaden'], ['target', 'Falsches Ziel'], ['death', 'Tode'], ['act', 'Activity'], ['tank', 'Tanking'], ['debuff', 'Buffs & Debuffs'], ['heal', 'Heilung']];
@@ -843,11 +852,14 @@ function elixirFlags() {
 DRAW.consumables = () => {
   const upCat = (r, c, fb) => { const rs = upRows(r.player).filter(x => x.cup); return rs.length ? upPct(rs, x => x.cup[c] || 0) : r[fb]; };
   const rows = sorted('cons', S.D.perf.filter(inPull).map(r => ({ ...r, blasted: (blastedOf(r.player) || []).reduce((a, x) => a + x[1], 0), flaskpct: upCat(r, 'flask', 'flaskpct'), foodpct: upCat(r, 'food', 'foodpct'), alcpct: upCat(r, 'alcohol', 'alcpct'), cost: cost(r.player, 'cons').gold })), (a, b) => a.flaskpct - b.flaskpct || a.player.localeCompare(b.player));
-  const cell = (k, text, pct, none, noneCls) => `<td><span class="pct ${limCls(k, pct ?? 0)}">${pct ?? 0} %</span>${text ? links(String(text).replace(/ \(\d+\)/g, '')) : `<span class="${noneCls}">${none}</span>`}</td>`; // pull counts left out, the % next to it says enough
-  $('t_cons').innerHTML = head('cons', [['Spieler', 'player'], ['Flask', 'flaskpct', 1], ['Food', 'foodpct', 1], ['Alkohol', 'alcpct', 1], ['Weapon Buff', 'wbpct', 1], ...(S.D.blasted ? [['Blasted Lands', 'blasted', 1]] : []), ['Scrolls', 'scroll'], ...(isOffi() ? [['<span class="coin"></span>Kosten', 'cost', 1]] : []), ...(isOffi() ? [['Auffällig (ganzer Abend)', null]] : [])]) + '<tbody>' +
+  // one line per player: value and icons, the names are in the tooltips
+  const icons = (text) => String(text || '').replace(/ \(\d+\)/g, '').split(', ').filter(Boolean).map(icoOnly).join('');
+  const cell = (k, text, pct, none, noneCls) => `<td><span class="c1"><span class="pc1 ${text ? limCls(k, pct ?? 0) : noneCls}">${text ? `${pct ?? 0} %` : none}</span>${icons(text)}</span></td>`;
+  const scr = rows.some(r => r.scroll), word = (f) => { const v = (f.text.match(/(\d+) %/) || [])[1]; return v != null && v !== '0' ? `${f.item} ${v} %` : `${f.item} fehlt`; };
+  $('t_cons').innerHTML = head('cons', [['Spieler', 'player'], ...[['Flask', 'flaskpct'], ['Food', 'foodpct'], ['Alkohol', 'alcpct'], ['Weapon Buff', 'wbpct'], ...(S.D.blasted ? [['Blasted Lands', 'blasted']] : [])].map(([l, f]) => [l, f, 1]), ...(scr ? [['Scrolls', 'scroll']] : []), ...(isOffi() ? [['<span class="coin"></span>Kosten', 'cost', 1], ['Auffällig', null]] : [])]) + '<tbody>' +
     rows.map(r => { const fl = consFlags(r.player); return prow(r.player) + `<td>${esc(r.player)}${flagMark(fl)}</td>` + cell('flask', r.flask, r.flaskpct, 'keine', 'bad') +
-      cell('food', r.food, r.foodpct, 'keins', 'warn') + cell('alc', r.alcohol, r.alcpct, 'keiner', 'muted') + cell('wb', r.weapon, r.wbpct, 'keiner', 'bad') + (S.D.blasted ? `<td>${(blastedOf(r.player) || []).map(([n, k]) => `<span class="nowrap">${k}× ${link(n)}</span>`).join(' ') || '<span class="bad">keiner</span>'}</td>` : '') + `<td>${links(r.scroll)}</td>` +
-      (isOffi() ? goldCell(cost(r.player, 'cons')) : '') + (isOffi() ? `<td class="remarks">${fl.map(f => `<div class="${f.sub ? 'warn' : 'bad'}"${f.list && f.list.length ? ` data-tip="${esc(f.listLabel + ':\n' + f.list.join('\n'))}"` : ''}>${esc(f.text)}</div>`).join('')}</td>` : '') + '</tr>'; }).join('') + '</tbody>';
+      cell('food', r.food, r.foodpct, 'keins', 'warn') + cell('alc', r.alcohol, r.alcpct, 'keiner', 'muted') + cell('wb', r.weapon, r.wbpct, 'keiner', 'bad') + (S.D.blasted ? `<td><span class="c1">${(blastedOf(r.player) || []).map(([n, k]) => `${k > 1 ? `<span>${k}×</span>` : ''}${icoOnly(n)}`).join('') || '<span class="bad">keiner</span>'}</span></td>` : '') + (scr ? `<td><span class="c1">${icons(r.scroll)}</span></td>` : '') +
+      (isOffi() ? goldCell(cost(r.player, 'cons')) + `<td class="rem1">${fl.map(f => `<span class="${f.sub ? 'warn' : 'bad'}" data-tip="${esc(f.text + (f.list && f.list.length ? `\n${f.listLabel}:\n${f.list.join('\n')}` : ''))}">${esc(word(f))}</span>`).join('')}</td>` : '') + '</tr>'; }).join('') + '</tbody>';
   // elixirs by role
   const st = elixirStats(); let html = '';
   for (const role of ROLES) {
