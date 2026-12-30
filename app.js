@@ -1160,17 +1160,13 @@ const HIDE_DEBUFF = new Set(['Stormstrike', 'Faerie Fire', 'Faerie Fire (Feral)'
 const mmss = (s) => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 DRAW.debuffs = () => {
   const bp = S.D.pulls.filter(r => r.kind === 'boss'), bosses = [];
-  for (const p of bp) { let b = bosses.find(x => x.boss === p.boss); if (!b) bosses.push(b = { boss: p.boss, ids: [], dur: 0, kill: 0 }); b.ids.push(p.pull); b.dur += (p.act ?? p.dur); if (p.act != null) b.act = p.grp ? 'grp' : p.shield || b.act === 'shield' ? 'shield' : 'act'; if (p.kill) b.kill++; }
+  const inSel = allSel() ? selBoss() : bossIds(); // the strips follow the choice above (kills, wipes, all); with one pull chosen they show every boss
+  for (const p of bp) { if (!inSel.has(p.pull)) continue; let b = bosses.find(x => x.boss === p.boss); if (!b) bosses.push(b = { boss: p.boss, ids: [], dur: 0, kill: 0 }); b.ids.push(p.pull); b.dur += (p.act ?? p.dur); if (p.act != null) b.act = p.grp ? 'grp' : p.shield || b.act === 'shield' ? 'shield' : 'act'; if (p.kill) b.kill++; }
   // councils (several bosses, one health pool): one column per boss in the debuff table, bosses the raid ignored are greyed out
-  const cols = bosses.flatMap(b => { const ps = bp.filter(p => p.boss === b.boss && p.parts); if (!ps.length) return [b];
+  const cols = bosses.flatMap(b => { const ps = bp.filter(p => p.boss === b.boss && p.parts && inSel.has(p.pull)); if (!ps.length) return [b];
     return [...new Set(ps.flatMap(p => p.parts.map(x => x.boss)))].map(n => { const l = ps.map(p => [p, p.parts.find(x => x.boss === n)]).filter(x => x[1]), d = l.reduce((s, [p]) => s + p.dur, 0) || 1;
       return { ...b, part: n, dim: !l.some(x => x[1].focus), share: Math.round(l.reduce((s, [p, x]) => s + x.share * p.dur, 0) / d), rows: l.flatMap(([p, x]) => x.debuffs.map(r => ({ ...r, pull: p.pull }))) }; }).sort((x, y) => y.share - x.share); });
   const dur = new Map(bp.map(p => [p.pull, p.act ?? p.dur])), sel = (bp.find(p => p.pull === S.pull || aggEnc(p) === selEnc()) || {}).boss;
-  const names = [...new Set(S.D.debuffs.filter(r => r.pull === NIGHT && !HIDE_DEBUFF.has(r.debuff)).sort((x, y) => y.up - x.up).map(r => r.debuff))];
-  const cell = (n, b) => { const l = (b.rows || S.D.debuffs).filter(r => r.debuff === n && b.ids.includes(r.pull)); if (!l.length) return `<td class="n muted${b.boss === sel ? ' selc' : ''}${b.dim ? ' dim' : ''}">—</td>`;
-    const TO = ['Thunder Clap', 'Demoralizing Shout', 'Demoralizing Roar', 'Demoralizing Shout / Roar'].includes(n), dd = (pl) => { const p = bp.find(q => q.pull === pl); return TO && p && p.tt != null ? p.tt : dur.get(pl); };
-    const base = b.ids.reduce((s, id) => s + (dd(id) || 0), 0) || 1, on = l.reduce((s, r) => s + r.up / 100 * dd(r.pull), 0), up = Math.round(100 * on / base);
-    return `<td class="n${b.boss === sel ? ' selc' : ''}${b.dim ? ' dim' : ''}" title="${esc(n + ' auf ' + (b.part || b.boss) + ': ' + mmss(on) + ' von ' + mmss(base) + ' aktiv' + (TO && base !== b.dur ? ' (nur Zeit, in der ein Warrior oder Druid den Boss tankt)' : ''))}"><span class="${limCls('deb', up)}">${up} %</span><br><span class="muted small">${mmss(on)}</span></td>`; };
   // Sunder Armor: time to 5 stacks per boss pull
   const sp = bp.filter(p => allSel() ? selBoss().has(p.pull) : p.pull === S.pull).flatMap(p => p.parts ? p.parts.filter(x => x.focus).map(x => [p, x]) : [[p, null]]).map(([p, part]) => { const r = (part ? part.debuffs.find(x => x.debuff === 'Sunder Armor') : S.D.debuffs.find(x => x.pull === p.pull && x.debuff === 'Sunder Armor')) || {};
     return { pull: p.pull, label: p.label + (part ? ' · ' + part.boss : ''), lim: sunderLimit(p.pull), dur: p.grp ? p.dur : (p.act ?? p.dur), inact: p.act === 0, first: r.first ?? null, five: r.five ?? null, full: r.full ?? null, main: (r.by && r.by[0]) ? r.by[0][0] : '', by: r.by || [] }; });
@@ -1190,25 +1186,26 @@ DRAW.debuffs = () => {
         `<div class="sunrow"><span class="muted">Erster Sunder</span><span class="${r.first == null ? 'bad' : ''}">${r.first != null ? n1(r.first) + ' s' : 'nie'}</span></div>` +
         `<div class="sunrow"><span class="muted">Uptime mit 5 Stacks</span><span class="${r.full == null ? 'muted' : limCls('deb', r.full)}">${r.full != null ? r.full + ' %' : '—'}</span></div>` +
         (r.by.length ? `<div class="sunby">${r.by.map(([p, n]) => `<span><span style="color:${col(p)}">${esc(p)}</span> ${n}× <span class="muted">${Math.round(100 * n / tot)} %</span></span>`).join('')}</div>` : '') + '</article>'; }).join(''); }
-  $('t_debuffboss').innerHTML = '<thead><tr><th>Debuff</th>' + cols.map(b => `<th class="n${b.boss === sel ? ' selc' : ''}${b.dim ? ' dim' : ''}" title="${esc((b.part ? b.part + ' (' + b.boss + '), ' + b.share + ' % des Schadens auf den Council' + (b.dim ? ', kaum angegriffen und deshalb ausgegraut' : '') : b.boss) + ': ' + b.ids.length + ' Pulls, ' + b.kill + ' Kill, Kampfzeit ' + mmss(b.dur))}">${esc(b.part || b.boss)}<br>${b.part ? `<span class="muted small">${esc(b.boss)} · ${b.share} % Schaden</span><br>` : ''}<span class="muted small">${mmss(b.dur)}${b.act === 'grp' ? ' Boss-Zeit' : b.act === 'shield' ? ' ohne Avatar' : b.act ? ' angreifbar' : ''} · ${b.ids.length} Pull${b.ids.length > 1 ? 's' : ''}</span></th>`).join('') + '</tr></thead><tbody>' +
-    names.map(n => `<tr><td>${dbLink(n)}</td>${cols.map(b => cell(n, b)).join('')}</tr>`).join('') + '</tbody>';
-  // buffs: whole night, main buffer, per boss
-  const B = S.D.buffs || [], bn = [...new Set(B.map(r => r.buff))];
-  const bcell = (n, b) => { const l = B.filter(r => r.buff === n && b.ids.includes(r.pull)); if (!l.length) return '<td class="n muted">—</td>';
-    const w = l.reduce((x, r) => x + (dur.get(r.pull) || 1), 0), up = Math.round(l.reduce((x, r) => x + r.up * (dur.get(r.pull) || 1), 0) / w);
-    return `<td class="n ${limCls('buff', up, '')}${b.boss === sel ? ' selc' : ''}">${up} %</td>`; };
-  $('t_buffs').innerHTML = bn.length ? '<thead><tr><th>Buff</th><th class="n">Abend</th><th>Haupt-Buffer</th>' + bosses.map(b => `<th class="n${b.boss === sel ? ' selc' : ''}">${esc(b.boss)}</th>`).join('') + '</tr></thead><tbody>' +
-    bn.map(n => { const r = B.find(x => x.buff === n && x.pull === NIGHT) || { up: 0, by: [] }, by = r.by || [], tot = by.reduce((x, y) => x + y[1], 0) || 1;
-      const tip = by.map(([p, c]) => `${p}: ${c}× (${Math.round(100 * c / tot)} %)`).join('\n');
-      return `<tr><td>${dbLink(n)}</td><td class="n ${limCls('buff', r.up)}">${r.up} %</td><td data-tip="${esc(tip ? 'Gegeben von:\n' + tip : '')}">${by[0] ? `<span style="color:${clsOf(by[0][0]) || 'inherit'}">${esc(by[0][0])}</span> <span class="muted">${Math.round(100 * by[0][1] / tot)} %</span>` : '<span class="muted">—</span>'}</td>${bosses.map(b => bcell(n, b)).join('')}</tr>`; }).join('') + '</tbody>'
-    : '<tbody><tr><td class="muted">Keine Raid-Buffs im Log gefunden.</td></tr></tbody>';
-
-  const rows = sorted('db', S.D.debuffs.filter(r => inPull(r) && !HIDE_DEBUFF.has(r.debuff)).map(r => ({ ...r, main: (r.by && r.by[0]) ? r.by[0][0] : '' })), (x, y) => y.up - x.up);
-  $('t_debuffs').innerHTML = head('db', [['Debuff', 'debuff'], ['Uptime', 'up', 1], ['5 Stacks', 'full', 1], ['Erstes Mal (s)', 'first', 1], ['Haupt-Debuffer', 'main'], ['Weitere', null]]) + '<tbody>' +
-    rows.map(r => { const by = r.by || [], tot = by.reduce((s, x) => s + x[1], 0) || 1, tip = by.map(([p, c]) => `${p}: ${c}× (${Math.round(100 * c / tot)} %)`).join('\n');
-      return `<tr title="${esc(tip ? 'Aufgetragen von:\n' + tip : '')}"><td>${dbLink(r.debuff)}</td><td class="n ${limCls('deb', r.up)}">${r.up} %${r.on ? `<br><span class="muted small">${esc(r.on)}</span>` : ''}</td><td class="n">${r.full != null ? r.full + ' %' : ''}</td><td class="n">${r.first != null ? fmt(r.first) : ''}</td>` +
-        `<td>${by[0] ? `<span style="color:${clsOf(by[0][0]) || 'inherit'}">${esc(by[0][0])}</span> <span class="muted">${Math.round(100 * by[0][1] / tot)} %</span>` : '<span class="muted">—</span>'}</td>` +
-        `<td class="muted">${by.slice(1).filter(([, c]) => 100 * c / tot >= 1).slice(0, 3).map(([p, c]) => `<span style="color:${clsOf(p) || 'inherit'}">${esc(p)}</span> ${Math.round(100 * c / tot)} %`).join(', ')}</td></tr>`; }).join('') + '</tbody>';
+  // one row per buff or debuff: uptime, who kept it up (class colour), one box per boss, and in words where it was too low
+  const bossName = (b) => b.part || b.boss, short = (b) => bossName(b).replace(/,.*$/, '').replace(/ (and|the) .*$/, '');
+  const bossTip = (b) => `${bossName(b)}${b.part ? ` (${b.boss}, ${b.share} % des Schadens${b.dim ? ', kaum angegriffen, zählt nicht mit' : ''})` : ''}\n${b.ids.length} Pull${b.ids.length > 1 ? 's' : ''}, ${mmss(b.dur)}${b.act === 'grp' ? ' Boss-Zeit' : b.act === 'shield' ? ' ohne Avatar' : b.act ? ' angreifbar' : ' Kampfzeit'}`;
+  const strips = (el, kind, list, cs, val, empty) => { el.style.setProperty('--n', cs.length || 1);
+    el.innerHTML = !list.length ? `<p class="muted">${empty}</p>` : `<div class="uprow uphd" aria-hidden="true"><span></span><span></span><div class="upst">${cs.map(b => `<span class="${b.boss === sel ? 'sel' : ''}${b.dim ? ' dim' : ''}" data-tip="${esc(bossTip(b))}">${esc(short(b))}</span>`).join('')}</div><span>Zu niedrig auf</span></div>` +
+      list.map(r => { const by = r.by || [], tot = by.reduce((a, x) => a + x[1], 0) || 1, pc = (c) => Math.round(100 * c / tot), main = by[0], col = main && clsOf(main[0]) || 'var(--line)', lk = kind === 'buff' ? 'buff' : 'deb', vs = cs.map(b => [b, val(r.n, b)]);
+        const low = vs.filter(([b, v]) => v && !b.dim && limCls(lk, v.up) !== 'ok').sort((a, b) => a[1].up - b[1].up), tip = [main ? (kind === 'buff' ? 'Gegeben von:' : 'Aufgetragen von:') : '', ...by.map(([p, c]) => `${p}: ${c}× (${pc(c)} %)`), r.first != null ? `Zuerst nach ${fmt(r.first)} s` : ''].filter(Boolean).join('\n');
+        return `<div class="uprow" role="listitem" style="--c:${col}"><div class="upnm"><b>${dbLink(r.n)}</b><span class="small" data-tip="${esc(tip)}">${main ? `<span style="color:${col}">${esc(main[0])}</span> <span class="muted">${pc(main[1])} %</span>${by.length > 1 && pc(by[1][1]) >= 1 ? ` <span class="muted">+${by.slice(1).filter(x => pc(x[1]) >= 1).length}</span>` : ''}` : '<span class="muted">—</span>'}</span></div>` +
+          `<div class="uppc"><b class="${limCls(lk, r.up)}">${r.up} %</b>${r.on ? `<span class="muted small">${esc(r.on)}</span>` : ''}</div>` +
+          `<div class="upst">${vs.map(([b, v]) => `<i class="${v ? limCls(lk, v.up) : 'none'}${b.boss === sel ? ' sel' : ''}${b.dim ? ' dim' : ''}" role="img" tabindex="0" aria-label="${esc(`${bossName(b)}: ${v ? v.up + ' %' : 'nicht vorhanden'}`)}" data-tip="${esc(`${bossTip(b)}\n${v ? `${v.up} %${v.txt ? ', ' + v.txt : ''}` : 'nicht vorhanden'}`)}"></i>`).join('')}</div>` +
+          `<div class="uplow small">${low.length ? low.slice(0, 4).map(([b, v]) => `<span>${esc(short(b))} <b class="${limCls(lk, v.up)}">${v.up} %</b></span>`).join('') + (low.length > 4 ? `<span class="muted" data-tip="${esc(low.slice(4).map(([b, v]) => `${bossName(b)}: ${v.up} %`).join('\n'))}">+${low.length - 4} weitere</span>` : '') : '<span class="muted">überall gut</span>'}</div></div>`; }).join(''); };
+  const TO = new Set(['Thunder Clap', 'Demoralizing Shout', 'Demoralizing Roar', 'Demoralizing Shout / Roar']);
+  strips($('t_debuffs'), 'deb', S.D.debuffs.filter(r => inPull(r) && !HIDE_DEBUFF.has(r.debuff) && r.debuff !== 'Sunder Armor' && r.debuff !== 'Sundered Armor').map(r => ({ ...r, n: r.debuff })).sort((x, y) => y.up - x.up), cols, (n, b) => {
+    const l = (b.rows || S.D.debuffs).filter(r => r.debuff === n && b.ids.includes(r.pull)); if (!l.length) return null;
+    const dd = (pl) => { const p = bp.find(q => q.pull === pl); return TO.has(n) && p && p.tt != null ? p.tt : dur.get(pl); }, base = b.ids.reduce((a, id) => a + (dd(id) || 0), 0) || 1, on = l.reduce((a, r) => a + r.up / 100 * dd(r.pull), 0);
+    return { up: Math.round(100 * on / base), txt: `${mmss(on)} von ${mmss(base)}${TO.has(n) && base !== b.dur ? ' (nur Zeit, in der ein Warrior oder Druid den Boss tankt)' : ''}` }; }, 'Keine Debuffs im Log gefunden.');
+  const B = S.D.buffs || [];
+  strips($('t_buffs'), 'buff', [...new Set(B.map(r => r.buff))].map(n => ({ n, ...(B.find(x => x.buff === n && inPull(x)) || (allSel() ? B.find(x => x.buff === n && x.pull === NIGHT) : null) || { up: null }) })).filter(r => r.up != null), bosses, (n, b) => {
+    const l = B.filter(r => r.buff === n && b.ids.includes(r.pull)); if (!l.length) return null; const w = l.reduce((a, r) => a + (dur.get(r.pull) || 1), 0);
+    return { up: Math.round(l.reduce((a, r) => a + r.up * (dur.get(r.pull) || 1), 0) / w) }; }, 'Keine Raid-Buffs im Log gefunden.');
 };
 // ---------- tank swaps ----------
 const TS_DEFAULT = [

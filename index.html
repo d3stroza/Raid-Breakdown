@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raid Breakdown – WoW Forever</title>
-<link rel="stylesheet" href="style.css?v=1230m">
+<link rel="stylesheet" href="style.css?v=1230n">
 <script>const whTooltips = { colorLinks: false, iconizeLinks: true, renameLinks: false, iconSize: 'tiny' };</script>
 <script src="https://wow.zamimg.com/js/tooltips.js"></script>
 </head>
@@ -181,18 +181,15 @@
 
     <section id="debuffs" class="card" hidden>
       <h2>Buff-Uptime im Raid</h2>
-      <p class="note">Wie lange waren die Raid-Buffs aktiv? Mouse-over zeigt, wer sie gegeben hat.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Uptime auf den Spielern, die den Buff im Pull überhaupt bekommen haben (Battle Shout erreicht nur die eigene Gruppe), Thorns auf den Tanks.</li><li>Wer im Kampf stirbt, zählt ab seinem Tod nicht mehr mit.</li><li>Windfury Totem: 5 min ab dem Setzen, solange der Shaman lebt.</li><li>Haupt-Buffer = wer den Buff am häufigsten gegeben hat; Mouse-over zeigt alle.</li></ul></details>
-      <div class="wrap"><table id="t_buffs" class="bossgrid"></table></div>
+      <p class="note">Wie lange waren die Raid-Buffs aktiv? Die Farbe links und der Name zeigen, wer sie gegeben hat, ein Kästchen steht für einen Boss.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Ein Kästchen pro Boss: grün, gelb oder rot nach Uptime, grau heißt nicht vorhanden. Mouse-over zeigt den genauen Wert, rechts stehen die Bosse mit zu wenig Uptime.</li><li>Uptime auf den Spielern, die den Buff im Pull überhaupt bekommen haben (Battle Shout erreicht nur die eigene Gruppe), Thorns auf den Tanks.</li><li>Wer im Kampf stirbt, zählt ab seinem Tod nicht mehr mit.</li><li>Windfury Totem: 5 min ab dem Setzen, solange der Shaman lebt.</li><li>Haupt-Buffer = wer den Buff am häufigsten gegeben hat; Mouse-over zeigt alle.</li></ul></details>
+      <div id="t_buffs" class="upl" role="list"></div>
       <h2>Debuff-Uptime auf dem Boss</h2>
-      <p class="note">Wie lange waren die Debuffs auf dem Boss? Mouse-over auf eine Zeile zeigt, von wem.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Uptime über die Lebenszeit des Haupt-Gegners, beim ganzen Abend nach Dauer gewichtet.</li><li>Sonya Darkhallow: Die Zeit, in der ihr Avatar lebt, zählt nicht mit, weil sie dann 99 % weniger Schaden nimmt.</li><li>Haupt-Debuffer = wer den Debuff am häufigsten aufgetragen oder erneuert hat; Mouse-over auf die Zeile zeigt alle mit Anteil.</li><li>Faerie Fire und Curse of Recklessness zählen zusammen als Minor Armor Reduction.</li><li>Council of Thorns: es zählt der Boss mit der längsten Uptime unter denen, die der Raid angegriffen hat (steht unter der Prozentzahl), denn Hunter's Mark, Judgements und Curses gehen nicht auf alle gleichzeitig.</li><li>Thunder Clap und Demoralizing Shout zählen bei Time-Lost Battalion und Sylvestris and Stormwraith nur auf dem Boss, den gerade ein Warrior oder Druid tankt.</li></ul></details>
-      <div class="wrap"><table id="t_debuffs"></table></div>
+      <p class="note">Wie lange waren die Debuffs auf dem Boss? Farbe und Name zeigen, wer sie draufgehalten hat, ein Kästchen steht für einen Boss.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Ein Kästchen pro Boss: grün, gelb oder rot nach Uptime, grau heißt nicht vorhanden. Mouse-over zeigt den genauen Wert, rechts stehen die Bosse mit zu wenig Uptime.</li><li>Uptime über die Lebenszeit des Haupt-Gegners, beim ganzen Abend nach Dauer gewichtet.</li><li>Sonya Darkhallow: Die Zeit, in der ihr Avatar lebt, zählt nicht mit, weil sie dann 99 % weniger Schaden nimmt.</li><li>Haupt-Debuffer = wer den Debuff am häufigsten aufgetragen oder erneuert hat; Mouse-over auf die Zeile zeigt alle mit Anteil.</li><li>Faerie Fire und Curse of Recklessness zählen zusammen als Minor Armor Reduction.</li><li>Council of Thorns: es zählt der Boss mit der längsten Uptime unter denen, die der Raid angegriffen hat (steht unter der Prozentzahl), denn Hunter's Mark, Judgements und Curses gehen nicht auf alle gleichzeitig.</li><li>Thunder Clap und Demoralizing Shout zählen bei Time-Lost Battalion und Sylvestris and Stormwraith nur auf dem Boss, den gerade ein Warrior oder Druid tankt.</li><li>Uptime über alle Pulls des Bosses, nach Dauer gewichtet.</li><li>Bei Elder Minderel zählt nur die Zeit, in der er angreifbar ist (ab Ala'ro auf 100 % geheilt, erkennbar am Ende seiner Thorns Aura); Pulls, auf denen er nie angreifbar wurde, zählen nicht.</li><li>Time-Lost Battalion zählt als ein Encounter: Vaelorian, Basaltus und Astraea kommen je zweimal, und jeder zählt nur, solange er da ist (aus dem Log erkannt).</li><li>Boss-Zeit = Summe dieser Zeiten; stehen zwei gleichzeitig, zählt die Zeit für beide.</li><li>Council of Thorns hat ein Kästchen pro Boss, sortiert nach Anteil am Schaden. Bosse mit unter 10 % des Schadens sind blass und zählen nicht mit.</li><li>Sunder Armor steht im eigenen Abschnitt darunter.</li></ul></details>
+      <div id="t_debuffs" class="upl" role="list"></div>
       <h3>Sunder Armor: Zeit bis 5 Stacks</h3>
       <p class="note">Wie schnell waren 5 Stacks drauf? Grün = im Ziel, gelb = bis 10 s darüber, rot = später oder nie.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Pro Boss-Pull: wann der erste Sunder Armor kam und nach wie vielen Sekunden 5 Stacks drauf waren.</li><li>Ziel: 15 s bei einem Warrior, für jeden weiteren Warrior im Raid 1,5 s weniger, mindestens 9 s (später zählen Rogues mit).</li><li>Grün bis zum Ziel, gelb bis 10 s darüber, rot darüber oder nie.</li><li>Sunder ist Gruppenaufgabe: ist es auf mindestens einem Drittel der Boss-Pulls langsamer als das Ziel (oder sind 5 Stacks unter 85 % der Zeit drauf), bekommen alle Warrior einen kleinen Hinweis in der Übersicht.</li><li>Karten: Der Balken geht von 0 bis 30 s. Der Punkt ist der erste Sunder, der Strich das Ziel, das Ende des Balkens der Moment mit 5 Stacks. Unten steht, wer wie oft gesundert hat.</li><li>Pro Warrior zählt der ganze Raid mit Trash. In Raids bis zum 28.12. ist beim Trash nur der Hauptgegner jedes Pulls gespeichert.</li><li>Raids ab dem 28.12.: Einen eigenen roten Hinweis bekommt ein Warrior, der pro Boss-Pull weniger als ein Viertel so oft Sunder Armor benutzt wie die anderen Warrior im Schnitt. Verglichen wird mit der gleichen Rolle, also DPS mit DPS. Gibt es dort niemanden, zählt der Vergleich mit den anderen, dann ist die Grenze ein Zehntel, weil Tanks viel öfter sundern. Ist er der einzige Warrior, ist die Grenze einmal pro Boss-Pull.</li></ul></details>
       <div id="sunderuse" class="suntop"></div>
       <div id="t_sunder" class="sungrid"></div>
-      <h3>Uptime pro Boss</h3>
-      <p class="note">Uptime jedes Debuffs auf jedem Boss. Der oben gewählte Boss ist markiert.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Uptime über alle Pulls des Bosses, nach Dauer gewichtet.</li><li>Bei Elder Minderel zählt nur die Zeit, in der er angreifbar ist (ab Ala'ro auf 100 % geheilt, erkennbar am Ende seiner Thorns Aura); Pulls, auf denen er nie angreifbar wurde, zählen nicht.</li><li>Time-Lost Battalion zählt als ein Encounter: Vaelorian, Basaltus und Astraea kommen je zweimal, und jeder zählt nur, solange er da ist (aus dem Log erkannt).</li><li>Boss-Zeit = Summe dieser Zeiten; stehen zwei gleichzeitig, zählt die Zeit für beide.</li><li>Council of Thorns hat eine Spalte pro Boss, sortiert nach Anteil am Schaden; Bosse mit unter 10 % des Schadens sind ausgegraut und zählen nirgends mit.</li><li>Kopfzeile: gesamte Kampfzeit am Boss und Anzahl Pulls.</li><li>In der Zelle: Uptime in % und wie lange der Debuff insgesamt drauf war (Mouse-over für Details).</li><li>Der oben gewählte Boss ist markiert.</li></ul></details>
-      <div class="wrap"><table id="t_debuffboss" class="bossgrid"></table></div>
     </section>
 
     <section id="healers" class="card" hidden>
@@ -223,8 +220,8 @@
   </main>
   <footer class="muted">Tooltips und Icons von Wowhead. Preise und Enchant-Daten aus Naowh Forever, Enchant-Werte aus <a href="https://github.com/wowsims/forever" target="_blank" rel="noopener">WoWSims Forever</a>. Gebaut von Destroza.</footer>
 </div>
-<script src="login.js?v=1230m"></script>
-<script src="agg.js?v=1230m"></script>
-<script src="app.js?v=1230m"></script>
+<script src="login.js?v=1230n"></script>
+<script src="agg.js?v=1230n"></script>
+<script src="app.js?v=1230n"></script>
 </body>
 </html>
