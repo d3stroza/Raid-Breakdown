@@ -1547,10 +1547,10 @@ function kindsFor(key, idx) {
   return A[idx] ? [K(A[idx][0], 4, idx === 1 ? 0 : idx === 14 ? 1 : arm)] : [];
 }
 // standard lists for a spec and slot: { b: best, s: suboptimal }. data/enchant-ep.json holds for each enchant how much of the best one's value it reaches (percent, from WoWSims Forever);
-// the two limits in the settings turn that into the lists. Enchants nobody can get yet are never "best"
+// the two limits in the settings turn that into the lists. Enchants nobody can get yet are never "best"; "same" lists those whose gap to the best is within the noise of the sim
 const enchPct = (key, idx) => ((S.data.ep.pct[key] || {})[idx]) || {};
 function enchStd(key, idx, c = NOCFG) {
-  const [g, y] = c.lim.ench || LIM_DEF.ench, opts = new Set(enchOptions(key, idx)), later = new Set(S.data.ep.later), l = Object.entries(enchPct(key, idx)).filter(([n]) => opts.has(n)), b = l.filter(([n, v]) => v >= g && !later.has(n)).map(([n]) => n), s = l.filter(([n, v]) => v >= y && !b.includes(n)).map(([n]) => n);
+  const [g, y] = c.lim.ench || LIM_DEF.ench, opts = new Set(enchOptions(key, idx)), later = new Set(S.data.ep.later), same = (S.data.ep.same[key] || {})[idx] || [], l = Object.entries(enchPct(key, idx)).filter(([n]) => opts.has(n)), b = l.filter(([n, v]) => (v >= g || same.includes(n)) && !later.has(n)).map(([n]) => n), s = l.filter(([n, v]) => v >= y && !b.includes(n)).map(([n]) => n);
   if (idx === 7) { b.unshift(KITS[8737]); const m = 'Enchant Boots - Minor Speed'; if (b.includes(m)) b.splice(b.indexOf(m), 1); if (!s.includes(m)) s.unshift(m); } // guild rule: +8 % run speed is always among the best, +4 % always fine
   if (idx === 0) for (const n of Object.values(ARCANA)) if (!b.includes(n) && !s.includes(n)) s.push(n); // the wrong arcanum is suboptimal, never missing
   return { b, s: b.length ? s : [] };
