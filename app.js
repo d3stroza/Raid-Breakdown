@@ -1478,6 +1478,30 @@ function enchDb() {
     if (e.sub && cls === 4 && sub != null && !((e.sub >> sub) & 1)) return false; return true; };
   return S.edb = { ENCH, RN, PRICE, REAG, byEnch, fits, value };
 }
+// what an enchant does: [short, long]. Effects the stats alone don't show, texts after the Wowhead Forever tooltips
+const ENCH_TXT = {
+  'Enchant Weapon - Crusader': ['Proc: +100 Strength', 'Proc bei Melee-Angriffen: +100 Strength für 15 s, dazu 75 bis 125 Heilung.'],
+  'Enchant Weapon - Fiery Weapon': ['Proc: 40 Fire Damage', 'Proc bei Melee-Angriffen: 40 zusätzlicher Fire Damage.'],
+  'Enchant Weapon - Revelation': ['Proc: nächster Spell crittet', 'Crittet ein direkter Spell nicht, kann Revelation auslösen: +100 % Crit-Chance für den nächsten direkten Spell. DoTs und HoTs zählen nicht. Je höher deine Crit-Chance, desto seltener der Proc.'],
+  'Enchant Weapon - Insight': ['Proc: +100 % Spirit', 'Proc beim Casten: +100 % Spirit für 10 s.'],
+  'Enchant Weapon - Grand Sorcerer': ['Proc: +70 Spell Power, Mana', 'Proc bei Spell-Treffern: +70 Spell Power für 20 s, dazu 350 bis 450 Mana.'],
+  'Enchant Weapon - Recovery': ['Proc: 5 % HP Heilung', 'Wenn deine Angriffe pariert werden oder ihnen ausgewichen wird: Heilung um 5 % deiner Max HP, höchstens alle 10 s.'],
+  'Enchant Chest - Absorption': ['Proc: 50 Absorb', '25 % Chance pro erlittenem Treffer: absorbiert 50 Schaden, höchstens alle 5 s.'],
+  'Mystic Rugged Armor Kit': ['+6 Spell Power, +40 Armor', '+6 Spell Power, +40 Armor'],
+  'Enchant Boots - Minor Speed': ['+4 % Laufgeschwindigkeit', '+4 % Laufgeschwindigkeit.'],
+  'Enchant Gloves - Minor Haste': ['+1 % Haste', '+1 % Attack Speed und Casting Speed.'],
+  'Enchant Gloves - Threat': ['+2 % Threat', '+2 % Threat mit allen Angriffen und Spells.'],
+  ...Object.fromEntries(Object.values(SPIKES).map(n => [n, ['Schaden beim Blocken', 'Macht dem Angreifer jedes Mal Schaden, wenn du mit dem Shield blockst.']])) };
+function enchInfo(name) {
+  if (ENCH_TXT[name]) return ENCH_TXT[name]; if (!name || name.includes('(')) return ['', '']; // the name already says it
+  const { ENCH, RN } = enchDb(), sid = Object.keys(ENCH).find(x => RN[x] === name); if (!sid) return ['', ''];
+  const { heal, spell, crit, scrit, ...st } = normStats(ENCH[sid].stats || {}), l = [];
+  if (spell && heal === spell) l.push(`+${spell} Spell Power`); else { if (heal) l.push(`+${heal} Healing`); if (spell) l.push(`+${spell} Spell Damage`); }
+  if (crit && crit === scrit) l.push(`+${crit} % Crit (Melee und Spells)`); else { if (crit) l.push(`+${crit} % Crit`); if (scrit) l.push(`+${scrit} % Spell Crit`); }
+  if (Object.keys(st).length) l.push(stext(st).replace(/\+(\d+) %/g, '+$1 %')); const t = l.join(', '); return [t, t];
+}
+// name with its effect behind it, details on mouse-over
+function enchHtml(name) { const base = name.replace(/ \(.*\)$/, ''), [a, b] = enchInfo(ENCH_TXT[base] ? base : name); return a ? `<span class="enchi" data-tip="${esc(b)}">${esc(base)} <span class="muted small">${esc(a)}</span></span>` : esc(name); }
 const specKey = (r) => r.cls === 'DRUID' && r.role === 'Tank' ? 'DRUID Bear' : r.cls + ' ' + r.spec;
 const isCaster = (r) => ['MAGE', 'WARLOCK', 'PRIEST'].includes(r.cls) || CASTER_SPECS.has(r.cls + ' ' + r.spec);
 function profOf(r) { const pawn = S.data.pawn, c = r.cls.charAt(0) + r.cls.slice(1).toLowerCase() + ' '; return pawn[c + (r.cls === 'DRUID' && r.role === 'Tank' ? 'Bear' : r.spec === 'Holy Shock' ? 'Retribution' : r.spec)] || pawn[c + r.spec] || null; }
@@ -1510,7 +1534,7 @@ function kindsFor(key, idx) {
 }
 // what counts as best without own settings
 function stdEnch(key, idx) {
-  const r = specRow(key), { RN } = enchDb(), p = (ENCH_PREF[r.cls + ' ' + r.spec] || {})[idx], SP = 'Enchant Boots - Minor Speed';
+  const r = specRow(key), { RN } = enchDb(), p = (ENCH_PREF[r.cls + ' ' + r.spec] || {})[idx], SP = KITS[8737];
   if (idx === 0) { const h = r.role === 'Tank' ? TANK_HEAD : HEAD_PREF[r.cls + ' ' + r.spec] || HEAD[isCaster(r) || r.role === 'Healer' ? 'Caster' : 'Melee']; return Object.keys(HEAD_ALL).filter(n => HEAD_ALL[n][1][1] === h[1]); }
   if (idx === 7 && (r.role === 'Tank' || !p)) return [SP];
   if (idx === 14 && isCaster(r) && !p) return [];
@@ -1545,22 +1569,22 @@ function enchStd(key, idx) {
   const r = specRow(key), b = stdEnch(key, idx), word = { 1: 'Necklace', 14: 'Cloak', 4: 'Chest', 8: 'Bracer', 9: 'Gloves', 7: 'Boots' }[idx], opts = new Set(enchOptions(key, idx)), out = new Set();
   const full = (n) => opts.has(n) ? n : word ? `Enchant ${word} - ${n}` : `Enchant ${{ W: 'Weapon', 2: '2H Weapon', S: 'Shield', O: 'Off-Hand' }[n[0]]} - ${n.slice(2)}`;
   if (idx === 0) for (const n of Object.values(ARCANA)) out.add(n);
-  else if (b.length) { for (const t of (r.role === 'Tank' && idx !== 15 ? [] : (ENCH_PREF[r.cls + ' ' + r.spec] || {})[idx]) || []) for (const n of t) out.add(n);
+  else if (b.length) { if (idx === 7) out.add('Enchant Boots - Minor Speed'); for (const t of (r.role === 'Tank' && idx !== 15 ? [] : (ENCH_PREF[r.cls + ' ' + r.spec] || {})[idx]) || []) for (const n of t) out.add(n);
     for (const n of [...(SUB_ENCH[subKind(r)][idx] || []), ...((SUB_MORE[key] || {})[idx] || [])]) out.add(full(n)); }
   const o = { b, s: [...out].filter(n => opts.has(n) && !b.includes(n) && !(r.cls === 'HUNTER' && / Strength$/.test(n))) };
   M.set(mk, o); return o;
 }
 // the lists that count with these settings; an enchant that left the best list is suboptimal unless the officer said otherwise
 function enchLists(key, idx, c) { const std = enchStd(key, idx), o = (c.ench[key] || {})[idx]; return o ? { b: [...o.b], s: o.s ? [...o.s] : [...std.b, ...std.s].filter(n => !o.b.includes(n)) } : { b: [...std.b], s: [...std.s] }; }
-// all names an enchant id goes by; any +8 % run speed counts as Minor Speed
-function enchNames(eid) { const { RN, byEnch } = enchDb(); return new Set([...(byEnch.get(eid) || []).map(x => RN[x]), KITS[eid], SPIKES[eid], ARCANA[eid], SPEED.has(eid) ? 'Enchant Boots - Minor Speed' : ''].filter(Boolean)); }
+// all names an enchant id goes by
+function enchNames(eid) { const { RN, byEnch } = enchDb(); return new Set([...(byEnch.get(eid) || []).map(x => RN[x]), KITS[eid], SPIKES[eid], ARCANA[eid]].filter(Boolean)); }
 // every enchant that can go on the slot, weapon kinds by what the spec wears
 function enchOptions(key, idx) {
   if (idx === 0) return Object.values(ARCANA);
   const { ENCH, RN, fits } = enchDb(), kinds = kindsFor(key, idx), W0 = SLOTWORD[idx]; if (!kinds.length) return []; const n = new Set();
   for (const [sid, e] of Object.entries(ENCH)) if (RN[sid] && (e.special === 'kit' || W0.some(w => RN[sid].startsWith('Enchant ' + w + ' -'))) && kinds.some(k => fits(e, k))) n.add(RN[sid]);
   if ([4, 9, 7].includes(idx)) for (const id of [8719, 8490, 8489, 8488, 8487, 2503]) n.add(KITS[id]);
-  if (idx === 9) n.add(KITS[865]); if (idx === 16 && kinds.some(k => k.inv === 14)) for (const x of Object.values(SPIKES)) n.add(x);
+  if (idx === 7) n.add(KITS[8737]); if (idx === 9) n.add(KITS[865]); if (idx === 16 && kinds.some(k => k.inv === 14)) for (const x of Object.values(SPIKES)) n.add(x);
   return [...n].sort((a, b) => a.localeCompare(b));
 }
 async function buildGear() {
@@ -1607,7 +1631,7 @@ async function buildGear() {
           let sid = sids[0], names = b.filter(n => sids.some(x => RN[x] === n) || !Object.values(RN).includes(n)), gold = 0; if (!names.length) { sid = bestEnch(r, idx, it, all).best; names = sid ? [RN[sid]] : b; } // nothing on the list fits this item
           row.best = names.join(' oder ');
           if (idx === 0) { const h = HEAD_ALL[names[0]]; if (h) { const [, lib, st, mats, fee] = h[1], c = headCost(h[1][0], lib, mats, fee); gold = c.tot; Object.assign(row, { beststats: st, bestgold: Math.round(gold * 10) / 10, extra: c.extra + '\nTurn-in: ' + (h[1] === TANK_HEAD ? 'Mathredis Firestar (Burning Steppes).' : 'Lorekeeper Lydros (Dire Maul).'), nobuy: c.nobuy }); } }
-          else if (sid) { const c = costOf(sid); gold = c / 10000; Object.assign(row, { beststats: ENCH[sid].enchant === 911 ? '+8% Laufgeschwindigkeit' : stext(ENCH[sid].stats || {}), bestgold: c ? Math.round(c / 1000) / 10 : null }); }
+          else if (sid) { const c = costOf(sid); gold = c / 10000; Object.assign(row, { beststats: stext(ENCH[sid].stats || {}), bestgold: c ? Math.round(c / 1000) / 10 : null }); }
           row.missing = !eid || !(inB || inS || unknown); row.troll = !!eid && row.missing;
           if (row.missing) { miss.push(slot); missGold += gold; if (idx === 0) { headTxt = row.beststats + ' (Head)'; extra = true; } else if (sid) for (const [k, v] of Object.entries(normStats(ENCH[sid].stats || {}))) missSt[k] = (missSt[k] || 0) + v;
             if (row.troll) troll[slot] = `${slot}: ${curtext} zählt als fehlend, besser ${row.best}`; }
@@ -1622,7 +1646,7 @@ async function buildGear() {
           slots.push(row); return;
         }
         if (idx === 7 && (r.role === 'Tank' || !(ENCH_PREF[r.cls + ' ' + r.spec] || {})[7])) { const c = costOf('13890');
-          Object.assign(row, { best: 'Enchant Boots - Minor Speed', beststats: '+8% Laufgeschwindigkeit', bestgold: c ? Math.round(c / 1000) / 10 : null });
+          Object.assign(row, { best: 'Enchant Boots - Minor Speed', beststats: '+4 % Laufgeschwindigkeit', bestgold: c ? Math.round(c / 1000) / 10 : null });
           if (!eid) { missGold += c / 10000; miss.push('Feet'); } slots.push(row); return; }
         if (idx === 14 && caster && !(ENCH_PREF[r.cls + ' ' + r.spec] || {})[14]) { Object.assign(row, { enchanter: false, missing: false, best: 'kein relevantes Enchant für Caster' }); slots.push(row); return; }
         const { best, bv, pref, forced, two } = bestEnch(r, idx, it, all), tierOf = (sids) => pref ? pref.findIndex(t => sids.some(x => t.includes(RN[x]))) : -1;
@@ -1696,7 +1720,7 @@ DRAW.gear = async () => {
   $('gear_title').textContent = S.gp ? 'Alle Slots: ' + S.gp : 'Klick oben auf einen Spieler, um sein ganzes Gear zu sehen';
   $('t_gearslots').innerHTML = S.gp ? '<thead><tr><th class="nosort">Slot</th><th class="nosort">Item</th><th class="n nosort">Getragen</th><th class="nosort">Enchant</th><th class="nosort">Bestes Enchant</th><th class="nosort">Stats</th><th class="n nosort">Kosten (Gold)</th><th class="nosort">Hinweis</th></tr></thead><tbody>' +
     slots.filter(x => x.player === S.gp).sort((a, b) => ORDER.indexOf(a.idx) - ORDER.indexOf(b.idx) || a.swap - b.swap).map(r => `<tr class="${r.swap ? 'swap' : ''}"><td>${r.swap ? '<span class="muted">↳ Wechsel</span>' : r.slot}</td><td><a href="https://www.wowhead.com/forever/item=${r.iid}" target="_blank" rel="noopener" style="color:${Q[r.q] || 'inherit'}">${esc(r.item)}</a></td><td class="n muted">${r.worn} Pulls</td>` +
-      `<td>${r.troll ? `<span class="bad">${esc(r.enchant)}</span>` : r.missing ? '<span class="bad">fehlt</span>' : r.enchant ? esc(r.enchant) : '<span class="muted">—</span>'}</td><td class="${r.missing ? '' : 'muted'}">${esc(r.best)}</td><td class="muted">${esc(r.beststats)}</td>` +
+      `<td>${r.troll ? `<span class="bad">${esc(r.enchant)}</span>` : r.missing ? '<span class="bad">fehlt</span>' : r.enchant ? enchHtml(r.enchant) : '<span class="muted">—</span>'}</td><td class="${r.missing ? '' : 'muted'}"${enchInfo(r.best)[1] ? ` data-tip="${esc(enchInfo(r.best)[1])}"` : ''}>${esc(r.best)}</td><td class="muted">${esc(ENCH_TXT[r.best] ? enchInfo(r.best)[0] : r.beststats || enchInfo(r.best)[0])}</td>` +
       `<td class="n" ${r.extra ? `title="${esc(r.extra)}"` : ''}>${(r.missing || r.note) && r.bestgold ? fmt(r.bestgold) + (r.nobuy ? ' +' : '') : ''}</td>` +
       `<td>${r.missing && r.enchanter ? ex('bad', r.troll ? 'Passt nicht zur Spec und zählt deshalb als fehlend' : 'Enchant fehlt') + (r.troll ? ' zählt als fehlend' : ' fehlt') + (r.nobuy ? ` <span class="muted" title="${esc(r.extra)}">· dazu selbst besorgen: ${esc(r.nobuy)}</span>` : '') : r.note ? ex('sub', r.note) + ' <span class="muted">suboptimal</span>' : ''}</td></tr>`).join('') + '</tbody>' : '';
 };
@@ -1738,8 +1762,8 @@ function setEnch() {
     `<button class="specb${here.has(x) ? '' : ' away'}" data-setspec="${esc(x)}" aria-pressed="${x === k}" title="${here.has(x) ? 'In diesem Raid dabei' : 'Nicht in diesem Raid'}${c.ench[x] ? ', Enchants geändert' : ''}">${roleIcon(specRow(x).role)}<span>${esc(x.slice(cl.length + 1))}</span>${c.ench[x] ? '<i class="specmod"></i>' : ''}</button>`).join('')}</div>`;
   return `<div class="specgrid" role="group" aria-label="Spec wählen">${[...new Set(SPECS.map(x => x.slice(0, x.indexOf(' '))))].map(col).join('')}</div><h3 style="color:${CLS[k.slice(0, k.indexOf(' '))]}">${esc(k.charAt(0) + k.slice(1, k.indexOf(' ')).toLowerCase() + k.slice(k.indexOf(' ')))}</h3><div class="setrows">` +
     `<div class="setrow ench hd"><b></b><span class="ok">BiS</span><span class="warn">Suboptimal</span><span></span></div>` + ENCH_SLOTS.map(i => { const opts = enchOptions(k, i); if (!opts.length) return ''; const L = enchLists(k, i, c), slot = i === 16 ? 'Off Hand' : SLOTNAME[i], away = opts.filter(n => !L.b.includes(n) && !L.s.includes(n));
-      const list = (w, name) => `<span class="setchips">${L[w].map(n => `<span class="setchip ${w}" title="${esc(n)}">${esc(enchShort(n))}${w === 's' || L.b.length > 1 ? `<button data-ex="${esc(n)}" data-ei="${i}" data-el="${w}" aria-label="${esc(n)} aus ${name} entfernen">×</button>` : ''}</span>`).join('') || `<span class="muted">${w === 'b' ? 'keins nötig' : '—'}</span>`}` +
-        `<select class="small" data-ea="${i}" data-el="${w}" aria-label="${slot}: zu ${name} hinzufügen"><option value="">+ Hinzufügen</option>${L[w === 'b' ? 's' : 'b'].length && (w === 'b' || L.b.length > 1) ? `<optgroup label="Von ${w === 'b' ? 'Suboptimal' : 'BiS'} verschieben">${L[w === 'b' ? 's' : 'b'].map(n => `<option value="${esc(n)}">${esc(enchShort(n))}</option>`).join('')}</optgroup>` : ''}<optgroup label="Zählt bisher als fehlend">${away.map(n => `<option value="${esc(n)}">${esc(enchShort(n))}</option>`).join('')}</optgroup></select></span>`;
+      const list = (w, name) => `<span class="setchips">${L[w].map(n => `<span class="setchip ${w}" data-tip="${esc(n + (enchInfo(n)[1] ? '\n' + enchInfo(n)[1] : ''))}">${esc(enchShort(n))}${enchInfo(n)[0] ? ` <small>${esc(enchInfo(n)[0])}</small>` : ''}${w === 's' || L.b.length > 1 ? `<button data-ex="${esc(n)}" data-ei="${i}" data-el="${w}" aria-label="${esc(n)} aus ${name} entfernen">×</button>` : ''}</span>`).join('') || `<span class="muted">${w === 'b' ? 'keins nötig' : '—'}</span>`}` +
+        `<select class="small" data-ea="${i}" data-el="${w}" aria-label="${slot}: zu ${name} hinzufügen"><option value="">+ Hinzufügen</option>${L[w === 'b' ? 's' : 'b'].length && (w === 'b' || L.b.length > 1) ? `<optgroup label="Von ${w === 'b' ? 'Suboptimal' : 'BiS'} verschieben">${L[w === 'b' ? 's' : 'b'].map(n => `<option value="${esc(n)}">${esc(enchShort(n) + (enchInfo(n)[0] ? ': ' + enchInfo(n)[0] : ''))}</option>`).join('')}</optgroup>` : ''}<optgroup label="Zählt bisher als fehlend">${away.map(n => `<option value="${esc(n)}">${esc(enchShort(n) + (enchInfo(n)[0] ? ': ' + enchInfo(n)[0] : ''))}</option>`).join('')}</optgroup></select></span>`;
       return `<div class="setrow ench"><b>${slot}</b>${list('b', 'BiS')}${list('s', 'Suboptimal')}<span class="setend">${own[i] ? `<button class="btn small" data-er="${i}">Standard</button>${setMark(true)}` : ''}</span></div>`; }).join('') + '</div>';
 }
 const deDay = (d) => d ? d.split('-').reverse().join('.') : '';
