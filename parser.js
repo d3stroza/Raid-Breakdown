@@ -675,6 +675,7 @@ function rowsOut(A, pulls) {
       // casts per ability on boss pulls (casts per minute vs. the best log of the spec, from Warcraft Logs)
       if (p.kind === 'boss' && A.pdbIv) { const u = []; for (const [k, iv] of A.pdbIv) { if (!k.startsWith(g + '|')) continue; let sum = 0; for (const [a, b] of iv) sum += Math.max(0, Math.min(b, p.endT) - Math.max(a, p.startT)); if (sum >= 1) u.push([k.slice(g.length + 1), Math.round(sum)]); }
         if (u.length) (out.up = out.up || []).push({ pull: pid, player: nm(g), u }); }
+      if (p.kind !== 'boss' && p.castsAll) { const n = (p.castsAll.get(g) || []).filter(x => x[1] === 'Sunder Armor').length; if (n) (out.sunderTrash = out.sunderTrash || []).push({ pull: pid, player: nm(g), n }); out.sunderTrash = out.sunderTrash || []; }
       if (p.kind === 'boss' && p.castsAll && p.castsAll.get(g)) { const cm = new Map(); for (const [, sp] of p.castsAll.get(g)) cm.set(sp, (cm.get(sp) || 0) + 1); out.casts.push({ pull: pid, player: nm(g), c: [...cm] }); }
       { const w = p.shield && p.shield.rows.get(g); if (w) (out.waste = out.waste || []).push({ pull: pid, player: nm(g), w: Math.round(w.w), s: Math.round(w.s), a: Math.round(w.a), ab: [...w.ab].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, v]) => [n, Math.round(v)]) }); }
       if (p.dd && p.dd.get(g)) { const tgm = p.ddT.get(g) || new Map(), tl = p.ddTl && p.ddTl.get(g);
