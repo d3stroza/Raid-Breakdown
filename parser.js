@@ -158,7 +158,7 @@ const NO_PULL = new Set(['Distract', "Hunter's Mark", 'Mind Soothe', 'Soothe Ani
 const ADD_TANK = { Onyxia: ['Onyxian Lair Guard'] };
 function analyse(text, progress, CONS) {
   CONS = CONS || { cons: {}, food: {}, temp: {} };
-  const fixated = new Map(), touch = []; // touch: who touched which enemy in the last seconds (the pulling hit is often logged just before the encounter starts)
+  const fixated = new Map(), opPre = [], touch = []; // touch: who touched which enemy in the last seconds (the pulling hit is often logged just before the encounter starts)
   const hpSamples = new Map(), meleeTarget = new Map(), carriers = new Map(), carryAt = new Map(), trapTrig = new Map(), lastPos = new Map();
   const talents = new Map(), talSeen = new Map(), uses = new Map(), blasted = new Map(), casted = new Map(), firstSeen = new Set(), foodPrev = new Map(), foodLast = new Map(), lastGear = new Map();
   const addUse = (g, t, name, price, spell) => listOf(uses, g).push([t, COST_POT.test(spell || '') || COST_POT.test(name) ? 'pot' : 'cons', name, price]);
@@ -239,7 +239,7 @@ function analyse(text, progress, CONS) {
       if (trash) { trash.end = trash.lastev; segs.push(trash); trash = null; }
       cur = newSeg('boss', p[2], t); cur.zone = zone;
       for (const [k, [st, who]] of dbState) { const i = k.lastIndexOf('|'); cur.debuffs.push([t, k.slice(0, i), k.slice(i + 1), 'SPELL_AURA_APPLIED', st, who]); }
-      cur.touch = touch.filter(x => t - x[0] <= 5);
+      cur.touch = touch.filter(x => t - x[0] <= 5); cur.op = opPre.filter(x => t - x[0] <= 2).map(([a, b, c]) => [a - t, b, c]); // Charge is logged just before the encounter starts
       cur.tracked = new Map([...buffs].map(([g, b]) => [g, new Set(b)]));
       cur.pre = precast.filter(x => t - x[0] <= PRE).map(x => [x[1], Math.round((x[0] - t) * 10) / 10, x[2]]);
       continue;
@@ -254,7 +254,7 @@ function analyse(text, progress, CONS) {
       if (who && dst && /^(Creature|Vehicle)/.test(dst) && !owner.has(dst) && (ev.endsWith('_DAMAGE') || ev.endsWith('_MISSED') || (ev === 'SPELL_AURA_APPLIED' && p[12] === 'DEBUFF'))) { const sp = ev.startsWith('SWING') ? 'Melee' : (p[10] || '').replace(/^(Charge|Intercept) Stun$/, '$1'); if (!NO_PULL.has(sp)) x = [t, who, sp, dst, dname, who === src ? 0 : 1]; }
       else if (isP(dst) && /^(Creature|Vehicle)/.test(src) && !who && (ev === 'SWING_DAMAGE' || ev === 'SWING_MISSED')) x = [t, dst, '', src, sname, 0];
       if (x) { if (cur) cur.touch.push(x); else { touch.push(x); while (touch.length && t - touch[0][0] > 5) touch.shift(); } } }
-    if (cur && t - cur.start <= OPENER_LOG && ((isP(src) && !isP(dst)) || (isP(dst) && !isP(src) && (ev === 'SWING_DAMAGE' || ev === 'SWING_MISSED')))) (cur.op || (cur.op = [])).push([t - cur.start, ev, p]);
+    if ((!cur || t - cur.start <= OPENER_LOG) && ((isP(src) && !isP(dst)) || (isP(dst) && !isP(src) && (ev === 'SWING_DAMAGE' || ev === 'SWING_MISSED')))) { if (cur) cur.op.push([t - cur.start, ev, p]); else { opPre.push([t, ev, p]); while (t - opPre[0][0] > 2) opPre.shift(); } }
     const dmgEv = ev === 'SPELL_DAMAGE' || ev === 'SWING_DAMAGE' || ev === 'RANGE_DAMAGE' || ev === 'SPELL_PERIODIC_DAMAGE' || ev === 'SWING_MISSED' || ev === 'SPELL_MISSED';
     const combat = dmgEv && (((isP(src) || owner.has(src)) && hostile(dflags)) || (isP(dst) && hostile(sflags)));
     if (!cur && combat) {
@@ -714,7 +714,7 @@ function openers(A, p, nm, tanks) {
     }
   }
   const out = [], enc = p.label.replace(/ #\d+.*$/, ''), names = BOSS_GROUP[enc] || COUNCIL[enc] || [enc];
-  const first = new Map(); for (const [mob, l] of thr) first.set(mob, Math.min(...l.map(x => x[0]), ...(sw.get(mob) || []).map(x => x[0])));
+  const first = new Map(); for (const [mob, l] of thr) first.set(mob, Math.min(...l.map(x => x[0]), ...(sw.get(mob) || []).map(x => x[0]), ...p.touch.filter(x => x[3] === mob).slice(0, 1).map(x => x[0] - p.startT)));
   const isBoss = (mob) => { const n = name.get(mob) || ''; return !!n && (names.includes(n) || n === p.boss || enc.includes(n)); };
   // the boss is not there from the start (Old Gloomlurker): the enemy the tank opens on instead is shown too
   let extra = null; if (![...first].some(([m, t]) => isBoss(m) && t < 3)) extra = ([...first].filter(([m, t]) => !isBoss(m) && t < 3 && (sw.get(m) || []).filter(x => tanks.has(nm(x[1]))).length >= 3).sort((a, b) => a[1] - b[1])[0] || [])[0];
@@ -733,7 +733,7 @@ function openers(A, p, nm, tanks) {
     }
     const al = (acts.get(T0) || []).sort((a, b) => a.t - b.t);
     out.push({ pull: String(p.id), tank: nm(T0), mob: n, t0: r1(t0), line,
-      acts: al.filter(a => !a.bg && a.t - t0 > -2 && a.t - t0 <= OPENER).map(a => [r1(a.t - t0), a.sp, a.res && a.rdst === mob ? a.res : '', Math.round(a.dmg), Math.round(a.thr), a.rage == null ? null : Math.round(a.rage), a.dst === mob || !a.dst || a.dst === '0000000000000000' ? '' : (nm(a.dst) || name.get(a.dst) || '')]),
+      acts: al.filter(a => !a.bg && (a.t >= 0 || a.dst === mob) && a.t - t0 > -2 && a.t - t0 <= OPENER).map(a => [r1(a.t - t0), a.sp, a.res && a.rdst === mob ? a.res : '', Math.round(a.dmg), Math.round(a.thr), a.rage == null ? null : Math.round(a.rage), a.dst === mob || !a.dst || a.dst === '0000000000000000' ? '' : (nm(a.dst) || name.get(a.dst) || '')]),
       sw: swings.filter(([t]) => t - t0 <= OPENER).map(([t, d]) => [r1(t - t0), nm(d) || '', tanks.has(nm(d)) ? 1 : 0]) });
   }
   return out;

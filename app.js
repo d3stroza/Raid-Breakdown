@@ -1287,7 +1287,7 @@ function drawTankSwaps() {
 const OP_SEC = 15, OP_HIDE = /^(Shield Block|Bloodrage|Berserker Rage|Shield Wall|Last Stand|Greater Stoneshield|Defensive Stance|Battle Stance|Berserker Stance|Emerald Weakness|Astral Weakness|Enrage|Barkskin|Holy Shield|Blood Fury|War Stomp|Will of the Forsaken|Cannibalize|Berserking)$|Potion|Weakness/;
 const OP_OFF = new Set(['Heroic Strike', 'Cleave', 'Maul', 'Taunt', 'Growl', 'Charge', 'Intercept']), OP_MISS = { PARRY: 'pariert', DODGE: 'ausgewichen', MISS: 'verfehlt', BLOCK: 'geblockt', IMMUNE: 'immun', RESIST: 'widerstanden', DEFLECT: 'abgewehrt', EVADE: 'Evade' };
 function openerOf(r) {
-  const seen = r.acts.filter(a => a[1] !== 'Melee' && !OP_HIDE.test(a[1]) && a[0] >= -0.5 && a[2] !== 'IMMUNE'), miss = seen.filter(a => a[2]), tauntMiss = miss.filter(a => a[1] === 'Taunt' || a[1] === 'Growl');
+  const seen = r.acts.filter(a => a[1] !== 'Melee' && !OP_HIDE.test(a[1]) && a[0] >= -0.5 && (a[2] !== 'IMMUNE' || a[1] === 'Charge' || a[1] === 'Intercept')).map(a => a[1] === 'Charge' || a[1] === 'Intercept' ? [a[0], a[1], '', ...a.slice(3)] : a), miss = seen.filter(a => a[2]), tauntMiss = miss.filter(a => a[1] === 'Taunt' || a[1] === 'Growl');
   const start = seen.length ? Math.max(0, seen[0][0]) : 0, away = r.sw.filter(x => !x[2] && x[1]), lost = away.filter(x => x[0] >= start);
   // closest player, from second 3 on (before that single hits decide)
   let near = null; r.line.forEach((x, i) => { if (i < 2 || !x[2] || x[0] < 300) return; const v = x[2] / x[3] / x[0]; if (!near || v > near.v) near = { v, who: x[1], t: i + 1 }; });
