@@ -1590,6 +1590,9 @@ function dualKeys(r) {
   const bp = new Set(S.D.pulls.filter(p => p.kind === 'boss' && !p.agg).map(p => p.pull)), roles = new Set(S.D.perf.filter(x => x.player === r.player && bp.has(x.pull)).map(x => x.role));
   return DUAL[r.cls] && roles.has('Tank') && roles.has('DPS') ? DUAL[r.cls][r.role === 'Tank' ? 1 : 0].filter(k => k !== specKey(r)) : [];
 }
+// on-use trinkets that help with damage, healing or mana and were worn but never used: the log has nothing about them, so this comes from the gear worn per pull.
+// Two of them share a lockout of 20 s (seen in the guild's logs), so the second one only counts on boss pulls of at least 30 s
+const TRINKET_DAY = '2026-12-28', TR_USE = /(critical strike|spell hit|hit) chance|spell (power|damage)|attack power|haste|increases (your )?(spirit|strength|agility|intellect)|suffer|dealing|mana/i, TR_NOT = /absorb|block chance|dodge|parry|removes? |negates|returns you|heal/i;
 async function buildGear() {
   const { ENCH, RN, PRICE, REAG, byEnch, fits, value } = enchDb();
   const night = new Map(S.D.perf.filter(r => r.pull === NIGHT).map(r => [r.player, r]));
@@ -1702,7 +1705,17 @@ async function buildGear() {
       if (u.type && pullTypes.get(tp.pull) && pullTypes.get(tp.pull).has(u.type)) continue;
       const k = plName + '|' + iid, o = bad.get(k) || { pl: plName, nm: it.nm || iid, n: 0, bosses: new Set(), why: u.mount ? 'erhöht nur die Mount-Geschwindigkeit' : `wirkt nur gegen ${u.type}` }; o.n++; o.bosses.add((bp.find(p => p.pull === tp.pull) || {}).boss || ''); bad.set(k, o); } }
   for (const o of bad.values()) gflags.push({ player: o.pl, area: 'gear', item: 'Trinket', text: `Trinket ohne Nutzen: ${o.nm} (${o.why}) auf ${o.n} Boss-Pull${o.n > 1 ? 's' : ''} ohne passenden Gegner: ${[...o.bosses].filter(Boolean).join(', ')}` });
-  S.D.flags = S.D.flags.filter(f => f.area !== 'gear').concat(gflags);
+  if (!raidDay() || raidDay() >= TRINKET_DAY) {
+    const of = new Map(); for (const [sp, id] of Object.entries(S.D.trinketItems || {})) of.set(String(id), [...(of.get(String(id)) || []), sp]);
+    const worn2 = new Map(); // player|item -> boss pulls he wore it on
+    for (const tp of S.D.trinketPulls || []) { const p = bp.find(x => x.pull === tp.pull); if (!p || p.dur < 30) continue; for (const [pl, ids] of Object.entries(tp.w)) if (night.has(pl)) for (const id of new Set(ids)) { const k = pl + '|' + id; worn2.set(k, [...(worn2.get(k) || []), p]); } }
+    const offensive = (id) => { const u = ((infos.get(String(id)) || {}).tt || '').split(/(?=Equip:|Use:|Chance on hit:|Sell Price)/).filter(x => x.startsWith('Use:')).join(' '); return TR_USE.test(u) && !TR_NOT.test(u); };
+    for (const [k, pulls] of worn2) { const [pl, id] = k.split('|'), sps = of.get(id) || []; if (pulls.length < 3 || !offensive(id)) continue;
+      if (S.D.events.some(e => e.player === pl && e.kind === 'Trinket' && sps.includes(e.spell) && bp.some(p => p.pull === e.pull))) continue;
+      const other = [...worn2].some(([k2, p2]) => { const [a, b] = k2.split('|'); return a === pl && b !== id && offensive(b) && p2.some(p => pulls.includes(p)); });
+      gflags.push({ player: pl, area: 'cd', src: 'trinket', item: sps[0] || infos.get(id).name, text: `${infos.get(id).name || infos.get(id).nm}: 0 von möglichen ${pulls.length} Nutzungen auf Boss-Pulls${other ? ' (nach dem anderen Trinket 20 s gesperrt, danach nutzbar)' : ''}`, list: pulls.map(p => p.label), listLabel: 'Getragen, aber nicht benutzt' }); }
+  }
+  S.D.flags = S.D.flags.filter(f => f.area !== 'gear' && f.src !== 'trinket').concat(gflags);
   S.gear = { slots, sum };
 }
 function capCell(v, gear, tal, talname, cap, consTxt = '') {
