@@ -980,7 +980,8 @@ function cleanCfg(o) {
   for (const [k, v] of obj(o.harm)) if (typeof v === 'boolean') out.harm[k] = v;
   for (const [k, v] of obj(o.swaps)) { if (!TS_DEFAULT.some(d => d.name === k) || !v) continue; const x = {}; if (Number.isFinite(+v.stacks) && +v.stacks >= 1) x.stacks = Math.min(20, Math.round(+v.stacks)); if (typeof v.on === 'boolean') x.on = v.on; if (Object.keys(x).length) out.swaps[k] = x; }
   for (const [k, v] of obj(o.lim)) if (LIM_DEF[k] && Array.isArray(v) && v.length === 2 && v.every(x => Number.isFinite(+x))) out.lim[k] = [pct(v[0]), Math.min(pct(v[0]), pct(v[1]))];
-  for (const [k, v] of obj(o.ench)) { if (!SPECS.includes(k)) continue; const x = {}; for (const [i, l] of obj(v)) if (ENCH_SLOTS.includes(+i) && Array.isArray(l)) { const n = l.filter(y => typeof y === 'string').slice(0, 20); if (n.length) x[i] = n; } if (Object.keys(x).length) out.ench[k] = x; }
+  for (const [k, v] of obj(o.ench)) { if (!SPECS.includes(k)) continue; const x = {}; for (const [i, l] of obj(v)) if (ENCH_SLOTS.includes(+i) && l && typeof l === 'object') { // first version: only the list of the best ones
+    const L = (a) => Array.isArray(a) ? [...new Set(a.filter(y => typeof y === 'string'))].slice(0, 60) : null, b = L(Array.isArray(l) ? l : l.b), sub = L(l.s); if (b && b.length) x[i] = sub ? { b, s: sub.filter(y => !b.includes(y)) } : { b }; } if (Object.keys(x).length) out.ench[k] = x; }
   return out;
 }
 let CFG = null;
@@ -994,14 +995,16 @@ function myCfg() {
 }
 const cfgFor = (file) => { const d = file === undefined ? raidDay() : dayOf(file), c = myCfg(); return isOffi() && c.from && (!d || d >= c.from) ? c : NOCFG; };
 const cfg = () => cfgFor(undefined);
+// two enchant lists (best, suboptimal, the rest counts as missing): for raids from this day on; older raids keep the old rules unless an officer applies his settings to them
+const ENCH_DAY = '2026-12-30', enchNew = () => { const d = raidDay(); return !d || d >= ENCH_DAY || cfg() !== NOCFG; }, gearKey = () => JSON.stringify([enchNew(), cfg().ench]);
 const lim = (k, file) => cfgFor(file).lim[k] || LIM_DEF[k];
 const limCls = (k, v, good = 'ok', file) => { const [g, y] = lim(k, file); return v < y ? 'bad' : v < g ? 'warn' : good; };
 // everything that was worked out with other settings has to go
 function cfgChanged() {
   S.elixFl = null; S.playFl = null; if (O.extra) { O.extra = null; if (!$('offi').hidden && O.data) offiDraw(); }
   if (!S.D || O.busy) return;
-  const e = JSON.stringify(cfg().ench);
-  if ((S.gearCfg || '{}') !== e) { S.gearCfg = e; const D = S.D; S.gearP = Promise.resolve(S.gearP).catch(() => {}).then(() => S.D === D ? buildGear() : null); S.gearP.then(() => { if (S.D === D && !$('app').hidden && ['overview', 'gear'].includes(tab)) draw(); }).catch(() => {}); }
+  const e = gearKey();
+  if (S.gearCfg !== e) { S.gearCfg = e; const D = S.D; S.gearP = Promise.resolve(S.gearP).catch(() => {}).then(() => S.D === D ? buildGear() : null); S.gearP.then(() => { if (S.D === D && !$('app').hidden && ['overview', 'gear'].includes(tab)) draw(); }).catch(() => {}); }
   if (!$('app').hidden) draw();
 }
 function saveCfg(c) { c.from = c.from || today(); CFG = cleanCfg(c); try { localStorage.setItem(SET_KEY, JSON.stringify(CFG)); S.setErr = ''; } catch (e) { S.setErr = 'Dein Browser speichert nichts (privates Fenster?). Die Einstellungen gelten nur, bis du die Seite schließt.'; } cfgChanged(); }
@@ -1478,12 +1481,12 @@ function enchDb() {
 const specKey = (r) => r.cls === 'DRUID' && r.role === 'Tank' ? 'DRUID Bear' : r.cls + ' ' + r.spec;
 const isCaster = (r) => ['MAGE', 'WARLOCK', 'PRIEST'].includes(r.cls) || CASTER_SPECS.has(r.cls + ' ' + r.spec);
 function profOf(r) { const pawn = S.data.pawn, c = r.cls.charAt(0) + r.cls.slice(1).toLowerCase() + ' '; return pawn[c + (r.cls === 'DRUID' && r.role === 'Tank' ? 'Bear' : r.spec === 'Holy Shock' ? 'Retribution' : r.spec)] || pawn[c + r.spec] || null; }
-// best enchant for one item: the officer's choice, fixed picks, the list of the spec, then the stat weights
-function bestEnch(r, idx, it, all, mine) {
+// best enchant for one item: fixed picks, the list of the spec, then the stat weights
+function bestEnch(r, idx, it, all) {
   const { ENCH, RN, fits, value } = enchDb(), two = it.inv === 17, prof = profOf(r); let best = null, bv = 0;
-  const forced = mine ? null : FORCE[`${idx} ${r.cls} ${r.spec}`] || FORCE[String(idx)];
+  const forced = FORCE[`${idx} ${r.cls} ${r.spec}`] || FORCE[String(idx)];
   if (forced && ENCH[forced] && fits(ENCH[forced], it)) { best = String(forced); bv = 1e9; }
-  const pref = mine ? [mine] : r.role === 'Tank' && idx !== 15 ? null : (ENCH_PREF[r.cls + ' ' + r.spec] || {})[idx];
+  const pref = r.role === 'Tank' && idx !== 15 ? null : (ENCH_PREF[r.cls + ' ' + r.spec] || {})[idx];
   if (pref && !bv) for (const t of pref) { const c = Object.keys(ENCH).filter(x => t.includes(RN[x]) && fits(ENCH[x], it)).sort((a, b) => t.indexOf(RN[a]) - t.indexOf(RN[b])); if (c.length) { best = c.find(x => all.includes(x)) || c[0]; bv = 1e9; break; } }
   if (!bv && prof) for (const [sid, e] of Object.entries(ENCH)) { if (e.special || !Object.keys(e.stats || {}).length || !fits(e, it)) continue; const v = value(prof, e.stats, two); if (v > bv) { best = sid; bv = v; } }
   return { best, bv, pref, forced, two };
@@ -1511,15 +1514,53 @@ function stdEnch(key, idx) {
   if (idx === 0) { const h = r.role === 'Tank' ? TANK_HEAD : HEAD_PREF[r.cls + ' ' + r.spec] || HEAD[isCaster(r) || r.role === 'Healer' ? 'Caster' : 'Melee']; return Object.keys(HEAD_ALL).filter(n => HEAD_ALL[n][1][1] === h[1]); }
   if (idx === 7 && (r.role === 'Tank' || !p)) return [SP];
   if (idx === 14 && isCaster(r) && !p) return [];
-  const out = new Set(); for (const it of kindsFor(key, idx)) { const { best, pref, forced } = bestEnch(r, idx, it, [], null); if (!best) continue;
+  const out = new Set(); for (const it of kindsFor(key, idx)) { const { best, pref, forced } = bestEnch(r, idx, it, []); if (!best) continue;
     const t = pref && String(forced) !== best && pref.find(x => x.includes(RN[best])); for (const n of t || [RN[best]]) out.add(n); }
-  if (idx === 7) out.add(SP); return [...out];
+  if (idx === 7) out.add(SP); if (idx === 16 && r.role === 'Tank') out.add(SPIKES[1704]); return [...out];
 }
+// suboptimal without own settings: weaker or situational, but still useful for the spec. Per kind of spec, short names as in the recipe; W = one-hand, 2 = two-hand, S = shield, O = off-hand
+const KIT_AP = ['Forceful Rugged Armor Kit', KITS[8488]], KIT_SP = ['Mystic Rugged Armor Kit', KITS[8489]], KIT_TANK = [KITS[8719], KITS[8490], KITS[2503]];
+const SUB_ENCH = {
+  agi: { 15: ['W Crusader', 'W Agility', 'W Fiery Weapon', 'W Superior Striking', 'W Strength', '2 Agility', '2 Lesser Agility', '2 Strength', '2 Superior Impact'], 16: ['W Crusader', 'W Agility', 'W Fiery Weapon', 'W Superior Striking', 'W Strength'], 1: ['Agility', 'Strength'], 14: ['Agility', 'Lesser Agility'],
+    4: ['Greater Stats', 'Stats', ...KIT_AP], 8: ['Superior Agility', 'Agility', 'Greater Agility', 'Superior Strength', 'Greater Strength'], 9: ['Greater Agility', 'Agility', 'Minor Haste', 'Superior Strength', 'Greater Strength', ...KIT_AP], 7: ['Greater Agility', 'Agility', ...KIT_AP] },
+  str: { 15: ['W Crusader', 'W Fiery Weapon', 'W Strength', 'W Agility', 'W Superior Striking', '2 Strength', '2 Lesser Strength', '2 Agility', '2 Superior Impact', '2 Greater Impact'], 16: ['W Crusader', 'W Fiery Weapon', 'W Strength', 'W Agility', 'W Superior Striking'], 1: ['Strength', 'Agility'], 14: ['Agility', 'Lesser Agility'],
+    4: ['Greater Stats', 'Stats', ...KIT_AP], 8: ['Superior Strength', 'Greater Strength', 'Superior Agility', 'Agility', 'Greater Agility'], 9: ['Superior Strength', 'Greater Strength', 'Greater Agility', 'Minor Haste', ...KIT_AP], 7: ['Greater Agility', 'Agility', ...KIT_AP] },
+  caster: { 15: ['W Spell Power', 'W Revelation', 'W Insight', 'W Grand Sorcerer', 'W Mighty Intellect', '2 Spellblasting', '2 Mighty Spell Power'], 16: ['O Superior Intellect', 'O Wisdom', 'O Excellent Spirit', 'S Critical Strike', 'S Superior Spirit', 'S Greater Spirit'], 1: ['Spell Power'],
+    4: [...KIT_SP, 'Greater Stats', 'Stats', 'Major Intellect', 'Superior Intellect'], 8: ['Greater Spellpower', 'Superior Intellect', 'Greater Intellect', 'Mana Regeneration'], 9: ['Minor Haste', ...KIT_SP], 7: KIT_SP },
+  heal: { 15: ['W Healing Power', 'W Insight', 'W Revelation', 'W Spell Power', 'W Grand Sorcerer', 'W Mighty Intellect', 'W Mighty Spirit', '2 Mighty Healing Power', '2 Spellblasting', '2 Mighty Spell Power'], 16: ['O Superior Intellect', 'O Wisdom', 'O Excellent Spirit', 'S Critical Strike', 'S Superior Spirit', 'S Greater Spirit'], 1: ['Healing Power', 'Spell Power'],
+    4: ['Greater Stats', 'Stats', 'Major Intellect', 'Superior Intellect', ...KIT_SP], 8: ['Healing Power', 'Lesser Healing Power', 'Greater Spellpower', 'Mana Regeneration', 'Superior Intellect', 'Greater Intellect', 'Superior Spirit', 'Greater Spirit'], 9: ['Healing Power', 'Minor Haste', ...KIT_SP], 7: KIT_SP },
+  tank: { 15: ['W Crusader', 'W Fiery Weapon', 'W Strength', 'W Agility', 'W Superior Striking', 'W Recovery', '2 Strength', '2 Agility', '2 Lesser Agility', '2 Superior Impact'], 16: ['S Excellent Stamina', 'S Greater Stamina', 'S Critical Strike', 'S Lesser Block', SPIKES[463]], 1: ['Strength', 'Agility', 'Deflection'],
+    14: ['Agility', 'Dodge', 'Superior Defense', 'Greater Defense', 'Lesser Agility'], 4: ['Major Stamina', 'Superior Stamina', 'Greater Stats', 'Stats', 'Absorption', ...KIT_TANK], 8: ['Superior Stamina', 'Greater Stamina', 'Superior Deflection', 'Deflection', 'Superior Strength', 'Greater Strength', 'Superior Agility', 'Greater Agility'],
+    9: ['Superior Strength', 'Greater Strength', 'Greater Agility', 'Agility', 'Threat', 'Minor Haste', ...KIT_TANK], 7: ['Greater Stamina', 'Greater Agility', 'Agility', ...KIT_TANK] } };
+// what single specs can use on top
+const SUB_MORE = { 'MAGE Arcane': { 9: ['Arcane Power', 'Fire Power', 'Frost Power'] }, 'MAGE Fire': { 9: ['Fire Power'] }, 'MAGE Frost': { 9: ['Frost Power'], 15: ["W Winter's Might"] }, 'WARLOCK Affliction': { 9: ['Shadow Power'] }, 'WARLOCK Demonology': { 9: ['Shadow Power', 'Fire Power'] }, 'WARLOCK Destruction': { 9: ['Shadow Power', 'Fire Power'] },
+  'PRIEST Shadow': { 9: ['Shadow Power'] }, 'SHAMAN Elemental': { 9: ['Natural Power', 'Fire Power'] }, 'DRUID Balance': { 9: ['Arcane Power', 'Natural Power'] }, 'PALADIN Holy Shock': { 15: ['W Crusader'], 9: ['Holy Power'], 14: ['Lesser Agility'] },
+  'PALADIN Retribution': { 15: ['2 Spellblasting', '2 Mighty Spell Power', 'W Spell Power'], 1: ['Spell Power'], 4: ['Major Intellect', ...KIT_SP], 8: ['Greater Spellpower'], 9: ['Holy Power', ...KIT_SP], 7: KIT_SP },
+  'SHAMAN Enhancement': { 15: ['2 Spellblasting', '2 Mighty Spell Power', 'W Spell Power'], 1: ['Spell Power'], 4: ['Major Intellect', ...KIT_SP], 8: ['Greater Spellpower'], 9: ['Natural Power', ...KIT_SP], 7: KIT_SP },
+  'PALADIN Protection': { 15: ['W Spell Power', 'W Grand Sorcerer', 'W Revelation'], 1: ['Spell Power'], 8: ['Greater Spellpower'], 9: ['Holy Power', ...KIT_SP] } };
+const subKind = (r) => r.role === 'Tank' ? 'tank' : r.role === 'Healer' ? 'heal' : isCaster(r) ? 'caster' : ['HUNTER', 'ROGUE', 'DRUID'].includes(r.cls) ? 'agi' : 'str';
+// standard lists for a spec and slot: { b: best, s: suboptimal }
+function enchStd(key, idx) {
+  const M = S.enchStd = S.enchStd || new Map(), mk = key + '|' + idx; if (M.has(mk)) return M.get(mk);
+  const r = specRow(key), b = stdEnch(key, idx), word = { 1: 'Necklace', 14: 'Cloak', 4: 'Chest', 8: 'Bracer', 9: 'Gloves', 7: 'Boots' }[idx], opts = new Set(enchOptions(key, idx)), out = new Set();
+  const full = (n) => opts.has(n) ? n : word ? `Enchant ${word} - ${n}` : `Enchant ${{ W: 'Weapon', 2: '2H Weapon', S: 'Shield', O: 'Off-Hand' }[n[0]]} - ${n.slice(2)}`;
+  if (idx === 0) for (const n of Object.values(ARCANA)) out.add(n);
+  else if (b.length) { for (const t of (r.role === 'Tank' && idx !== 15 ? [] : (ENCH_PREF[r.cls + ' ' + r.spec] || {})[idx]) || []) for (const n of t) out.add(n);
+    for (const n of [...(SUB_ENCH[subKind(r)][idx] || []), ...((SUB_MORE[key] || {})[idx] || [])]) out.add(full(n)); }
+  const o = { b, s: [...out].filter(n => opts.has(n) && !b.includes(n) && !(r.cls === 'HUNTER' && / Strength$/.test(n))) };
+  M.set(mk, o); return o;
+}
+// the lists that count with these settings; an enchant that left the best list is suboptimal unless the officer said otherwise
+function enchLists(key, idx, c) { const std = enchStd(key, idx), o = (c.ench[key] || {})[idx]; return o ? { b: [...o.b], s: o.s ? [...o.s] : [...std.b, ...std.s].filter(n => !o.b.includes(n)) } : { b: [...std.b], s: [...std.s] }; }
+// all names an enchant id goes by; any +8 % run speed counts as Minor Speed
+function enchNames(eid) { const { RN, byEnch } = enchDb(); return new Set([...(byEnch.get(eid) || []).map(x => RN[x]), KITS[eid], SPIKES[eid], ARCANA[eid], SPEED.has(eid) ? 'Enchant Boots - Minor Speed' : ''].filter(Boolean)); }
 // every enchant that can go on the slot, weapon kinds by what the spec wears
 function enchOptions(key, idx) {
-  if (idx === 0) return Object.keys(HEAD_ALL);
-  const { ENCH, RN, fits } = enchDb(), kinds = kindsFor(key, idx), W0 = SLOTWORD[idx]; const n = new Set();
+  if (idx === 0) return Object.values(ARCANA);
+  const { ENCH, RN, fits } = enchDb(), kinds = kindsFor(key, idx), W0 = SLOTWORD[idx]; if (!kinds.length) return []; const n = new Set();
   for (const [sid, e] of Object.entries(ENCH)) if (RN[sid] && (e.special === 'kit' || W0.some(w => RN[sid].startsWith('Enchant ' + w + ' -'))) && kinds.some(k => fits(e, k))) n.add(RN[sid]);
+  if ([4, 9, 7].includes(idx)) for (const id of [8719, 8490, 8489, 8488, 8487, 2503]) n.add(KITS[id]);
+  if (idx === 9) n.add(KITS[865]); if (idx === 16 && kinds.some(k => k.inv === 14)) for (const x of Object.values(SPIKES)) n.add(x);
   return [...n].sort((a, b) => a.localeCompare(b));
 }
 async function buildGear() {
@@ -1544,7 +1585,7 @@ async function buildGear() {
   const slots = [], sum = [], gflags = [];
   for (const [g, wl] of Object.entries(worn)) {
     const pl = players[g]; if (!pl) continue; const r = night.get(pl.name); if (!r) continue;
-    const prof = profOf(r), caster = isCaster(r), own = cfg().ench[specKey(r)] || {};
+    const prof = profOf(r), caster = isCaster(r), two2 = enchNew(), key2 = specKey(r), troll = {};
     const miss = [], missSt = {}; let missGold = 0, headTxt = '', extra = false; const tot = { sp: 0, heal: 0, ap: 0, crit: 0, scrit: 0, hit: 0, shit: 0, exp: 0 };
     for (const idx of ORDER) {
       const list = (wl[idx] || []).slice().sort((a, b) => b[2] - a[2]); if (!list.length) continue;
@@ -1559,26 +1600,37 @@ async function buildGear() {
           if (cur && cur.stats) { const es = cur.stats; tot.sp += es.spell || 0; tot.heal += es.heal || es.spell || 0; /* healing enchants state the full amount, spell damage is not on top */ tot.crit += es.crit || 0; tot.scrit += es.scrit || 0; } if (eid === 2544) { tot.sp += 8; tot.heal += 8; } }
         if (!main || [10, 11, 12, 13, 17, 5, 6, 2].includes(idx) || (idx === 16 && ![13, 14, 22, 23].includes(it.inv))) { slots.push(row); return; }
         row.enchanter = true; row.missing = !eid;
-        if (idx === 0) {
-          const kind = r.role === 'Tank' ? 'Tank' : (caster || r.role === 'Healer' ? 'Caster' : 'Melee');
-          const wish = (own[0] || []).filter(n => HEAD_ALL[n]);
-          const [arc, lib, st, mats, fee] = wish.length ? HEAD_ALL[wish[0]][1] : kind === 'Tank' ? TANK_HEAD : HEAD_PREF[r.cls + ' ' + r.spec] || [...HEAD[kind], 0]; const c = headCost(arc, lib, mats, fee);
-          Object.assign(row, { best: arc, beststats: st, bestgold: Math.round(c.tot * 10) / 10, extra: c.extra + '\nTurn-in: ' + (kind === 'Tank' ? 'Mathredis Firestar (Burning Steppes).' : 'Lorekeeper Lydros (Dire Maul).'), nobuy: c.nobuy });
-          if (!eid) { headTxt = st + ' (Head)'; missGold += c.tot; miss.push('Head'); extra = true; }
-          else if (wish.length && !wish.some(n => HEAD_ALL[n][0] === eid)) { row.note = `Head: ${curtext} statt ${wish.join(' oder ')}`; gflags.push({ player: pl.name, area: 'gear', item: 'Head', sub: true, text: row.note }); }
+        if (two2) { // two lists per spec and slot: best, suboptimal; everything else counts as missing
+          const { b, s } = enchLists(key2, idx, cfg()), nm = enchNames(eid), slot = SLOTNAME[idx], unknown = eid && !cur && !KITS[eid] && !SPIKES[eid] && !ARCANA[eid];
+          if (!b.length && !s.length) { Object.assign(row, { enchanter: false, missing: false, best: 'keins nötig' }); slots.push(row); return; }
+          const inB = b.some(n => nm.has(n)), inS = s.some(n => nm.has(n)), sids = Object.keys(ENCH).filter(x => b.includes(RN[x]) && fits(ENCH[x], it)).sort((x, y) => b.indexOf(RN[x]) - b.indexOf(RN[y]));
+          let sid = sids[0], names = b.filter(n => sids.some(x => RN[x] === n) || !Object.values(RN).includes(n)), gold = 0; if (!names.length) { sid = bestEnch(r, idx, it, all).best; names = sid ? [RN[sid]] : b; } // nothing on the list fits this item
+          row.best = names.join(' oder ');
+          if (idx === 0) { const h = HEAD_ALL[names[0]]; if (h) { const [, lib, st, mats, fee] = h[1], c = headCost(h[1][0], lib, mats, fee); gold = c.tot; Object.assign(row, { beststats: st, bestgold: Math.round(gold * 10) / 10, extra: c.extra + '\nTurn-in: ' + (h[1] === TANK_HEAD ? 'Mathredis Firestar (Burning Steppes).' : 'Lorekeeper Lydros (Dire Maul).'), nobuy: c.nobuy }); } }
+          else if (sid) { const c = costOf(sid); gold = c / 10000; Object.assign(row, { beststats: ENCH[sid].enchant === 911 ? '+8% Laufgeschwindigkeit' : stext(ENCH[sid].stats || {}), bestgold: c ? Math.round(c / 1000) / 10 : null }); }
+          row.missing = !eid || !(inB || inS || unknown); row.troll = !!eid && row.missing;
+          if (row.missing) { miss.push(slot); missGold += gold; if (idx === 0) { headTxt = row.beststats + ' (Head)'; extra = true; } else if (sid) for (const [k, v] of Object.entries(normStats(ENCH[sid].stats || {}))) missSt[k] = (missSt[k] || 0) + v;
+            if (row.troll) troll[slot] = `${slot}: ${curtext} zählt als fehlend, besser ${row.best}`; }
+          else if (!inB) { row.note = unknown ? `${slot}: ${curtext}, bitte prüfen` : `${slot}: ${curtext} statt ${row.best}`; gflags.push({ player: pl.name, area: 'gear', item: slot, sub: true, text: row.note }); }
           slots.push(row); return;
         }
-        const mine = own[idx] && Object.keys(ENCH).some(x => own[idx].includes(RN[x]) && fits(ENCH[x], it)) ? own[idx] : null; // set by an officer and possible on this item
-        if (!mine && idx === 7 && (r.role === 'Tank' || !(ENCH_PREF[r.cls + ' ' + r.spec] || {})[7])) { const c = costOf('13890');
+        if (idx === 0) {
+          const kind = r.role === 'Tank' ? 'Tank' : (caster || r.role === 'Healer' ? 'Caster' : 'Melee');
+          const [arc, lib, st, mats, fee] = kind === 'Tank' ? TANK_HEAD : HEAD_PREF[r.cls + ' ' + r.spec] || [...HEAD[kind], 0]; const c = headCost(arc, lib, mats, fee);
+          Object.assign(row, { best: arc, beststats: st, bestgold: Math.round(c.tot * 10) / 10, extra: c.extra + '\nTurn-in: ' + (kind === 'Tank' ? 'Mathredis Firestar (Burning Steppes).' : 'Lorekeeper Lydros (Dire Maul).'), nobuy: c.nobuy });
+          if (!eid) { headTxt = st + ' (Head)'; missGold += c.tot; miss.push('Head'); extra = true; }
+          slots.push(row); return;
+        }
+        if (idx === 7 && (r.role === 'Tank' || !(ENCH_PREF[r.cls + ' ' + r.spec] || {})[7])) { const c = costOf('13890');
           Object.assign(row, { best: 'Enchant Boots - Minor Speed', beststats: '+8% Laufgeschwindigkeit', bestgold: c ? Math.round(c / 1000) / 10 : null });
           if (!eid) { missGold += c / 10000; miss.push('Feet'); } slots.push(row); return; }
-        if (!mine && idx === 14 && caster && !(ENCH_PREF[r.cls + ' ' + r.spec] || {})[14]) { Object.assign(row, { enchanter: false, missing: false, best: 'kein relevantes Enchant für Caster' }); slots.push(row); return; }
-        const { best, bv, pref, forced, two } = bestEnch(r, idx, it, all, mine), tierOf = (sids) => pref ? pref.findIndex(t => sids.some(x => t.includes(RN[x]))) : -1;
+        if (idx === 14 && caster && !(ENCH_PREF[r.cls + ' ' + r.spec] || {})[14]) { Object.assign(row, { enchanter: false, missing: false, best: 'kein relevantes Enchant für Caster' }); slots.push(row); return; }
+        const { best, bv, pref, forced, two } = bestEnch(r, idx, it, all), tierOf = (sids) => pref ? pref.findIndex(t => sids.some(x => t.includes(RN[x]))) : -1;
         if (best) { const e = ENCH[best], c = costOf(best);
-          Object.assign(row, { best: rname(e.enchant, idx, best) + (idx === 7 && !mine ? ' oder +8 % Laufgeschwindigkeit' : ''), beststats: stext(e.stats), bestgold: c ? Math.round(c / 1000) / 10 : null });
+          Object.assign(row, { best: rname(e.enchant, idx, best) + (idx === 7 ? ' oder +8 % Laufgeschwindigkeit' : ''), beststats: stext(e.stats), bestgold: c ? Math.round(c / 1000) / 10 : null });
           if (!eid) { for (const [k, v] of Object.entries(normStats(e.stats))) missSt[k] = (missSt[k] || 0) + v; missGold += c / 10000; miss.push(SLOTNAME[idx]); }
           else if (pref && bv === 1e9 && !forced) { const ct = tierOf(all), bt = tierOf([best]);
-            if (ct !== bt && (mine ? !(SPEED.has(eid) && mine.includes('Enchant Boots - Minor Speed')) : !UTIL.test(curtext) && !(idx === 7 && SPEED.has(eid)))) { row.note = `${SLOTNAME[idx]}: ${curtext} statt ${mine ? mine.join(' oder ') : row.best}` + (ct > bt ? ' (schwächere Alternative)' : ''); gflags.push({ player: pl.name, area: 'gear', item: SLOTNAME[idx], sub: true, text: row.note }); } }
+            if (ct !== bt && !UTIL.test(curtext) && !(idx === 7 && SPEED.has(eid))) { row.note = `${SLOTNAME[idx]}: ${curtext} statt ${row.best}` + (ct > bt ? ' (schwächere Alternative)' : ''); gflags.push({ player: pl.name, area: 'gear', item: SLOTNAME[idx], sub: true, text: row.note }); } }
           else if (cur && Object.keys(cur.stats || {}).length && prof) {
             const gain = value(prof, e.stats, two) - value(prof, cur.stats, two);
             const ok = cur.enchant === e.enchant || cur.special === 'kit' || PROC.test(curtext) || UTIL.test(curtext) || (idx === 16 && r.spec === 'Protection' && (SPIKES[eid] || 'sta' in cur.stats)) || (r.role === 'Tank' && Object.keys(cur.stats).every(k => TANKSTAT.has(k)));
@@ -1587,7 +1639,7 @@ async function buildGear() {
         slots.push(row);
       });
     }
-    for (const m of miss) gflags.push({ player: pl.name, area: 'gear', item: m, text: `${m}: Enchant fehlt` });
+    for (const m of miss) gflags.push({ player: pl.name, area: 'gear', item: m, text: troll[m] || `${m}: Enchant fehlt` });
     const g2 = roleGroup(r), warn = [];
     tot.hit += tot.shit; tot.crit += tot.scrit;
     const th = TALENT_HIT[r.cls + ' ' + r.spec] || TALENT_HIT[r.cls]; tot.talhit = th ? th[0] : 0; tot.talname = th ? th[1] : ''; tot.gearhit = tot.hit; tot.hit += tot.talhit;
@@ -1644,9 +1696,9 @@ DRAW.gear = async () => {
   $('gear_title').textContent = S.gp ? 'Alle Slots: ' + S.gp : 'Klick oben auf einen Spieler, um sein ganzes Gear zu sehen';
   $('t_gearslots').innerHTML = S.gp ? '<thead><tr><th class="nosort">Slot</th><th class="nosort">Item</th><th class="n nosort">Getragen</th><th class="nosort">Enchant</th><th class="nosort">Bestes Enchant</th><th class="nosort">Stats</th><th class="n nosort">Kosten (Gold)</th><th class="nosort">Hinweis</th></tr></thead><tbody>' +
     slots.filter(x => x.player === S.gp).sort((a, b) => ORDER.indexOf(a.idx) - ORDER.indexOf(b.idx) || a.swap - b.swap).map(r => `<tr class="${r.swap ? 'swap' : ''}"><td>${r.swap ? '<span class="muted">↳ Wechsel</span>' : r.slot}</td><td><a href="https://www.wowhead.com/forever/item=${r.iid}" target="_blank" rel="noopener" style="color:${Q[r.q] || 'inherit'}">${esc(r.item)}</a></td><td class="n muted">${r.worn} Pulls</td>` +
-      `<td>${r.missing ? '<span class="bad">fehlt</span>' : r.enchant ? esc(r.enchant) : '<span class="muted">—</span>'}</td><td class="${r.missing ? '' : 'muted'}">${esc(r.best)}</td><td class="muted">${esc(r.beststats)}</td>` +
+      `<td>${r.troll ? `<span class="bad">${esc(r.enchant)}</span>` : r.missing ? '<span class="bad">fehlt</span>' : r.enchant ? esc(r.enchant) : '<span class="muted">—</span>'}</td><td class="${r.missing ? '' : 'muted'}">${esc(r.best)}</td><td class="muted">${esc(r.beststats)}</td>` +
       `<td class="n" ${r.extra ? `title="${esc(r.extra)}"` : ''}>${(r.missing || r.note) && r.bestgold ? fmt(r.bestgold) + (r.nobuy ? ' +' : '') : ''}</td>` +
-      `<td>${r.missing && r.enchanter ? ex('bad', 'Enchant fehlt') + ' fehlt' + (r.nobuy ? ` <span class="muted" title="${esc(r.extra)}">· dazu selbst besorgen: ${esc(r.nobuy)}</span>` : '') : r.note ? ex('sub', r.note) + ' <span class="muted">suboptimal</span>' : ''}</td></tr>`).join('') + '</tbody>' : '';
+      `<td>${r.missing && r.enchanter ? ex('bad', r.troll ? 'Passt nicht zur Spec und zählt deshalb als fehlend' : 'Enchant fehlt') + (r.troll ? ' zählt als fehlend' : ' fehlt') + (r.nobuy ? ` <span class="muted" title="${esc(r.extra)}">· dazu selbst besorgen: ${esc(r.nobuy)}</span>` : '') : r.note ? ex('sub', r.note) + ' <span class="muted">suboptimal</span>' : ''}</td></tr>`).join('') + '</tbody>' : '';
 };
 
 // ---------- settings page ----------
@@ -1685,21 +1737,22 @@ function setEnch() {
   const col = (cl) => `<div class="speccol" style="--cls:${CLS[cl]}"><b><img src="https://wow.zamimg.com/images/wow/icons/small/classicon_${cl.toLowerCase()}.jpg" alt="">${cl.charAt(0) + cl.slice(1).toLowerCase()}</b>${SPECS.filter(x => x.startsWith(cl + ' ')).map(x =>
     `<button class="specb${here.has(x) ? '' : ' away'}" data-setspec="${esc(x)}" aria-pressed="${x === k}" title="${here.has(x) ? 'In diesem Raid dabei' : 'Nicht in diesem Raid'}${c.ench[x] ? ', Enchants geändert' : ''}">${roleIcon(specRow(x).role)}<span>${esc(x.slice(cl.length + 1))}</span>${c.ench[x] ? '<i class="specmod"></i>' : ''}</button>`).join('')}</div>`;
   return `<div class="specgrid" role="group" aria-label="Spec wählen">${[...new Set(SPECS.map(x => x.slice(0, x.indexOf(' '))))].map(col).join('')}</div><h3 style="color:${CLS[k.slice(0, k.indexOf(' '))]}">${esc(k.charAt(0) + k.slice(1, k.indexOf(' ')).toLowerCase() + k.slice(k.indexOf(' ')))}</h3><div class="setrows">` +
-    ENCH_SLOTS.map(i => { const opts = enchOptions(k, i); if (!opts.length) return ''; const l = own[i] || stdEnch(k, i), slot = i === 16 ? 'Off Hand' : SLOTNAME[i];
-      return `<div class="setrow ench"><b>${slot}</b><span class="setchips">${l.map(n => `<span class="setchip" title="${esc(n)}">${esc(enchShort(n))}${l.length > 1 ? `<button data-ex="${esc(n)}" data-ei="${i}" aria-label="${esc(n)} entfernen">×</button>` : ''}</span>`).join('') || '<span class="muted">keins nötig</span>'}` +
-        `<select class="small" data-ea="${i}" aria-label="${slot}: Enchant wählen"><option value="">Ändern …</option><optgroup label="Nur dieses">${opts.filter(n => l.length > 1 || !l.includes(n)).map(n => `<option value="=${esc(n)}">${esc(enchShort(n))}</option>`).join('')}</optgroup><optgroup label="Auch gleich gut">${opts.filter(n => !l.includes(n)).map(n => `<option value="+${esc(n)}">${esc(enchShort(n))}</option>`).join('')}</optgroup></select></span>${own[i] ? `<button class="btn small" data-er="${i}">Standard</button>${setMark(true)}` : ''}</div>`; }).join('') + '</div>';
+    `<div class="setrow ench hd"><b></b><span class="ok">BiS</span><span class="warn">Suboptimal</span><span></span></div>` + ENCH_SLOTS.map(i => { const opts = enchOptions(k, i); if (!opts.length) return ''; const L = enchLists(k, i, c), slot = i === 16 ? 'Off Hand' : SLOTNAME[i], away = opts.filter(n => !L.b.includes(n) && !L.s.includes(n));
+      const list = (w, name) => `<span class="setchips">${L[w].map(n => `<span class="setchip ${w}" title="${esc(n)}">${esc(enchShort(n))}${w === 's' || L.b.length > 1 ? `<button data-ex="${esc(n)}" data-ei="${i}" data-el="${w}" aria-label="${esc(n)} aus ${name} entfernen">×</button>` : ''}</span>`).join('') || `<span class="muted">${w === 'b' ? 'keins nötig' : '—'}</span>`}` +
+        `<select class="small" data-ea="${i}" data-el="${w}" aria-label="${slot}: zu ${name} hinzufügen"><option value="">+ Hinzufügen</option>${L[w === 'b' ? 's' : 'b'].length && (w === 'b' || L.b.length > 1) ? `<optgroup label="Von ${w === 'b' ? 'Suboptimal' : 'BiS'} verschieben">${L[w === 'b' ? 's' : 'b'].map(n => `<option value="${esc(n)}">${esc(enchShort(n))}</option>`).join('')}</optgroup>` : ''}<optgroup label="Zählt bisher als fehlend">${away.map(n => `<option value="${esc(n)}">${esc(enchShort(n))}</option>`).join('')}</optgroup></select></span>`;
+      return `<div class="setrow ench"><b>${slot}</b>${list('b', 'BiS')}${list('s', 'Suboptimal')}<span class="setend">${own[i] ? `<button class="btn small" data-er="${i}">Standard</button>${setMark(true)}` : ''}</span></div>`; }).join('') + '</div>';
 }
 const deDay = (d) => d ? d.split('-').reverse().join('.') : '';
 DRAW.settings = () => {
   const c = myCfg(), day = raidDay(), n = SET_CARDS.reduce((a, k) => a + setCount(k), 0), act = !!c.from && (!day || day >= c.from), box = $('settings'); if (!box) return;
-  const foc = document.activeElement && box.contains(document.activeElement) ? ['av', 'harm', 'tss', 'tso', 'lim', 'ea', 'setq', 'setspec'].map(k => document.activeElement.dataset[k] != null ? `[data-${k}="${CSS.escape(document.activeElement.dataset[k])}"]${k === 'lim' ? `[data-li="${document.activeElement.dataset.li}"]` : ''}` : '').join('') : '';
-  const state = !n ? 'Alles steht auf Standard.' : act ? `<span class="ok">Der offene Raid${day ? ` vom ${deDay(day)}` : ''} wird mit deinen Einstellungen bewertet.</span>`
-    : `<span class="warn">Der offene Raid vom ${deDay(day)} ist älter und wird mit dem Standard bewertet.</span> <button class="btn small" data-setday="${day}">Ab diesem Raid anwenden</button>`;
+  const foc = document.activeElement && box.contains(document.activeElement) ? ['av', 'harm', 'tss', 'tso', 'lim', 'ea', 'setq', 'setspec'].map(k => document.activeElement.dataset[k] != null ? `[data-${k}="${CSS.escape(document.activeElement.dataset[k])}"]${k === 'lim' ? `[data-li="${document.activeElement.dataset.li}"]` : k === 'ea' ? `[data-el="${document.activeElement.dataset.el}"]` : ''}` : '').join('') : '';
+  const state = act ? `<span class="ok">Der offene Raid${day ? ` vom ${deDay(day)}` : ''} wird ${n ? 'mit deinen Einstellungen' : 'nach den neuen Regeln mit dem Standard'} bewertet.</span>` : !n && (!day || day >= ENCH_DAY) ? 'Alles steht auf Standard.'
+    : `<span class="warn">Der offene Raid vom ${deDay(day)} ist älter und wird ${n ? 'mit dem Standard' : 'nach den alten Regeln'} bewertet.</span> <button class="btn small" data-setday="${day}">Ab diesem Raid anwenden</button>`;
   box.innerHTML = `<div class="card"><div class="sethd"><h2>Einstellungen</h2>${n ? `<span class="setmod">${n} geändert</span>` : ''}${setBtns('all')}</div><p class="note">Gelten nur in diesem Browser und nur für dich. Der Raid sieht weiter den Standard. Mit Export und Import bekommen andere Offis dieselben Einstellungen.</p>
     <div class="bar-row"><label>Gilt für Raids ab <input type="date" id="setfrom" value="${c.from || today()}"></label><span>${state}</span></div><p class="note" id="setmsg" aria-live="polite">${esc(S.setErr || S.setMsg || '')}</p><input type="file" id="setfile" accept=".json" hidden></div>
     <div class="setgrid"><div class="card">${setHead('avoid', 'Für wen ist eine Fähigkeit vermeidbar? „Harmlos“ steht grau dabei, zählt aber nur, wenn es wesentlich zu einem Tod beiträgt.')}<input type="search" id="setq" data-setq="1" placeholder="Fähigkeit oder Boss suchen …" aria-label="Fähigkeit oder Boss suchen" value="${esc(S.setQ || '')}"><div id="setav">${setAvoid()}</div></div>
     <div class="setcol"><div class="card">${setHead('cons', 'Ab wie viel Prozent Uptime ist es gut? Unter Gelb ist rot.')}${setLims(CONS_LIM)}</div><div class="card">${setHead('deb', 'Ab wie viel Prozent Uptime ist es gut? Unter Gelb ist rot.')}${setLims(DEB_LIM)}</div><div class="card">${setHead('swaps', 'Welche Mechaniken verlangen einen Tankswap, und ab wie vielen Stacks?')}${setSwaps()}</div></div>
-    <div class="card setwide">${setHead('ench', 'Welches Enchant ist das beste? Mehrere heißt: alle sind gleich gut. Alles andere gilt als suboptimal.')}${setEnch()}</div></div>`;
+    <div class="card setwide">${setHead('ench', 'BiS ist in Ordnung, mehrere sind gleich gut. Suboptimal wird gelb. Alles, was in keiner der beiden Listen steht, ist rot und zählt als fehlend. Gilt für Raids ab dem 30.12.')}${setEnch()}</div></div>`;
   S.setMsg = ''; setFilter(); if (foc) { const el = box.querySelector(foc); if (el) el.focus({ preventScroll: true }); }
 };
 // words in any order, beginnings are enough
@@ -1714,6 +1767,8 @@ function setWith(k, part) { // the settings with this card taken from part
   const c = structuredClone(myCfg()), p = cleanCfg(part); if (k === 'all') return { ...p, from: p.from || c.from };
   if (k === 'avoid') { c.avoid = p.avoid; c.harm = p.harm; } else if (k === 'cons' || k === 'deb') { const keys = k === 'cons' ? CONS_LIM : DEB_LIM; for (const x of keys) { delete c.lim[x]; if (p.lim[x]) c.lim[x] = p.lim[x]; } } else c[k] = p[k];
   return c; }
+// keeps the lists only if they differ from the standard
+function setEnchList(o, k, i, L) { const std = enchStd(k, i), same = (a, b) => a.length === b.length && a.every(x => b.includes(x)); if (same(L.b, std.b) && same(L.s, std.s)) delete o[i]; else o[i] = L; }
 async function setImport(file, want) {
   let o; try { o = JSON.parse(await file.text()); } catch (e) { S.setMsg = 'Import nicht möglich: Das ist keine gültige Einstellungs-Datei.'; return draw(); }
   // the old export of the avoidable list was just ability -> kind
@@ -1729,7 +1784,7 @@ document.addEventListener('click', (e) => {
   else if (d.seti) { S.setWant = d.seti; $('setfile').click(); }
   else if (d.setr) { if (confirm(d.setr === 'all' ? 'Alle Einstellungen auf Standard zurücksetzen?' : `„${SET_NAME[d.setr]}“ auf Standard zurücksetzen?`)) { S.setMsg = 'Zurückgesetzt.'; saveCfg(d.setr === 'all' ? cleanCfg({}) : setWith(d.setr, {})); } }
   else if (d.setday != null) saveCfg({ ...structuredClone(myCfg()), from: d.setday });
-  else if (d.er || d.ex) { const c = structuredClone(myCfg()), k = S.setSpec, i = d.er || d.ei, o = c.ench[k] = c.ench[k] || {}; if (d.er) delete o[i]; else o[i] = (o[i] || stdEnch(k, +i)).filter(n => n !== d.ex); saveCfg(c); }
+  else if (d.er || d.ex) { const c = structuredClone(myCfg()), k = S.setSpec, i = d.er || d.ei, o = c.ench[k] = c.ench[k] || {}; if (d.er) delete o[i]; else { const L = enchLists(k, +i, myCfg()); L[d.el] = L[d.el].filter(n => n !== d.ex); setEnchList(o, k, +i, L); } saveCfg(c); }
 });
 document.addEventListener('toggle', (e) => { const d = e.target; if (!d.matches || !d.matches('.setboss') || S.setQ) return; S.setOpen = S.setOpen || new Set(); S.setOpen[d.open ? 'add' : 'delete'](d.dataset.boss); }, true);
 document.addEventListener('input', (e) => { if (e.target.id === 'setq') { S.setQ = e.target.value; setFilter(); } });
@@ -1742,7 +1797,7 @@ document.addEventListener('change', (e) => {
   else if (d.harm != null) { if (t.checked === harmlessOn(S.data.harmless || {}, d.harm, '')) delete c.harm[d.harm]; else c.harm[d.harm] = t.checked; }
   else if (d.tss != null || d.tso != null) { const k = d.tss ?? d.tso, D = TS_DEFAULT.find(x => x.name === k), o = { ...D, ...(c.swaps[k] || {}), ...(d.tss != null ? { stacks: Math.min(20, Math.max(1, Math.round(+t.value) || D.stacks)) } : { on: t.checked }) }, x = {}; if (o.stacks !== D.stacks) x.stacks = o.stacks; if (o.on !== D.on) x.on = o.on; if (Object.keys(x).length) c.swaps[k] = x; else delete c.swaps[k]; }
   else if (d.lim) { const v = [...(c.lim[d.lim] || LIM_DEF[d.lim])], i = +d.li; if (t.value === '') return draw(); v[i] = Math.min(100, Math.max(0, Math.round(+t.value) || 0)); if (v[1] > v[0]) v[1 - i] = v[i]; if (v.join() === LIM_DEF[d.lim].join()) delete c.lim[d.lim]; else c.lim[d.lim] = v; }
-  else if (d.ea != null) { if (!t.value) return; const n = t.value.slice(1), o = c.ench[S.setSpec] = c.ench[S.setSpec] || {}, std = stdEnch(S.setSpec, +d.ea), l = t.value[0] === '=' ? [n] : [...(o[d.ea] || std), n]; if (l.length === std.length && l.every(x => std.includes(x))) delete o[d.ea]; else o[d.ea] = l; }
+  else if (d.ea != null) { if (!t.value) return; const k = S.setSpec, L = enchLists(k, +d.ea, myCfg()), n = t.value; L.b = L.b.filter(x => x !== n); L.s = L.s.filter(x => x !== n); L[d.el].push(n); setEnchList(c.ench[k] = c.ench[k] || {}, k, +d.ea, L); }
   else return;
   saveCfg(c);
 });
@@ -1772,7 +1827,7 @@ function start(st) {
   $('start').hidden = true; $('app').hidden = false; $('savebar').hidden = !S.own; tab = 'overview'; S.pull = S.D.pulls.some(r => r.pull === KILLS) ? KILLS : NIGHT; S.me = ''; S.gear = null; S.elixFl = null; S.playFl = null;
   $('offi').hidden = true;
   if (st) { if (st.tab && DRAW[st.tab]) tab = st.tab; if (st.me) S.me = st.me; if (st.pull && aggAdd(S.D, st.pull)) S.pull = st.pull; if (st.p) { S.hl = st.p; S.flash = true; if (tab === 'gear') S.gp = st.p; if (tab === 'healers') S.hp = st.p; if (tab === 'deaths') S.dp = st.p; } }
-  S.pmode = selMode() || 'a'; drawPulls(); $('sharebtn').hidden = S.own; S.gearCfg = JSON.stringify(cfg().ench); S.gearP = buildGear(); draw();
+  S.pmode = selMode() || 'a'; drawPulls(); $('sharebtn').hidden = S.own; S.gearCfg = gearKey(); S.gearP = buildGear(); draw();
   S.gearP.then(() => { if (tab === 'overview') draw(); }).catch(() => {});
 }
 document.addEventListener('click', (e) => {
