@@ -380,11 +380,11 @@
     "m": "cpm"
    },
    {
-    "n": "Sniper Shot",
+    "n": "Multi-Shot",
     "m": "cpm"
    },
    {
-    "n": "Multi-Shot",
+    "n": "Sniper Shot",
     "m": "cpm"
    }
   ],
@@ -436,6 +436,32 @@
    {
     "n": "Curse of the Elements",
     "m": "up"
+   }
+  ],
+  "Hunter|BeastMastery": [
+   {
+    "n": "Serpent Sting",
+    "m": "up"
+   },
+   {
+    "n": "Summon Hawk",
+    "m": "cpm"
+   },
+   {
+    "n": "Aimed Shot",
+    "m": "cpm"
+   },
+   {
+    "n": "Multi-Shot",
+    "m": "cpm"
+   },
+   {
+    "n": "Volley",
+    "m": "cpm"
+   },
+   {
+    "n": "Explosive Trap",
+    "m": "cpm"
    }
   ]
  },

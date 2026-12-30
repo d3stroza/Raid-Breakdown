@@ -1,12 +1,12 @@
 {
- "zeit": "2026-12-30T17:19:43.628Z",
+ "zeit": "2026-12-30T20:51:48.896Z",
  "uptimeAbfrage": "Tabelle, Gegner, Filter Name",
  "buffAbfrage": "Buff-Tabelle, Quelle",
- "mitBuffs": 43,
+ "mitBuffs": 45,
  "limitErreicht": false,
- "kombinationen": 397,
- "geholt": 407,
- "mitUptime": 407,
+ "kombinationen": 417,
+ "geholt": 427,
+ "mitUptime": 427,
  "tests": [
   {
    "variante": "Tabelle, Gegner, Filter Name",
@@ -18,32 +18,32 @@
      97
     ],
     [
-     "Siphon Life",
-     51
-    ],
-    [
-     "Stun",
-     2
-    ],
-    [
      "Wrack",
      25
+    ],
+    [
+     "Siphon Life",
+     51
     ],
     [
      "Subjugate Demon",
      65
     ],
     [
-     "Shadow Vulnerability",
-     10
-    ],
-    [
      "Bane of Agony",
      90
     ],
     [
+     "Shadow Vulnerability",
+     10
+    ],
+    [
      "Corruption",
      63
+    ],
+    [
+     "Stun",
+     2
     ]
    ]
   }
