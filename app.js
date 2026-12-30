@@ -1591,7 +1591,7 @@ function dualKeys(r) {
   return DUAL[r.cls] && roles.has('Tank') && roles.has('DPS') ? DUAL[r.cls][r.role === 'Tank' ? 1 : 0].filter(k => k !== specKey(r)) : [];
 }
 // on-use trinkets that help with damage, healing or mana and were worn but never used: the log has nothing about them, so this comes from the gear worn per pull.
-// Two of them share a lockout of 20 s (seen in the guild's logs), so the second one only counts on boss pulls of at least 30 s
+// Using one locks the other, most likely for as long as the first one's effect lasts (20 s for the common ones, seen in the guild's logs), so only boss pulls of at least 30 s count
 const TRINKET_DAY = '2026-12-28', TR_USE = /(critical strike|spell hit|hit) chance|spell (power|damage)|attack power|haste|increases (your )?(spirit|strength|agility|intellect)|suffer|dealing|mana/i, TR_NOT = /absorb|block chance|dodge|parry|removes? |negates|returns you|heal/i;
 async function buildGear() {
   const { ENCH, RN, PRICE, REAG, byEnch, fits, value } = enchDb();
@@ -1713,7 +1713,7 @@ async function buildGear() {
     for (const [k, pulls] of worn2) { const [pl, id] = k.split('|'), sps = of.get(id) || []; if (pulls.length < 3 || !offensive(id)) continue;
       if (S.D.events.some(e => e.player === pl && e.kind === 'Trinket' && sps.includes(e.spell) && bp.some(p => p.pull === e.pull))) continue;
       const other = [...worn2].some(([k2, p2]) => { const [a, b] = k2.split('|'); return a === pl && b !== id && offensive(b) && p2.some(p => pulls.includes(p)); });
-      gflags.push({ player: pl, area: 'cd', src: 'trinket', item: sps[0] || infos.get(id).name, text: `${infos.get(id).name || infos.get(id).nm}: 0 von möglichen ${pulls.length} Nutzungen auf Boss-Pulls${other ? ' (nach dem anderen Trinket 20 s gesperrt, danach nutzbar)' : ''}`, list: pulls.map(p => p.label), listLabel: 'Getragen, aber nicht benutzt' }); }
+      gflags.push({ player: pl, area: 'cd', src: 'trinket', item: sps[0] || infos.get(id).name, text: `${infos.get(id).name || infos.get(id).nm}: 0 von möglichen ${pulls.length} Nutzungen auf Boss-Pulls${other ? ' (gesperrt, solange das andere Trinket wirkt, danach nutzbar)' : ''}`, list: pulls.map(p => p.label), listLabel: 'Getragen, aber nicht benutzt' }); }
   }
   S.D.flags = S.D.flags.filter(f => f.area !== 'gear' && f.src !== 'trinket').concat(gflags);
   S.gear = { slots, sum };
