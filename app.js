@@ -976,7 +976,8 @@ DRAW.deaths = () => {
 // Only what differs from the guild's standard is stored. It counts while the officer view is on, and only for raids from C.from on (own logs always).
 const HARM = Symbol('harmless'), SET_KEY = 'rb-settings', AV_MODE = { all: 'Alle', nontank: 'Nicht für Tanks', nonprimary: 'Nicht für das primäre Ziel' };
 // green from / yellow from, in percent uptime
-const LIM_DEF = { flask: [95, 50], food: [95, 50], alc: [95, 50], wb: [95, 50], elix: [95, 50], deb: [80, 50], debHint: [85, 70], buff: [85, 70], praise: [95, 0], ench: [80, 33] };
+const gapVal = (v) => Math.min(10, Math.max(0, Math.round(10 * +v) / 10 || 0)); // DPS, one decimal
+const LIM_DEF = { flask: [95, 50], food: [95, 50], alc: [95, 50], wb: [95, 50], elix: [95, 50], deb: [80, 50], debHint: [85, 70], buff: [85, 70], praise: [95, 0], ench: [80, 33], enchGap: [1, 0] };
 const dayOf = (file) => (String(file || '').match(/\d{4}-\d\d-\d\d/) || [''])[0];
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const raidDay = () => S.evalFile ? dayOf(S.evalFile) : S.own ? '' : dayOf(S.raid);
@@ -990,7 +991,7 @@ function cleanCfg(o) {
   for (const [k, v] of obj(o.avoid)) if (v === '' || AV_MODE[v]) out.avoid[k] = v;
   for (const [k, v] of obj(o.harm)) if (typeof v === 'boolean') out.harm[k] = v;
   for (const [k, v] of obj(o.swaps)) { if (!TS_DEFAULT.some(d => d.name === k) || !v) continue; const x = {}; if (Number.isFinite(+v.stacks) && +v.stacks >= 1) x.stacks = Math.min(20, Math.round(+v.stacks)); if (typeof v.on === 'boolean') x.on = v.on; if (Object.keys(x).length) out.swaps[k] = x; }
-  for (const [k, v] of obj(o.lim)) if (LIM_DEF[k] && Array.isArray(v) && v.length === 2 && v.every(x => Number.isFinite(+x))) out.lim[k] = [pct(v[0]), Math.min(pct(v[0]), pct(v[1]))];
+  for (const [k, v] of obj(o.lim)) if (LIM_DEF[k] && Array.isArray(v) && v.length === 2 && v.every(x => Number.isFinite(+x))) out.lim[k] = k === 'enchGap' ? [gapVal(v[0]), 0] : [pct(v[0]), Math.min(pct(v[0]), pct(v[1]))];
   for (const [k, v] of obj(o.ench)) { if (!SPECS.includes(k)) continue; const x = {}; for (const [i, l] of obj(v)) if (ENCH_SLOTS.includes(+i) && l && typeof l === 'object') { // first version: only the list of the best ones
     const L = (a) => Array.isArray(a) ? [...new Set(a.filter(y => typeof y === 'string'))].slice(0, 60) : null, b = L(Array.isArray(l) ? l : l.b), sub = L(l.s); if (b && b.length) x[i] = sub ? { b, s: sub.filter(y => !b.includes(y)) } : { b }; } if (Object.keys(x).length) out.ench[k] = x; }
   return out;
@@ -1007,7 +1008,7 @@ function myCfg() {
 const cfgFor = (file) => { const d = file === undefined ? raidDay() : dayOf(file), c = myCfg(); return isOffi() && c.from && (!d || d >= c.from) ? c : NOCFG; };
 const cfg = () => cfgFor(undefined);
 // two enchant lists (best, suboptimal, the rest counts as missing): for raids from this day on; older raids keep the old rules unless an officer applies his settings to them
-const ENCH_DAY = '2026-12-30', enchNew = () => { const d = raidDay(); return !d || d >= ENCH_DAY || cfg() !== NOCFG; }, gearKey = () => JSON.stringify([enchNew(), cfg().ench, cfg().lim.ench || 0]);
+const ENCH_DAY = '2026-12-30', enchNew = () => { const d = raidDay(); return !d || d >= ENCH_DAY || cfg() !== NOCFG; }, gearKey = () => JSON.stringify([enchNew(), cfg().ench, cfg().lim.ench || 0, cfg().lim.enchGap || 0]);
 const lim = (k, file) => cfgFor(file).lim[k] || LIM_DEF[k];
 const limCls = (k, v, good = 'ok', file) => { const [g, y] = lim(k, file); return v < y ? 'bad' : v < g ? 'warn' : good; };
 // everything that was worked out with other settings has to go
@@ -1548,9 +1549,9 @@ function kindsFor(key, idx) {
 }
 // standard lists for a spec and slot: { b: best, s: suboptimal }. data/enchant-ep.json holds for each enchant how much of the best one's value it reaches (percent, from WoWSims Forever);
 // the two limits in the settings turn that into the lists. Enchants nobody can get yet are never "best"
-const enchPct = (key, idx) => ((S.data.ep.pct[key] || {})[idx]) || {};
+const enchPct = (key, idx) => ((S.data.ep.pct[key] || {})[idx]) || {}, enchGap = (key, idx) => (((S.data.ep.gap || {})[key] || {})[idx]) || {}; // gap: DPS behind the best one, simulated specs only
 function enchStd(key, idx, c = NOCFG) {
-  const [g, y] = c.lim.ench || LIM_DEF.ench, opts = new Set(enchOptions(key, idx)), later = new Set(S.data.ep.later), l = Object.entries(enchPct(key, idx)).filter(([n]) => opts.has(n)), b = l.filter(([n, v]) => v >= g && !later.has(n)).map(([n]) => n), s = l.filter(([n, v]) => v >= y && !b.includes(n)).map(([n]) => n);
+  const [g, y] = c.lim.ench || LIM_DEF.ench, opts = new Set(enchOptions(key, idx)), later = new Set(S.data.ep.later), dps = enchGap(key, idx), [mg] = c.lim.enchGap || LIM_DEF.enchGap, l = Object.entries(enchPct(key, idx)).filter(([n]) => opts.has(n)), b = l.filter(([n, v]) => (v >= g || (v >= y && dps[n] < mg)) && !later.has(n)).map(([n]) => n), s = l.filter(([n, v]) => v >= y && !b.includes(n)).map(([n]) => n);
   if (idx === 7) { b.unshift(KITS[8737]); const m = 'Enchant Boots - Minor Speed'; if (b.includes(m)) b.splice(b.indexOf(m), 1); if (!s.includes(m)) s.unshift(m); } // guild rule: +8 % run speed is always among the best, +4 % always fine
   if (idx === 0) for (const n of Object.values(ARCANA)) if (!b.includes(n) && !s.includes(n)) s.push(n); // the wrong arcanum is suboptimal, never missing
   return { b, s: b.length ? s : [] };
@@ -1717,7 +1718,7 @@ const LIM_TXT = { flask: ['Flask', ''], food: ['Food', ''], alc: ['Alkohol', '']
   deb: ['Debuffs, Farbe in den Tabellen', 'auch Sunder Armor mit 5 Stacks'], debHint: ['Debuffs, Hinweis bei Spielern', 'unter Grün gibt es einen Hinweis, unter Gelb ist er rot'], buff: ['Raid-Buffs', 'Farbe und Hinweis beim Haupt-Buffer'], praise: ['Lob bei „Das lief gut“', 'für Debuffs und Buffs'] };
 const setBtns = (k) => `<span class="setact"><button class="btn small" data-setx="${k}">Export</button><button class="btn small" data-seti="${k}">Import</button><button class="btn small" data-setr="${k}">Reset</button></span>`;
 const setMark = (on) => on ? '<span class="setmod" title="Weicht vom Standard ab">geändert</span>' : '';
-const setCount = (k, c = myCfg()) => k === 'avoid' ? new Set([...Object.keys(c.avoid), ...Object.keys(c.harm)]).size : k === 'swaps' ? Object.keys(c.swaps).length : k === 'ench' ? Object.values(c.ench).reduce((a, x) => a + Object.keys(x).length, 0) + (c.lim.ench ? 1 : 0) : (k === 'cons' ? CONS_LIM : DEB_LIM).filter(x => c.lim[x]).length;
+const setCount = (k, c = myCfg()) => k === 'avoid' ? new Set([...Object.keys(c.avoid), ...Object.keys(c.harm)]).size : k === 'swaps' ? Object.keys(c.swaps).length : k === 'ench' ? Object.values(c.ench).reduce((a, x) => a + Object.keys(x).length, 0) + (c.lim.ench ? 1 : 0) + (c.lim.enchGap ? 1 : 0) : (k === 'cons' ? CONS_LIM : DEB_LIM).filter(x => c.lim[x]).length;
 const SET_NAME = { avoid: 'Vermeidbarer DMG', swaps: 'Tankswaps', cons: 'Consumes', deb: 'Debuffs und Buffs', ench: 'BiS Enchants' };
 const setHead = (k, note) => { const n = setCount(k); return `<div class="sethd"><h2>${SET_NAME[k]}</h2>${n ? `<span class="setmod">${n} geändert</span>` : '<span class="muted small">Standard</span>'}${setBtns(k)}</div><p class="note">${note}</p>`; };
 function setLims(keys) {
@@ -1748,9 +1749,9 @@ function setEnch() {
   const col = (cl) => `<div class="speccol" style="--cls:${CLS[cl]}"><b><img src="https://wow.zamimg.com/images/wow/icons/small/classicon_${cl.toLowerCase()}.jpg" alt="">${cl.charAt(0) + cl.slice(1).toLowerCase()}</b>${SPECS.filter(x => x.startsWith(cl + ' ')).map(x =>
     `<button class="specb${here.has(x) ? '' : ' away'}" data-setspec="${esc(x)}" aria-pressed="${x === k}" title="${here.has(x) ? 'In diesem Raid dabei' : 'Nicht in diesem Raid'}${c.ench[x] ? ', Enchants geändert' : ''}">${roleIcon(specRow(x).role)}<span>${esc(x.slice(cl.length + 1))}</span>${c.ench[x] ? '<i class="specmod"></i>' : ''}</button>`).join('')}</div>`;
   const [g0, y0] = c.lim.ench || LIM_DEF.ench, inp = (i, v, l) => `<label>${l} <input type="number" class="num" min="0" max="100" value="${v}" data-lim="ench" data-li="${i}"> %</label>`;
-  return `<div class="enchlim"><b>Grenzen</b> ${inp(0, g0, '<span class="ok">BiS</span> ab')} ${inp(1, y0, '<span class="warn">Suboptimal</span> ab')} <span class="muted small">des besten Enchants für den Slot, darunter zählt es als fehlend</span>${setMark(!!c.lim.ench)}</div><div class="specgrid" role="group" aria-label="Spec wählen">${[...new Set(SPECS.map(x => x.slice(0, x.indexOf(' '))))].map(col).join('')}</div><h3 style="color:${CLS[k.slice(0, k.indexOf(' '))]}">${esc(k.charAt(0) + k.slice(1, k.indexOf(' ')).toLowerCase() + k.slice(k.indexOf(' ')))}</h3><div class="setrows">` +
-    `<div class="setrow ench hd"><b></b><span class="ok">BiS</span><span class="warn">Suboptimal</span><span></span></div>` + ENCH_SLOTS.map(i => { const opts = enchOptions(k, i); if (!opts.length) return ''; const L = enchLists(k, i, c), slot = { 15: 'One-Hand', 16: 'Off Hand', 18: 'Two-Hand' }[i] || SLOTNAME[i], pct = enchPct(k, i), away = opts.filter(n => !L.b.includes(n) && !L.s.includes(n));
-      const list = (w, name) => `<span class="setchips">${L[w].map(n => `<span class="setchip ${w}" data-tip="${esc(n + (enchInfo(n)[1] ? '\n' + enchInfo(n)[1] : ''))}">${esc(enchShort(n))}${enchInfo(n)[0] ? ` <small>${esc(enchInfo(n)[0])}</small>` : ''}${pct[n] ? ` <small class="spct">${pct[n]} %</small>` : ''}${w === 's' || L.b.length > 1 ? `<button data-ex="${esc(n)}" data-ei="${i}" data-el="${w}" aria-label="${esc(n)} aus ${name} entfernen">×</button>` : ''}</span>`).join('') || `<span class="muted">${w === 'b' ? 'keins nötig' : '—'}</span>`}` +
+  return `<div class="enchlim"><b>Grenzen</b> ${inp(0, g0, '<span class="ok">BiS</span> ab')} <label>oder weniger als <input type="number" class="num" min="0" max="10" step="0.1" value="${(c.lim.enchGap || LIM_DEF.enchGap)[0]}" data-lim="enchGap" data-li="0"> DPS Abstand</label> ${inp(1, y0, '<span class="warn">Suboptimal</span> ab')} <span class="muted small">des besten Enchants für den Slot, darunter zählt es immer als fehlend</span>${setMark(!!(c.lim.ench || c.lim.enchGap))}</div><div class="specgrid" role="group" aria-label="Spec wählen">${[...new Set(SPECS.map(x => x.slice(0, x.indexOf(' '))))].map(col).join('')}</div><h3 style="color:${CLS[k.slice(0, k.indexOf(' '))]}">${esc(k.charAt(0) + k.slice(1, k.indexOf(' ')).toLowerCase() + k.slice(k.indexOf(' ')))}</h3><div class="setrows">` +
+    `<div class="setrow ench hd"><b></b><span class="ok">BiS</span><span class="warn">Suboptimal</span><span></span></div>` + ENCH_SLOTS.map(i => { const opts = enchOptions(k, i); if (!opts.length) return ''; const L = enchLists(k, i, c), slot = { 15: 'One-Hand', 16: 'Off Hand', 18: 'Two-Hand' }[i] || SLOTNAME[i], pct = enchPct(k, i), dps = enchGap(k, i), away = opts.filter(n => !L.b.includes(n) && !L.s.includes(n));
+      const list = (w, name) => `<span class="setchips">${L[w].map(n => `<span class="setchip ${w}" data-tip="${esc(n + (enchInfo(n)[1] ? '\n' + enchInfo(n)[1] : ''))}">${esc(enchShort(n))}${enchInfo(n)[0] ? ` <small>${esc(enchInfo(n)[0])}</small>` : ''}${pct[n] ? ` <small class="spct">${pct[n]} %${dps[n] ? `, −${String(dps[n]).replace('.', ',')} DPS` : ''}</small>` : ''}${w === 's' || L.b.length > 1 ? `<button data-ex="${esc(n)}" data-ei="${i}" data-el="${w}" aria-label="${esc(n)} aus ${name} entfernen">×</button>` : ''}</span>`).join('') || `<span class="muted">${w === 'b' ? 'keins nötig' : '—'}</span>`}` +
         `<select class="small" data-ea="${i}" data-el="${w}" aria-label="${slot}: zu ${name} hinzufügen"><option value="">+ Hinzufügen</option>${L[w === 'b' ? 's' : 'b'].length && (w === 'b' || L.b.length > 1) ? `<optgroup label="Von ${w === 'b' ? 'Suboptimal' : 'BiS'} verschieben">${L[w === 'b' ? 's' : 'b'].map(n => `<option value="${esc(n)}">${esc(enchShort(n) + (enchInfo(n)[0] ? ': ' + enchInfo(n)[0] : '') + (pct[n] ? ` (${pct[n]} %)` : ''))}</option>`).join('')}</optgroup>` : ''}<optgroup label="Zählt bisher als fehlend">${away.map(n => `<option value="${esc(n)}">${esc(enchShort(n) + (enchInfo(n)[0] ? ': ' + enchInfo(n)[0] : '') + (pct[n] ? ` (${pct[n]} %)` : ''))}</option>`).join('')}</optgroup></select></span>`;
       return `<div class="setrow ench"><b>${slot}</b>${list('b', 'BiS')}${list('s', 'Suboptimal')}<span class="setend">${own[i] ? `<button class="btn small" data-er="${i}">Standard</button>${setMark(true)}` : ''}</span></div>`; }).join('') + '</div>';
 }
@@ -1774,10 +1775,10 @@ function setFilter() {
     d.hidden = !n; if (w.length) d.open = true; else d.open = !!(S.setOpen && S.setOpen.has(d.dataset.boss)); }
 }
 // one card (or all of them) as a part of the settings
-function setPart(c, k) { const L = (keys) => Object.fromEntries(Object.entries(c.lim).filter(([x]) => keys.includes(x))); return k === 'all' ? { from: c.from, avoid: c.avoid, harm: c.harm, swaps: c.swaps, lim: c.lim, ench: c.ench } : k === 'avoid' ? { avoid: c.avoid, harm: c.harm } : k === 'cons' ? { lim: L(CONS_LIM) } : k === 'deb' ? { lim: L(DEB_LIM) } : k === 'ench' ? { ench: c.ench, lim: L(['ench']) } : { [k]: c[k] }; }
+function setPart(c, k) { const L = (keys) => Object.fromEntries(Object.entries(c.lim).filter(([x]) => keys.includes(x))); return k === 'all' ? { from: c.from, avoid: c.avoid, harm: c.harm, swaps: c.swaps, lim: c.lim, ench: c.ench } : k === 'avoid' ? { avoid: c.avoid, harm: c.harm } : k === 'cons' ? { lim: L(CONS_LIM) } : k === 'deb' ? { lim: L(DEB_LIM) } : k === 'ench' ? { ench: c.ench, lim: L(['ench', 'enchGap']) } : { [k]: c[k] }; }
 function setWith(k, part) { // the settings with this card taken from part
   const c = structuredClone(myCfg()), p = cleanCfg(part); if (k === 'all') return { ...p, from: p.from || c.from };
-  if (k === 'avoid') { c.avoid = p.avoid; c.harm = p.harm; } else if (k === 'cons' || k === 'deb') { const keys = k === 'cons' ? CONS_LIM : DEB_LIM; for (const x of keys) { delete c.lim[x]; if (p.lim[x]) c.lim[x] = p.lim[x]; } } else { c[k] = p[k]; if (k === 'ench') { delete c.lim.ench; if (p.lim.ench) c.lim.ench = p.lim.ench; } }
+  if (k === 'avoid') { c.avoid = p.avoid; c.harm = p.harm; } else if (k === 'cons' || k === 'deb') { const keys = k === 'cons' ? CONS_LIM : DEB_LIM; for (const x of keys) { delete c.lim[x]; if (p.lim[x]) c.lim[x] = p.lim[x]; } } else { c[k] = p[k]; if (k === 'ench') for (const x of ['ench', 'enchGap']) { delete c.lim[x]; if (p.lim[x]) c.lim[x] = p.lim[x]; } }
   return c; }
 // keeps the lists only if they differ from the standard
 function setEnchList(o, k, i, L) { const std = enchStd(k, i, myCfg()), same = (a, b) => a.length === b.length && a.every(x => b.includes(x)); if (same(L.b, std.b) && same(L.s, std.s)) delete o[i]; else o[i] = L; }
@@ -1808,7 +1809,7 @@ document.addEventListener('change', (e) => {
   else if (d.av != null) { if ((S.data.avoid[d.av] || '') === t.value) delete c.avoid[d.av]; else c.avoid[d.av] = t.value; if (!t.value) delete c.harm[d.av]; }
   else if (d.harm != null) { if (t.checked === harmlessOn(S.data.harmless || {}, d.harm, '')) delete c.harm[d.harm]; else c.harm[d.harm] = t.checked; }
   else if (d.tss != null || d.tso != null) { const k = d.tss ?? d.tso, D = TS_DEFAULT.find(x => x.name === k), o = { ...D, ...(c.swaps[k] || {}), ...(d.tss != null ? { stacks: Math.min(20, Math.max(1, Math.round(+t.value) || D.stacks)) } : { on: t.checked }) }, x = {}; if (o.stacks !== D.stacks) x.stacks = o.stacks; if (o.on !== D.on) x.on = o.on; if (Object.keys(x).length) c.swaps[k] = x; else delete c.swaps[k]; }
-  else if (d.lim) { const v = [...(c.lim[d.lim] || LIM_DEF[d.lim])], i = +d.li; if (t.value === '') return draw(); v[i] = Math.min(100, Math.max(0, Math.round(+t.value) || 0)); if (v[1] > v[0]) v[1 - i] = v[i]; if (v.join() === LIM_DEF[d.lim].join()) delete c.lim[d.lim]; else c.lim[d.lim] = v; }
+  else if (d.lim) { const v = [...(c.lim[d.lim] || LIM_DEF[d.lim])], i = +d.li; if (t.value === '') return draw(); v[i] = d.lim === 'enchGap' ? gapVal(t.value.replace(',', '.')) : Math.min(100, Math.max(0, Math.round(+t.value) || 0)); if (v[1] > v[0]) v[1 - i] = v[i]; if (v.join() === LIM_DEF[d.lim].join()) delete c.lim[d.lim]; else c.lim[d.lim] = v; }
   else if (d.ea != null) { if (!t.value) return; const k = S.setSpec, L = enchLists(k, +d.ea, myCfg()), n = t.value; L.b = L.b.filter(x => x !== n); L.s = L.s.filter(x => x !== n); L[d.el].push(n); setEnchList(c.ench[k] = c.ench[k] || {}, k, +d.ea, L); }
   else return;
   saveCfg(c);
