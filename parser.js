@@ -570,6 +570,7 @@ function build(A) {
   const { segs, players, names, specCount, npcLast } = A;
   const pulls = []; const bossSeen = new Map();
   for (const s of segs) {
+    if (s.kind === 'boss' && s.end - s.start < 1) continue; // the encounter started and ended in the same moment (seen at Council of Thorns): not a pull
     const dur = Math.max(s.end - s.start, 1);
     let dsum = 0; for (const v of s.dmg.values()) dsum += v;
     if (s.kind === 'trash') {
