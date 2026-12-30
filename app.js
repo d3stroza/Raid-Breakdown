@@ -1681,8 +1681,10 @@ function setSwaps() {
 const enchShort = (n) => n.replace(/^Enchant (2H Weapon|Weapon|Shield|Off-Hand) - (.*)$/, (m, w, x) => `${x} (${w})`).replace(/^Enchant [\w-]+ - /, '');
 function setEnch() {
   const c = myCfg(), here = new Set(S.D.perf.filter(r => r.pull === NIGHT).map(specKey)), k = SPECS.includes(S.setSpec) ? S.setSpec : S.setSpec = SPECS.find(x => here.has(x)) || SPECS[0], own = c.ench[k] || {};
-  const nm = (x) => { const i = x.indexOf(' '); return `${x.charAt(0)}${x.slice(1, i).toLowerCase()} ${x.slice(i + 1)}`; }, opt = (x) => `<option value="${esc(x)}" ${x === k ? 'selected' : ''}>${esc(nm(x))}${c.ench[x] ? ' (geändert)' : ''}</option>`;
-  return `<label class="setspec">Spec <select id="setspec"><optgroup label="In diesem Raid">${SPECS.filter(x => here.has(x)).map(opt).join('')}</optgroup><optgroup label="Andere">${SPECS.filter(x => !here.has(x)).map(opt).join('')}</optgroup></select></label><div class="setrows">` +
+  // one column per class, its specs below each other; specs that are not in the open raid are paler
+  const col = (cl) => `<div class="speccol" style="--cls:${CLS[cl]}"><b><img src="https://wow.zamimg.com/images/wow/icons/small/classicon_${cl.toLowerCase()}.jpg" alt="">${cl.charAt(0) + cl.slice(1).toLowerCase()}</b>${SPECS.filter(x => x.startsWith(cl + ' ')).map(x =>
+    `<button class="specb${here.has(x) ? '' : ' away'}" data-setspec="${esc(x)}" aria-pressed="${x === k}" title="${here.has(x) ? 'In diesem Raid dabei' : 'Nicht in diesem Raid'}${c.ench[x] ? ', Enchants geändert' : ''}">${roleIcon(specRow(x).role)}<span>${esc(x.slice(cl.length + 1))}</span>${c.ench[x] ? '<i class="specmod"></i>' : ''}</button>`).join('')}</div>`;
+  return `<div class="specgrid" role="group" aria-label="Spec wählen">${[...new Set(SPECS.map(x => x.slice(0, x.indexOf(' '))))].map(col).join('')}</div><h3 style="color:${CLS[k.slice(0, k.indexOf(' '))]}">${esc(k.charAt(0) + k.slice(1, k.indexOf(' ')).toLowerCase() + k.slice(k.indexOf(' ')))}</h3><div class="setrows">` +
     ENCH_SLOTS.map(i => { const opts = enchOptions(k, i); if (!opts.length) return ''; const l = own[i] || stdEnch(k, i), slot = i === 16 ? 'Off Hand' : SLOTNAME[i];
       return `<div class="setrow ench"><b>${slot}</b><span class="setchips">${l.map(n => `<span class="setchip" title="${esc(n)}">${esc(enchShort(n))}${l.length > 1 ? `<button data-ex="${esc(n)}" data-ei="${i}" aria-label="${esc(n)} entfernen">×</button>` : ''}</span>`).join('') || '<span class="muted">keins nötig</span>'}` +
         `<select class="small" data-ea="${i}" aria-label="${slot}: Enchant wählen"><option value="">Ändern …</option><optgroup label="Nur dieses">${opts.filter(n => l.length > 1 || !l.includes(n)).map(n => `<option value="=${esc(n)}">${esc(enchShort(n))}</option>`).join('')}</optgroup><optgroup label="Auch gleich gut">${opts.filter(n => !l.includes(n)).map(n => `<option value="+${esc(n)}">${esc(enchShort(n))}</option>`).join('')}</optgroup></select></span>${own[i] ? `<button class="btn small" data-er="${i}">Standard</button>${setMark(true)}` : ''}</div>`; }).join('') + '</div>';
@@ -1690,7 +1692,7 @@ function setEnch() {
 const deDay = (d) => d ? d.split('-').reverse().join('.') : '';
 DRAW.settings = () => {
   const c = myCfg(), day = raidDay(), n = SET_CARDS.reduce((a, k) => a + setCount(k), 0), act = !!c.from && (!day || day >= c.from), box = $('settings'); if (!box) return;
-  const foc = document.activeElement && box.contains(document.activeElement) ? ['av', 'harm', 'tss', 'tso', 'lim', 'ea', 'setq'].map(k => document.activeElement.dataset[k] != null ? `[data-${k}="${CSS.escape(document.activeElement.dataset[k])}"]${k === 'lim' ? `[data-li="${document.activeElement.dataset.li}"]` : ''}` : '').join('') : '';
+  const foc = document.activeElement && box.contains(document.activeElement) ? ['av', 'harm', 'tss', 'tso', 'lim', 'ea', 'setq', 'setspec'].map(k => document.activeElement.dataset[k] != null ? `[data-${k}="${CSS.escape(document.activeElement.dataset[k])}"]${k === 'lim' ? `[data-li="${document.activeElement.dataset.li}"]` : ''}` : '').join('') : '';
   const state = !n ? 'Alles steht auf Standard.' : act ? `<span class="ok">Der offene Raid${day ? ` vom ${deDay(day)}` : ''} wird mit deinen Einstellungen bewertet.</span>`
     : `<span class="warn">Der offene Raid vom ${deDay(day)} ist älter und wird mit dem Standard bewertet.</span> <button class="btn small" data-setday="${day}">Ab diesem Raid anwenden</button>`;
   box.innerHTML = `<div class="card"><div class="sethd"><h2>Einstellungen</h2>${n ? `<span class="setmod">${n} geändert</span>` : ''}${setBtns('all')}</div><p class="note">Gelten nur in diesem Browser und nur für dich. Der Raid sieht weiter den Standard. Mit Export und Import bekommen andere Offis dieselben Einstellungen.</p>
@@ -1722,7 +1724,8 @@ async function setImport(file, want) {
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('#settings button'); if (!b) return; const d = b.dataset;
-  if (d.setx) { const u = URL.createObjectURL(new Blob([JSON.stringify({ card: d.setx, settings: setPart(myCfg(), d.setx) }, null, 1)], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = `raid-breakdown-${d.setx === 'all' ? 'einstellungen' : SET_NAME[d.setx].toLowerCase().replace(/\s+/g, '-')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
+  if (d.setspec) { S.setSpec = d.setspec; draw(); }
+  else if (d.setx) { const u = URL.createObjectURL(new Blob([JSON.stringify({ card: d.setx, settings: setPart(myCfg(), d.setx) }, null, 1)], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = `raid-breakdown-${d.setx === 'all' ? 'einstellungen' : SET_NAME[d.setx].toLowerCase().replace(/\s+/g, '-')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
   else if (d.seti) { S.setWant = d.seti; $('setfile').click(); }
   else if (d.setr) { if (confirm(d.setr === 'all' ? 'Alle Einstellungen auf Standard zurücksetzen?' : `„${SET_NAME[d.setr]}“ auf Standard zurücksetzen?`)) { S.setMsg = 'Zurückgesetzt.'; saveCfg(d.setr === 'all' ? cleanCfg({}) : setWith(d.setr, {})); } }
   else if (d.setday != null) saveCfg({ ...structuredClone(myCfg()), from: d.setday });
@@ -1733,7 +1736,6 @@ document.addEventListener('input', (e) => { if (e.target.id === 'setq') { S.setQ
 document.addEventListener('change', (e) => {
   const t = e.target, d = t.dataset; if (!t.closest('#settings')) return;
   if (t.id === 'setfile') { const f = t.files[0]; t.value = ''; if (f) setImport(f, S.setWant || 'all'); return; }
-  if (t.id === 'setspec') { S.setSpec = t.value; return draw(); }
   const c = structuredClone(myCfg());
   if (t.id === 'setfrom') { if (!t.value) return draw(); c.from = t.value; }
   else if (d.av != null) { if ((S.data.avoid[d.av] || '') === t.value) delete c.avoid[d.av]; else c.avoid[d.av] = t.value; if (!t.value) delete c.harm[d.av]; }
