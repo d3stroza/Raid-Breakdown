@@ -1,5 +1,5 @@
 {
- "zeit": "2026-12-31T07:26:30.408Z",
+ "zeit": "2026-12-31T17:14:50.120Z",
  "uptimeAbfrage": "Tabelle, Gegner, Filter Name",
  "buffAbfrage": "Buff-Tabelle, Quelle",
  "mitBuffs": 45,
@@ -14,36 +14,36 @@
    "ok": true,
    "debuffs": [
     [
-     "Corruption",
-     63
-    ],
-    [
-     "Siphon Life",
-     51
-    ],
-    [
-     "Stun",
-     2
-    ],
-    [
-     "Subjugate Demon",
-     65
-    ],
-    [
-     "Wrack",
-     25
-    ],
-    [
-     "Curse of Recklessness",
-     97
+     "Bane of Agony",
+     90
     ],
     [
      "Shadow Vulnerability",
      10
     ],
     [
-     "Bane of Agony",
-     90
+     "Stun",
+     2
+    ],
+    [
+     "Curse of Recklessness",
+     97
+    ],
+    [
+     "Siphon Life",
+     51
+    ],
+    [
+     "Corruption",
+     63
+    ],
+    [
+     "Wrack",
+     25
+    ],
+    [
+     "Subjugate Demon",
+     65
     ]
    ]
   }
