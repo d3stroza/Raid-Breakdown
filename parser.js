@@ -142,7 +142,7 @@ const BLASTED = { 10667: 'R.O.I.D.S.', 10668: 'Lung Juice Cocktail', 10669: 'Gro
 // big adds that need a tank of their own: who tanks one counts as tank on that pull (encounter -> add names)
 // opener: the first seconds of a boss pull. WoW logs no threat, so it is worked out from damage and abilities.
 // Values: WoWSims Forever (game data and its measurements); [factor on the damage, flat threat per hit]
-const OPENER = 15, OPENER_LOG = 30; // seconds shown per boss, counted from its first contact; seconds read from the pull
+const OPENER = 10, OPENER_LOG = 25, FIRST_LOG = 15; // seconds shown per boss, counted from its first contact; seconds read from the pull
 const THR_MUL = { 'Revenge': 2.25, 'Shield Bash': 1.5, 'Execute': 1.25, 'Overpower': 0.75, 'Hamstring': 1.25, 'Maul': 1.2, 'Swipe': 1.75, 'Primal Bite': 2.1, 'Holy Shield': 1.2, 'Earth Shock': 2, 'Searing Pain': 2, 'Holy Nova': 0, 'Shadowguard': 0, 'Concussion Blow': 0 };
 const THR_FLAT = { 78: 17, 284: 28, 285: 40, 1608: 60, 11564: 80, 11565: 100, 11566: 120, 11567: 145, 25286: 150, 845: 30, 7369: 46, 11608: 62, 11609: 80, 20569: 100,
   23922: 178, 23923: 203, 23924: 229, 23925: 254, 1240193: 30, 1464: 45, 8820: 57, 11604: 69, 11605: 81, 1310196: 30, 1310197: 45, 1310198: 57, 1310199: 69, 1310200: 81 };
@@ -250,7 +250,7 @@ function analyse(text, progress, CONS) {
     if (isP(src) && !players.has(src)) players.set(src, { name: short(sname), full: sname, cls: null });
     if (isP(dst) && !players.has(dst)) players.set(dst, { name: short(dname), full: dname, cls: null });
     if (ev === 'SPELL_SUMMON' && isP(src)) owner.set(dst, src);
-    if (!cur || t - cur.start <= OPENER) { let x = null; const who = isP(src) ? src : owner.get(src);
+    if (!cur || t - cur.start <= FIRST_LOG) { let x = null; const who = isP(src) ? src : owner.get(src);
       if (who && dst && /^(Creature|Vehicle)/.test(dst) && !owner.has(dst) && (ev.endsWith('_DAMAGE') || ev.endsWith('_MISSED') || (ev === 'SPELL_AURA_APPLIED' && p[12] === 'DEBUFF'))) { const sp = ev.startsWith('SWING') ? 'Melee' : (p[10] || '').replace(/^(Charge|Intercept) Stun$/, '$1'); if (!NO_PULL.has(sp)) x = [t, who, sp, dst, dname, who === src ? 0 : 1]; }
       else if (isP(dst) && /^(Creature|Vehicle)/.test(src) && !who && (ev === 'SWING_DAMAGE' || ev === 'SWING_MISSED')) x = [t, dst, '', src, sname, 0];
       if (x) { if (cur) cur.touch.push(x); else { touch.push(x); while (touch.length && t - touch[0][0] > 5) touch.shift(); } } }
@@ -721,7 +721,7 @@ function openers(A, p, nm, tanks) {
   for (const [mob, l] of thr) {
     const n = name.get(mob) || '', swings = sw.get(mob) || [], who = new Map(); for (const [t, d] of swings) if (tanks.has(nm(d)) && t - first.get(mob) <= 8) inc(who, d);
     if (mob !== extra && (!isBoss(mob) || (names.length > 1 && !who.size))) continue;
-    const t0 = first.get(mob); if (t0 > OPENER) continue; // joins the fight later
+    const t0 = first.get(mob); if (t0 > 15) continue; // joins the fight later
     // the tank of this enemy: who took most of its swings, else who has the most threat on it
     const sum = new Map(); for (const [, g, v] of l) if (typeof v === 'number') inc(sum, g, v);
     const tk = [...sum].filter(([g]) => tanks.has(nm(g))).sort((a, b) => ((who.get(b[0]) || 0) - (who.get(a[0]) || 0)) || b[1] - a[1])[0]; if (!tk || tk[1] < 500) continue;

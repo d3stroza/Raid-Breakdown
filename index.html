@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raid Breakdown – WoW Forever</title>
-<link rel="stylesheet" href="style.css?v=1230y">
+<link rel="stylesheet" href="style.css?v=1230z">
 <script>const whTooltips = { colorLinks: false, iconizeLinks: true, renameLinks: false, iconSize: 'tiny' };</script>
 <script src="https://wow.zamimg.com/js/tooltips.js"></script>
 </head>
@@ -160,16 +160,10 @@
     <section id="tanks" class="grid tanks" hidden>
       <div class="card tkop-card" id="openbox" hidden>
         <h2>Opener</h2>
-        <p class="note">Die ersten 15 Sekunden jedes Bosses: Was hat der Tank gedrückt, was hat nicht getroffen und wie nah kam jemand an die Aggro?</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Sekunde 0 ist der erste Kontakt mit dem Boss. Jedes Icon ist eine Fähigkeit, rot umrandet heißt: nicht getroffen, also kein Threat. Die kleinen Icons laufen neben dem Global Cooldown.</li><li>Die Striche darunter sind die Nahkampfschläge des Bosses: grün auf den Tank, blau auf einen anderen Tank, rot auf jemand anderen.</li><li>WoW schreibt keinen Threat ins Log. Er ist aus Schaden, Fähigkeiten, Stance und Talenten berechnet, mit den Werten aus WoWSims Forever. Threat von Heilung und Pets fehlt, es ist also ein guter Schätzwert.</li><li>Aggro-Grenze: 110 % vom Threat des Tanks im Nahkampf, 130 % aus der Ferne. 100 % heißt, der Spieler zieht den Boss. Gezeigt wird der höchste Wert ab Sekunde 3.</li><li>Manche Bosse schlagen auch ohne Threat andere Spieler, zum Beispiel durch eine Mechanik.</li></ul></details>
+        <p class="note">Die ersten 10 Sekunden jedes Bosses: Wer hat gepullt, was hat der Tank gedrückt, was hat nicht getroffen und wie nah kam jemand an die Aggro?</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Sekunde 0 ist der erste Kontakt mit dem Boss. War jemand vor dem Tank dran, steht sein Icon in der Zeitleiste in seiner Klassenfarbe umrandet. Jedes Icon ist eine Fähigkeit, rot umrandet heißt: nicht getroffen, also kein Threat. Die kleinen Icons laufen neben dem Global Cooldown.</li><li>Pull: Es zählt der erste Kontakt mit dem Boss, also Schaden, ein verfehlter Angriff, ein Debuff oder ein Schlag des Bosses. Bei Projektilen der Einschlag, nicht der Cast. Distract, Hunter's Mark und Mind Soothe zählen nicht. Unter 0,3 s vor dem Tank ist gelb, das kann auch am Lag liegen. Abgesprochene Pulls durch einen DPS sieht man dem Log nicht an.</li><li>Die Striche darunter sind die Nahkampfschläge des Bosses: grün auf den Tank, blau auf einen anderen Tank, rot auf jemand anderen.</li><li>WoW schreibt keinen Threat ins Log. Er ist aus Schaden, Fähigkeiten, Stance und Talenten berechnet, mit den Werten aus WoWSims Forever. Threat von Heilung und Pets fehlt, es ist also ein guter Schätzwert.</li><li>Aggro-Grenze: 110 % vom Threat des Tanks im Nahkampf, 130 % aus der Ferne. 100 % heißt, der Spieler zieht den Boss. Gezeigt wird der höchste Wert ab Sekunde 3.</li><li>Manche Bosse schlagen auch ohne Threat andere Spieler, zum Beispiel durch eine Mechanik.</li></ul></details>
         <div id="op_sum"></div>
-        <div class="tkop-row tkop-hd"><div>Boss</div><div class="tkop-ax"><span>0 s</span><span>5 s</span><span>10 s</span><span>15 s</span></div><div>Nächster an der Aggro</div><div>Auffällig</div></div>
+        <div class="tkop-row tkop-hd"><div>Boss</div><div>Pull</div><div class="tkop-ax"><span>0 s</span><span>5 s</span><span>10 s</span></div><div>Nächster an der Aggro</div><div>Auffällig</div></div>
         <div id="op_list"></div>
-      </div>
-      <div class="card tkop-card" id="firstbox" hidden>
-        <h2>Erster Hit</h2>
-        <p class="note">Wer hat den Boss gepullt? Rot heißt: Jemand war vor dem Tank dran.</p><details class="how"><summary>So wird gerechnet</summary><ul><li>Es zählt der erste Kontakt mit dem Boss: Schaden, ein verfehlter Angriff, ein Debuff oder ein Schlag des Bosses. Bei Projektilen also der Einschlag, nicht der Cast.</li><li>Distract, Hunter's Mark und Mind Soothe zählen nicht.</li><li>Unter 0,3 s vor dem Tank ist gelb, das ist fast gleichzeitig und kann auch am Lag liegen.</li><li>„Boss kam von selbst“ heißt, der Boss hat zuerst zugeschlagen, zum Beispiel weil jemand zu nah dran war.</li><li>War ein Pull durch einen DPS abgesprochen, steht er trotzdem hier. Das sieht man dem Log nicht an.</li><li>Kommt der Boss erst später dazu, zählt der erste Gegner im Kampf.</li></ul></details>
-        <div id="fh_sum"></div>
-        <div class="wrap"><table id="t_first"></table></div>
       </div>
       <div class="card">
         <h2>Tank-Auswertung</h2>
@@ -239,8 +233,8 @@
   </main>
   <footer class="muted">Tooltips und Icons von Wowhead. Preise und Enchant-Daten aus Naowh Forever, Enchant-Werte aus <a href="https://github.com/wowsims/forever" target="_blank" rel="noopener">WoWSims Forever</a>. Gebaut von Destroza.</footer>
 </div>
-<script src="login.js?v=1230y"></script>
-<script src="agg.js?v=1230y"></script>
-<script src="app.js?v=1230y"></script>
+<script src="login.js?v=1230z"></script>
+<script src="agg.js?v=1230z"></script>
+<script src="app.js?v=1230z"></script>
 </body>
 </html>
