@@ -1,5 +1,5 @@
 {
- "zeit": "2026-12-31T23:55:30.936Z",
+ "zeit": "2027-01-01T07:41:42.068Z",
  "uptimeAbfrage": "Tabelle, Gegner, Filter Name",
  "buffAbfrage": "Buff-Tabelle, Quelle",
  "mitBuffs": 45,
@@ -18,8 +18,12 @@
      65
     ],
     [
-     "Wrack",
-     25
+     "Curse of Recklessness",
+     97
+    ],
+    [
+     "Bane of Agony",
+     90
     ],
     [
      "Stun",
@@ -30,20 +34,16 @@
      63
     ],
     [
-     "Curse of Recklessness",
-     97
+     "Siphon Life",
+     51
     ],
     [
-     "Bane of Agony",
-     90
+     "Wrack",
+     25
     ],
     [
      "Shadow Vulnerability",
      10
-    ],
-    [
-     "Siphon Life",
-     51
     ]
    ]
   }
